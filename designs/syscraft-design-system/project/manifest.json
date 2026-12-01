@@ -1,0 +1,32 @@
+{
+  "manifestVersion": 3,
+  "name": "SysCraft Design System",
+  "namespace": "SysCraftDS",
+  "files": [
+    "components/PillarTabs/README.md",
+    "tokens.css"
+  ],
+  "libraries": [],
+  "components": [
+    {
+      "name": "PillarTabs",
+      "group": "Navigation",
+      "summary": "Connected segmented tab rail with a smooth sliding indicator for switching across SysCraft's four core content pillars."
+    }
+  ],
+  "assetGroups": [
+    {
+      "name": "Brand",
+      "tile": "l",
+      "order": [
+        "syscraft-mark.svg"
+      ]
+    }
+  ],
+  "lastChange": {
+    "by": "Zuming",
+    "at": "2026-12-01T09:29:00Z",
+    "via": "Antigravity",
+    "note": "Initial SysCraft brand tokens and navigation component previews"
+  }
+}

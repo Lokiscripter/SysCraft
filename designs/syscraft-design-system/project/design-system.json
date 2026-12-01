@@ -1,0 +1,32 @@
+{
+  "v": 3,
+  "layout": "files",
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-01T09:28:00Z"
+  },
+  "title": "SysCraft Design System",
+  "namespace": "SysCraftDS",
+  "libraries": [],
+  "sections": {},
+  "groups": ["Brand"],
+  "assetGroups": {
+    "Brand": {
+      "name": "Brand",
+      "tile": "l",
+      "order": ["syscraft-mark.svg"],
+      "files": {}
+    }
+  },
+  "blobs": {},
+  "docs": {
+    "readme": "project/README.md",
+    "sections": []
+  },
+  "lastChange": {
+    "by": "Zuming",
+    "at": "2026-12-01T09:29:00Z",
+    "via": "Antigravity",
+    "note": "Initial SysCraft brand tokens and navigation component previews"
+  }
+}

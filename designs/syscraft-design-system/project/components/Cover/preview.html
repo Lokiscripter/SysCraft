@@ -1,0 +1,57 @@
+<!-- @dsCard group="Overview" height=240 subtitle="SysCraft · Zuming Brand Identity" -->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&display=swap" />
+  <style>
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg-page);
+      color: var(--ink-primary);
+      padding: 28px 32px;
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 24px;
+      align-items: center;
+    }
+    h1 { margin: 0 0 10px; font-size: 32px; font-weight: 600; letter-spacing: -0.035em; line-height: 1.15; }
+    p { margin: 0; font-size: 15px; color: var(--ink-secondary); line-height: 1.6; }
+    .en { margin-top: 8px; font-size: 14px; color: var(--ink-muted); }
+    .stack {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .layer {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      padding: 6px 8px;
+      border-radius: 6px;
+    }
+    .layer.active {
+      background: rgba(26, 86, 219, 0.08);
+      color: var(--accent-primary);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div>
+    <h1>SysCraft · Zuming</h1>
+    <p>日拱一卒，打磨大规模 AI 系统的工程手艺。</p>
+    <p class="en">First-principles notes on AI Systems, RL Infra &amp; Scaling.</p>
+  </div>
+  <div class="stack">
+    <div class="layer active"><span>Pre-Training &amp; MoE</span><span>3D / EP</span></div>
+    <div class="layer"><span>Post-Training &amp; RL Infra</span><span>AsyncFlow</span></div>
+    <div class="layer"><span>Inference &amp; Kernel</span><span>RadixTree</span></div>
+    <div class="layer"><span>Craft &amp; Notes</span><span>Checkpoint</span></div>
+  </div>
+</body>
+</html>

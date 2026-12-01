@@ -1,0 +1,232 @@
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
+import { PILLAR_MAP, type PillarId } from '../data/brand';
+import { ALL_POSTS, formatDisplayDate, type Post } from '../data/posts';
+
+interface ArticleReaderProps {
+  post: Post;
+  onBack: () => void;
+  onOpenPost: (slug: string) => void;
+  onOpenColumn: (pillarId: PillarId) => void;
+}
+
+export function ArticleReader({
+  post,
+  onBack,
+  onOpenPost,
+  onOpenColumn,
+}: ArticleReaderProps) {
+  const progressRef = useRef<HTMLDivElement>(null);
+  const proseRef = useRef<HTMLDivElement>(null);
+  const [activeHeading, setActiveHeading] = useState<string>(post.toc[0]?.id ?? '');
+
+  // Scroll to top on article mount
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [post.slug]);
+
+  // Reading progress hairline via requestAnimationFrame (zero React re-renders per frame)
+  useEffect(() => {
+    let rafId = 0;
+
+    const updateProgress = () => {
+      rafId = 0;
+      const doc = document.documentElement;
+      const maxScroll = doc.scrollHeight - window.innerHeight;
+      const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0;
+      if (progressRef.current) {
+        progressRef.current.style.transform = `scaleX(${ratio})`;
+      }
+    };
+
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(updateProgress);
+      }
+    };
+
+    updateProgress();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [post.slug]);
+
+  // Scroll-spy active heading tracker
+  useEffect(() => {
+    if (post.toc.length === 0) return;
+
+    const updateActive = () => {
+      const offset = 112;
+      let currentId = post.toc[0].id;
+      for (const item of post.toc) {
+        const el = document.getElementById(item.id);
+        if (!el) continue;
+        if (el.getBoundingClientRect().top <= offset) {
+          currentId = item.id;
+        }
+      }
+      setActiveHeading(currentId);
+    };
+
+    updateActive();
+    window.addEventListener('scroll', updateActive, { passive: true });
+    return () => window.removeEventListener('scroll', updateActive);
+  }, [post.toc]);
+
+  // Delegated click handler for code copy buttons & anchor jumps
+  useEffect(() => {
+    const container = proseRef.current;
+    if (!container) return;
+
+    const onClick = async (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+
+      const copyBtn = target.closest('.code-copy-btn') as HTMLButtonElement | null;
+      if (copyBtn) {
+        const encoded = copyBtn.getAttribute('data-code') ?? '';
+        const text = decodeURIComponent(encoded);
+        try {
+          await navigator.clipboard.writeText(text);
+          copyBtn.textContent = '已复制';
+          copyBtn.classList.add('is-copied');
+          window.setTimeout(() => {
+            copyBtn.textContent = '复制';
+            copyBtn.classList.remove('is-copied');
+          }, 1600);
+        } catch {
+          copyBtn.textContent = '请手动复制';
+        }
+        return;
+      }
+
+      const anchor = target.closest('a.heading-anchor') as HTMLAnchorElement | null;
+      if (anchor) {
+        event.preventDefault();
+        const hashId = anchor.getAttribute('href')?.slice(1);
+        if (hashId) {
+          document.getElementById(hashId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }
+    };
+
+    container.addEventListener('click', onClick);
+    return () => container.removeEventListener('click', onClick);
+  }, [post.slug]);
+
+  const currentIndex = ALL_POSTS.findIndex((item) => item.slug === post.slug);
+  const prevPost = currentIndex > 0 ? ALL_POSTS[currentIndex - 1] : null;
+  const nextPost = currentIndex >= 0 && currentIndex < ALL_POSTS.length - 1 ? ALL_POSTS[currentIndex + 1] : null;
+  const pillar = PILLAR_MAP[post.category];
+
+  return (
+    <>
+      <div className="reading-progress-track" aria-hidden="true">
+        <div ref={progressRef} className="reading-progress-bar" />
+      </div>
+
+      <article className="container view-enter">
+        <div className="reader-top-nav">
+          <button type="button" className="back-btn" onClick={onBack}>
+            <ArrowLeft size={15} strokeWidth={1.75} aria-hidden="true" />
+            <span>返回笔记列表</span>
+          </button>
+          <span className="reader-file-path">{post.filePath}</span>
+        </div>
+
+        <header className="reader-header">
+          <div className="meta-line tabular">
+            <button
+              type="button"
+              className="meta-pillar"
+              onClick={() => onOpenColumn(post.category)}
+            >
+              {pillar.name}
+            </button>
+            <span className="meta-sep" aria-hidden="true">·</span>
+            <time dateTime={post.date}>发布于 {formatDisplayDate(post.date)}</time>
+            {post.updated !== post.date && (
+              <>
+                <span className="meta-sep" aria-hidden="true">·</span>
+                <time dateTime={post.updated}>修订 {formatDisplayDate(post.updated)}</time>
+              </>
+            )}
+            <span className="meta-sep" aria-hidden="true">·</span>
+            <span>约 {post.readingMinutes} 分钟</span>
+          </div>
+
+          <h1 className="reader-title">{post.title}</h1>
+          {post.subtitle && <p className="reader-subtitle">{post.subtitle}</p>}
+        </header>
+
+        <div className="reader-layout">
+          <div
+            ref={proseRef}
+            className="md-prose"
+            dangerouslySetInnerHTML={{ __html: post.html }}
+          />
+
+          {post.toc.length > 0 && (
+            <aside className="toc-aside" aria-label="文章目录">
+              <div className="toc-heading">目录导航</div>
+              <ul className="toc-list">
+                {post.toc.map((item) => (
+                  <li key={item.id}>
+                    <a
+                      href={`#${item.id}`}
+                      className={`toc-link depth-${item.depth}${activeHeading === item.id ? ' is-active' : ''}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        document.getElementById(item.id)?.scrollIntoView({
+                          behavior: 'smooth',
+                          block: 'start',
+                        });
+                      }}
+                    >
+                      {item.text}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </aside>
+          )}
+        </div>
+
+        {(prevPost || nextPost) && (
+          <nav className="reader-pager" aria-label="相邻文章导航">
+            <div>
+              {prevPost && (
+                <button
+                  type="button"
+                  className="pager-link"
+                  style={{ width: '100%' }}
+                  onClick={() => onOpenPost(prevPost.slug)}
+                >
+                  <span className="pager-dir">上一篇</span>
+                  <span className="pager-title">{prevPost.title}</span>
+                </button>
+              )}
+            </div>
+            <div>
+              {nextPost && (
+                <button
+                  type="button"
+                  className="pager-link is-next"
+                  style={{ width: '100%' }}
+                  onClick={() => onOpenPost(nextPost.slug)}
+                >
+                  <span className="pager-dir">下一篇</span>
+                  <span className="pager-title">{nextPost.title}</span>
+                </button>
+              )}
+            </div>
+          </nav>
+        )}
+      </article>
+    </>
+  );
+}
