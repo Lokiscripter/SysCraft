@@ -4,13 +4,13 @@ subtitle: "从计算访存比到 EP/TP 拓扑映射，建立可量化的千卡�
 date: "2026-11-26"
 updated: "2026-11-28"
 category: "pre-training"
-summary: "当模型进入千亿稀疏参数时代，决定集群有效算力利用率（MFU）的往往不再是 GEMM 算子本身，而是 Expert Parallelism 下的跨节点 All-to-All 抖动与负载不均衡。本文从第一性原理推导 Roofline 与通信掩盖边界。"
+summary: "当模型进入千亿稀疏参数时代，决定集群有效算力利用率（MFU）的往往不再是 GEMM 算子本身，而是 Expert Parallelism 下的跨节点 All-to-All 抖动与负载不均衡。本文整理了 Roofline 估算与通信掩盖边界的推导过程。"
 featured: true
 ---
 
 在大规模 Mixture-of-Experts（MoE）预训练中，工程团队最常遇到的错觉是：单卡算子 Benchmark 跑满 75% 的硬件峰值，但千卡端到端 MFU 却长期徘徊在 32% 左右。问题通常不在矩阵乘法，而在 **Token Dispatch / Combine 引入的跨机 All-to-All 通信尾延迟**与**计算流水的气泡叠加**。
 
-## 1. 从第一性原理量化有效算力（MFU）
+## 1. 量化有效算力（MFU）
 
 对于激活参数量为 $N_{\text{act}}$ 的 MoE 模型，单步处理 $B \cdot S$ 个 token 时，前向加反向的理论浮点计算量（计入重计算系数 $\alpha \in [0, 1]$）可近似写为：
 

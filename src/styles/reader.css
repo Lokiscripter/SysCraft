@@ -64,7 +64,7 @@
 .reader-header {
   padding: 28px 0 32px;
   border-bottom: 1px solid var(--border-hairline);
-  max-width: 74ch;
+  max-width: var(--prose-max);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -73,7 +73,7 @@
 .reader-title {
   font-size: clamp(1.875rem, 3.2vw, 2.5rem);
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.22;
   letter-spacing: -0.03em;
   color: var(--ink-primary);
 }
@@ -86,8 +86,9 @@
 
 .reader-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 232px;
-  gap: 48px 56px;
+  grid-template-columns: minmax(0, var(--prose-max)) 220px;
+  justify-content: space-between;
+  gap: 48px 52px;
   align-items: start;
   padding-top: 36px;
 }
@@ -154,9 +155,10 @@
    Markdown Prose Typography
    ========================================================================== */
 .md-prose {
+  width: 100%;
   max-width: var(--prose-max);
   font-size: var(--text-body);
-  line-height: 1.78;
+  line-height: 1.82;
   color: var(--ink-primary);
 }
 
@@ -399,6 +401,7 @@
 
 /* Prev / Next Navigation */
 .reader-pager {
+  max-width: var(--prose-max);
   margin-top: 56px;
   padding-top: 28px;
   border-top: 1px solid var(--border-hairline);
@@ -441,9 +444,9 @@
   color: var(--ink-primary);
 }
 
-@media (max-width: 980px) {
+@media (max-width: 1060px) {
   .reader-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, var(--prose-max));
   }
 
   .toc-aside {

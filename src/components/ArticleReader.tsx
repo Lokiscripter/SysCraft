@@ -135,7 +135,6 @@ export function ArticleReader({
             <ArrowLeft size={15} strokeWidth={1.75} aria-hidden="true" />
             <span>返回笔记列表</span>
           </button>
-          <span className="reader-file-path">{post.filePath}</span>
         </div>
 
         <header className="reader-header">

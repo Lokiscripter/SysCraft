@@ -171,7 +171,7 @@ export function App() {
         ) : route.view === 'archive' ? (
           <ArchiveView onOpenPost={handleOpenPost} />
         ) : route.view === 'about' ? (
-          <AboutView />
+          <AboutView onOpenColumn={handleOpenColumn} />
         ) : (
           <HomeView
             selectedPillar={selectedPillar}

@@ -21,7 +21,7 @@ export function ColumnsView({ focusPillar, onOpenPost }: ColumnsViewProps) {
       <header className="page-header">
         <h1 className="page-title">系统专栏</h1>
         <p className="page-lead">
-          围绕预训练并行、异步强化学习设施、推理引擎与算子优化以及一线排障方法论，建立结构清晰、可持续迭代的知识图谱。
+          按预训练并行、强化学习后训练、推理引擎与算子优化以及日常排查笔记四个板块归档，方便按主题翻阅。
         </p>
       </header>
 

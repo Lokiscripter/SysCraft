@@ -13,7 +13,7 @@ export function Footer({ onNavigate }: FooterProps) {
           <span className="footer-title">
             {BRAND.siteTitle} · {BRAND.zhName}
           </span>
-          <span className="footer-note">{BRAND.zhSloganAlt}</span>
+          <span className="footer-note">{BRAND.footerNote}</span>
         </div>
 
         <div className="footer-links">

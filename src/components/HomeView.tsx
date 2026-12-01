@@ -88,7 +88,7 @@ export function HomeView({
                   className="primary-action"
                   onClick={() => onOpenPost(leadPost.slug)}
                 >
-                  <span>阅读最新深潜</span>
+                  <span>阅读最新文章</span>
                   <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
                 </button>
               </div>
@@ -217,10 +217,10 @@ export function HomeView({
       <section className="pillars-band" aria-labelledby="pillars-heading">
         <div className="band-intro">
           <h2 id="pillars-heading" className="section-heading">
-            四个核心研究方向
+            按栏目浏览
           </h2>
           <p className="band-intro-sub">
-            从第一性原理到大规模生产落地，按系统层级持续沉淀。
+            按训练、后训练、推理与日常排障四个板块整理，方便按主题查阅。
           </p>
         </div>
 

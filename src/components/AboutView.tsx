@@ -1,57 +1,64 @@
-import { BRAND, PRINCIPLES } from '../data/brand';
+import { BRAND, PILLARS, type PillarId } from '../data/brand';
+import { getPostsByCategory } from '../data/posts';
 
-export function AboutView() {
+interface AboutViewProps {
+  onOpenColumn: (pillarId: PillarId) => void;
+}
+
+export function AboutView({ onOpenColumn }: AboutViewProps) {
   return (
     <div className="container view-enter">
       <header className="page-header">
-        <h1 className="page-title">关于 {BRAND.siteTitle}</h1>
+        <h1 className="page-title">关于</h1>
         <p className="page-lead">
-          {BRAND.zhSlogan}面向长期经营的 AI 系统工程个人空间与开源知识库。
+          你好，我是 {BRAND.author}，一名长期从事大规模 AI 训练与推理系统工程的开发者。
         </p>
       </header>
 
       <div className="about-grid">
         <div className="about-prose">
-          <h2 className="section-heading">写作与开源原则</h2>
           <p>
-            这里记录一线大规模训练、强化学习后训练基础设施与推理内核的工程沉淀。比起追逐短期框架 API，这里更关心硬件约束、数学直觉与真实集群中可复用的因果链。
+            这里是我平时用来整理技术笔记、复盘工程问题的地方。工作与学习中经常会遇到并行通信瓶颈、强化学习后训练异步调度、推理显存与算子优化等具体问题，当时查清楚了如果不记下来，过几个月换个场景很容易又忘记细节。
           </p>
+          <p>
+            把这些过程写成公开笔记，一方面是给自己留一份可随时翻查的工程备忘，另一方面也希望给正在折腾类似系统的同行提供一点参考。限于个人视野，文中的推导或实现难免有疏漏之处，如果有更好的思路或勘误，非常欢迎在 GitHub 上直接交流。
+          </p>
+
+          <h2 className="section-heading" style={{ marginTop: '16px' }}>
+            平时记录的内容
+          </h2>
 
           <div className="principles-list">
-            {PRINCIPLES.map((item) => (
-              <div key={item.title} className="principle-row">
-                <h3 className="principle-title">{item.title}</h3>
-                <p className="principle-detail">{item.detail}</p>
-              </div>
-            ))}
+            {PILLARS.map((pillar) => {
+              const count = getPostsByCategory(pillar.id).length;
+              return (
+                <button
+                  key={pillar.id}
+                  type="button"
+                  className="principle-row about-pillar-link"
+                  onClick={() => onOpenColumn(pillar.id)}
+                >
+                  <span className="principle-title">{pillar.shortName}</span>
+                  <span className="principle-detail">
+                    {pillar.description}
+                    <span className="about-pillar-count tabular">（{count} 篇）</span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
-
-          <h2 className="section-heading" style={{ marginTop: '20px' }}>
-            新增 Markdown 文章方式
-          </h2>
-          <p>
-            仓库内的 <code>content/</code> 目录按四个核心栏目划分。后续撰写新笔记时，只需在对应子目录新增一个 <code>.md</code> 文件并填写 YAML Frontmatter（<code>title</code>、<code>date</code>、<code>category</code>、<code>summary</code>），构建与开发服务器会自动解析正文、KaTeX 数学公式、代码块高亮以及文章目录。
-          </p>
         </div>
 
-        <aside className="about-aside" aria-label="空间信息">
+        <aside className="about-aside" aria-label="联系方式与仓库">
           <div className="aside-panel">
-            <h2 className="aside-panel-title">品牌标识</h2>
+            <h2 className="aside-panel-title">找到我</h2>
             <div className="aside-kv">
               <div className="aside-kv-row">
-                <span className="aside-k">空间名称</span>
-                <span className="aside-v">{BRAND.zhName}</span>
-              </div>
-              <div className="aside-kv-row">
-                <span className="aside-k">作者署名</span>
+                <span className="aside-k">作者</span>
                 <span className="aside-v">{BRAND.authorExtended}</span>
               </div>
               <div className="aside-kv-row">
-                <span className="aside-k">英文副标</span>
-                <span className="aside-v">{BRAND.repoName}</span>
-              </div>
-              <div className="aside-kv-row">
-                <span className="aside-k">开源仓库</span>
+                <span className="aside-k">GitHub</span>
                 <a
                   className="aside-v inline-link"
                   href={BRAND.githubRepo}
@@ -61,27 +68,16 @@ export function AboutView() {
                   {BRAND.githubHandle}/{BRAND.repoName}
                 </a>
               </div>
-            </div>
-          </div>
-
-          <div className="aside-panel">
-            <h2 className="aside-panel-title">内容渲染能力</h2>
-            <div className="aside-kv">
               <div className="aside-kv-row">
-                <span className="aside-k">内容源</span>
-                <span className="aside-v">本地 Markdown 文件</span>
-              </div>
-              <div className="aside-kv-row">
-                <span className="aside-k">公式排版</span>
-                <span className="aside-v">KaTeX 行内与块级公式</span>
-              </div>
-              <div className="aside-kv-row">
-                <span className="aside-k">代码高亮</span>
-                <span className="aside-v">Python / CUDA / Bash / YAML</span>
-              </div>
-              <div className="aside-kv-row">
-                <span className="aside-k">快速检索</span>
-                <span className="aside-v">全局 ⌘K 命令面板</span>
+                <span className="aside-k">交流与勘误</span>
+                <a
+                  className="aside-v inline-link"
+                  href={`${BRAND.githubRepo}/issues`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  GitHub Issues
+                </a>
               </div>
             </div>
           </div>

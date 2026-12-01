@@ -22,11 +22,10 @@ export const BRAND = {
   author: 'Zuming',
   authorExtended: 'Zuming (Loki)',
   zhSlogan: '日拱一卒，打磨大规模 AI 系统的工程手艺。',
-  zhSloganAlt: '回到第一性原理，讲透 AI 系统工程。',
-  enSlogan: 'First-principles notes on AI Systems, RL Infra & Scaling.',
+  footerNote: '记录和分享 AI 系统工程的一线笔记与实践复盘。',
+  enSlogan: 'Engineering notes on AI Systems, RL Infra & Scaling.',
   githubRepo: 'https://github.com/Lokiscripter/SysCraft',
   githubHandle: 'Lokiscripter',
-  domains: ['syscraft.dev', 'zuming.dev', 'syscraft.zuming.dev'],
 } as const;
 
 export const PILLARS: readonly Pillar[] = [
@@ -64,11 +63,11 @@ export const PILLARS: readonly Pillar[] = [
     id: 'craft-notes',
     name: 'Craft & Notes',
     shortName: 'Craft',
-    zhLabel: '工程方法论与长期笔记',
-    layerCaption: 'First Principles · Profiling · Postmortem',
+    zhLabel: '排查复盘与日常笔记',
+    layerCaption: 'Debugging · Profiling · Notes',
     description:
-      '第一性原理思考、系统排查与复盘方法论、工程工具链与长期主义实践。',
-    topics: ['第一性原理推导', '千卡集群排障复盘', 'Profiler 与工程工具链', '知识 Checkpoint 沉淀'],
+      '线上排查与故障复盘记录、性能分析工具链，以及日常工程实践中的零散总结。',
+    topics: ['集群排查与故障复盘', 'Profiler 与性能分析工具', '工程脚本与效率工具链', '日常技术备忘整理'],
   },
 ] as const;
 
@@ -79,22 +78,3 @@ export const PILLAR_MAP: Record<PillarId, Pillar> = PILLARS.reduce(
   },
   {} as Record<PillarId, Pillar>,
 );
-
-export const PRINCIPLES = [
-  {
-    title: '讲透底层',
-    detail: '不只停留在 API 和结论，尽量交代数学直觉、系统权衡与代码及硬件层面的因果。',
-  },
-  {
-    title: '工程导向',
-    detail: '立足真实大规模训练与推理场景，沉淀经得起生产验证的经验与避坑指南。',
-  },
-  {
-    title: '长期复利',
-    detail: '不绑定短期热点框架名，持续迭代旧文，让空间随技术演进自然生长。',
-  },
-  {
-    title: '利己利人',
-    detail: '既做自己的知识 Checkpoint，也给后来者提供可直接 resume 的起点。',
-  },
-] as const;

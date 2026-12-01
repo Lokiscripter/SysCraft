@@ -9,8 +9,8 @@
   --text-sm: 0.875rem;      /* 14px */
 
   /* Layout geometry */
-  --container-max: 1120px;
-  --prose-max: 66ch;
+  --container-max: 1180px;
+  --prose-max: 820px;
   --header-height: 64px;
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -26,7 +26,7 @@
   --bg-surface: #ffffff;
   --bg-subtle: #ebeff4;
   --bg-hover: #edf1f7;
-  --bg-header-scrolled: rgba(245, 247, 250, 0.88);
+  --bg-header-scrolled: rgba(245, 247, 250, 0.96);
   --bg-code: #f1f4f8;
   --bg-code-bar: #e7ecf3;
 
@@ -60,7 +60,7 @@
   --bg-surface: #111620;
   --bg-subtle: #161c28;
   --bg-hover: #1a2232;
-  --bg-header-scrolled: rgba(11, 14, 20, 0.88);
+  --bg-header-scrolled: rgba(11, 14, 20, 0.96);
   --bg-code: #10151f;
   --bg-code-bar: #171e2c;
 
