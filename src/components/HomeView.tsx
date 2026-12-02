@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
+import { BRAND, PILLARS, PILLAR_MAP, type PillarId } from '../data/brand';
 import {
-  BRAND,
-  DIATAXIS_MAP,
-  DIATAXIS_TYPES,
-  PILLARS,
-  PILLAR_MAP,
-  type DiataxisType,
-  type PillarId,
-} from '../data/brand';
-import { ALL_POSTS, formatDisplayDate, getPostsByCategory, type Post } from '../data/posts';
+  ALL_POSTS,
+  formatDisplayDate,
+  getKeywordsForPosts,
+  getPostsByCategory,
+  type Post,
+} from '../data/posts';
 import { SystemsSchematic } from './SystemsSchematic';
 
 interface HomeViewProps {
@@ -38,7 +36,7 @@ export function HomeView({
   const tabsRef = useRef<HTMLDivElement>(null);
   const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [indicator, setIndicator] = useState({ left: 0, width: 0, ready: false });
-  const [selectedDocType, setSelectedDocType] = useState<DiataxisType | 'all'>('all');
+  const [selectedKeyword, setSelectedKeyword] = useState<string>('');
 
   const updateIndicator = useCallback(() => {
     const activeBtn = buttonRefs.current[selectedPillar];
@@ -67,13 +65,17 @@ export function HomeView({
   const byPillar: readonly Post[] =
     selectedPillar === 'all' ? ALL_POSTS : getPostsByCategory(selectedPillar);
 
-  const filteredPosts =
-    selectedDocType === 'all'
-      ? byPillar
-      : byPillar.filter((post) => post.docType === selectedDocType);
+  const availableKeywords = getKeywordsForPosts(byPillar);
+  const activeKeyword = availableKeywords.some((k) => k.name === selectedKeyword)
+    ? selectedKeyword
+    : '';
+
+  const filteredPosts = activeKeyword
+    ? byPillar.filter((post) => post.keywords.includes(activeKeyword))
+    : byPillar;
 
   const leadPost =
-    selectedPillar === 'all' && selectedDocType === 'all'
+    selectedPillar === 'all' && !activeKeyword
       ? filteredPosts.find((p) => p.featured) ?? filteredPosts[0]
       : undefined;
 
@@ -83,6 +85,11 @@ export function HomeView({
 
   const activePillarMeta = selectedPillar === 'all' ? null : PILLAR_MAP[selectedPillar];
   const latestPost = ALL_POSTS[0];
+
+  const handleSelectPillar = (next: PillarId | 'all') => {
+    onSelectPillar(next);
+    setSelectedKeyword('');
+  };
 
   return (
     <div className="container view-enter">
@@ -111,7 +118,7 @@ export function HomeView({
 
           <SystemsSchematic
             activePillar={selectedPillar}
-            onSelectPillar={onSelectPillar}
+            onSelectPillar={handleSelectPillar}
           />
         </div>
       </section>
@@ -152,7 +159,7 @@ export function HomeView({
                     id={`tab-filter-${opt.id}`}
                     aria-selected={selectedPillar === opt.id}
                     className={`pillar-tab${selectedPillar === opt.id ? ' is-active' : ''}`}
-                    onClick={() => onSelectPillar(opt.id)}
+                    onClick={() => handleSelectPillar(opt.id)}
                   >
                     {opt.label}
                   </button>
@@ -161,16 +168,16 @@ export function HomeView({
             </div>
 
             <select
-              id="home-diataxis-filter"
+              id="home-keyword-filter"
               className="filter-select"
-              aria-label="按 Diátaxis 类型筛选"
-              value={selectedDocType}
-              onChange={(e) => setSelectedDocType(e.target.value as DiataxisType | 'all')}
+              aria-label="按关键词筛选笔记"
+              value={activeKeyword}
+              onChange={(e) => setSelectedKeyword(e.target.value)}
             >
-              <option value="all">全部类型</option>
-              {DIATAXIS_TYPES.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
+              <option value="">全部关键词</option>
+              {availableKeywords.map((kw) => (
+                <option key={kw.name} value={kw.name}>
+                  {kw.name} ({kw.count})
                 </option>
               ))}
             </select>
@@ -200,11 +207,15 @@ export function HomeView({
               <div className="meta-line tabular">
                 <span className="meta-pillar">{PILLAR_MAP[leadPost.category].name}</span>
                 <span className="meta-sep" aria-hidden="true">·</span>
-                <span>{DIATAXIS_MAP[leadPost.docType].label}</span>
-                <span className="meta-sep" aria-hidden="true">·</span>
                 <time dateTime={leadPost.date}>{formatDisplayDate(leadPost.date)}</time>
                 <span className="meta-sep" aria-hidden="true">·</span>
                 <span>约 {leadPost.readingMinutes} 分钟</span>
+                {leadPost.keywords.length > 0 && (
+                  <>
+                    <span className="meta-sep" aria-hidden="true">·</span>
+                    <span>{leadPost.keywords.slice(0, 3).join(' / ')}</span>
+                  </>
+                )}
               </div>
               <h3 className="featured-title">{leadPost.title}</h3>
               <p className="featured-summary">{leadPost.summary}</p>
@@ -219,7 +230,7 @@ export function HomeView({
         {/* Chronological List */}
         {listPosts.length === 0 ? (
           <div className="palette-empty" style={{ textAlign: 'left', padding: '28px 0' }}>
-            当前筛选条件下暂无笔记，可以切换专栏或内容类型查看。
+            当前关键词下暂无匹配笔记，可切换其他关键词或专栏查看。
           </div>
         ) : (
           <div className="article-list" role="list">
@@ -243,7 +254,7 @@ export function HomeView({
 
                 <span className="article-row-aside tabular">
                   <span className="meta-pillar">{PILLAR_MAP[post.category].shortName}</span>
-                  <span>{DIATAXIS_MAP[post.docType].label}</span>
+                  {post.keywords[0] && <span>{post.keywords[0]}</span>}
                   <span>{post.readingMinutes} min</span>
                   <ArrowRight size={15} strokeWidth={1.75} className="row-arrow" aria-hidden="true" />
                 </span>

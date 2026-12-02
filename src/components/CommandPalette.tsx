@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Search } from 'lucide-react';
-import { DIATAXIS_MAP, PILLARS, PILLAR_MAP, type PillarId } from '../data/brand';
-import { ALL_POSTS, formatDisplayDate } from '../data/posts';
+import { PILLARS, PILLAR_MAP, type PillarId } from '../data/brand';
+import { ALL_KEYWORDS, ALL_POSTS, formatDisplayDate } from '../data/posts';
 
 interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
   onOpenPost: (slug: string) => void;
   onOpenColumn: (pillarId: PillarId) => void;
+  onSelectKeyword: (keyword: string) => void;
 }
 
 type SearchEntry =
@@ -17,6 +18,13 @@ type SearchEntry =
       title: string;
       meta: string;
       slug: string;
+    }
+  | {
+      kind: 'keyword';
+      id: string;
+      title: string;
+      meta: string;
+      keyword: string;
     }
   | {
       kind: 'pillar';
@@ -31,6 +39,7 @@ export function CommandPalette({
   onClose,
   onOpenPost,
   onOpenColumn,
+  onSelectKeyword,
 }: CommandPaletteProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
@@ -45,8 +54,18 @@ export function CommandPalette({
       kind: 'post',
       id: `post-${post.slug}`,
       title: post.title,
-      meta: `${PILLAR_MAP[post.category].name} · ${DIATAXIS_MAP[post.docType].label} · ${formatDisplayDate(post.date)}`,
+      meta: `${PILLAR_MAP[post.category].name} · ${post.keywords.slice(0, 3).join(' / ') || formatDisplayDate(post.date)}`,
       slug: post.slug,
+    }));
+
+    const matchedKeywords: SearchEntry[] = ALL_KEYWORDS.filter((kw) =>
+      q ? kw.name.toLowerCase().includes(q) : false,
+    ).map((kw) => ({
+      kind: 'keyword',
+      id: `kw-${kw.name}`,
+      title: `关键词：${kw.name}`,
+      meta: `${kw.count} 篇相关笔记`,
+      keyword: kw.name,
     }));
 
     const matchedPillars: SearchEntry[] = PILLARS.filter((p) =>
@@ -61,7 +80,7 @@ export function CommandPalette({
       pillarId: p.id,
     }));
 
-    return [...matchedPosts, ...matchedPillars];
+    return [...matchedPosts, ...matchedKeywords, ...matchedPillars];
   }, [query]);
 
   useEffect(() => {
@@ -94,6 +113,8 @@ export function CommandPalette({
         onClose();
         if (entry.kind === 'post') {
           onOpenPost(entry.slug);
+        } else if (entry.kind === 'keyword') {
+          onSelectKeyword(entry.keyword);
         } else {
           onOpenColumn(entry.pillarId);
         }
@@ -102,7 +123,7 @@ export function CommandPalette({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [results, activeIndex, onClose, onOpenPost, onOpenColumn]);
+  }, [results, activeIndex, onClose, onOpenPost, onOpenColumn, onSelectKeyword]);
 
   if (!open) return null;
 
@@ -128,7 +149,7 @@ export function CommandPalette({
               setQuery(e.target.value);
               setActiveIndex(0);
             }}
-            placeholder="搜索文章标题、关键词、公式主题或专栏..."
+            placeholder="搜索文章标题、关键词（如 MoE / GRPO / MLA）或专栏..."
             aria-label="搜索笔记"
           />
           <span className="cmd-kbd">ESC</span>
@@ -136,7 +157,7 @@ export function CommandPalette({
 
         <div className="palette-results" role="listbox">
           {results.length === 0 ? (
-            <div className="palette-empty">未找到匹配「{query}」的笔记或专栏</div>
+            <div className="palette-empty">未找到匹配「{query}」的笔记、关键词或专栏</div>
           ) : (
             results.map((item, idx) => (
               <button
@@ -150,6 +171,8 @@ export function CommandPalette({
                   onClose();
                   if (item.kind === 'post') {
                     onOpenPost(item.slug);
+                  } else if (item.kind === 'keyword') {
+                    onSelectKeyword(item.keyword);
                   } else {
                     onOpenColumn(item.pillarId);
                   }

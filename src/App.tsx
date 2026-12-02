@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BRAND, PILLAR_MAP, type DiataxisType, type PillarId } from './data/brand';
+import { BRAND, PILLAR_MAP, type PillarId } from './data/brand';
 import { getPostBySlug } from './data/posts';
 import { Header, type NavTab } from './components/Header';
 import { HomeView } from './components/HomeView';
@@ -48,7 +48,7 @@ function getInitialTheme(): 'light' | 'dark' {
 export function App() {
   const [route, setRoute] = useState<RouteState>(() => parseHashRoute(window.location.hash));
   const [selectedPillar, setSelectedPillar] = useState<PillarId | 'all'>('all');
-  const [columnsDocType, setColumnsDocType] = useState<DiataxisType | 'all'>('all');
+  const [columnsKeyword, setColumnsKeyword] = useState<string>('');
   const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
@@ -116,8 +116,16 @@ export function App() {
 
   const handleOpenColumn = useCallback(
     (pillarId: PillarId) => {
-      setColumnsDocType('all');
+      setColumnsKeyword('');
       pushHash(`#/columns/${pillarId}`, false);
+    },
+    [pushHash],
+  );
+
+  const handleJumpKeyword = useCallback(
+    (keyword: string) => {
+      setColumnsKeyword(keyword);
+      pushHash('#/columns');
     },
     [pushHash],
   );
@@ -167,13 +175,13 @@ export function App() {
             onOpenPost={handleOpenPost}
             onOpenColumn={handleOpenColumn}
             onSelectOverview={() => pushHash('#/columns')}
-            onSelectDocType={setColumnsDocType}
+            onSelectKeyword={setColumnsKeyword}
           />
         ) : route.view === 'columns' ? (
           <ColumnsView
             focusPillar={route.pillar}
-            activeDocType={columnsDocType}
-            onSelectDocType={setColumnsDocType}
+            activeKeyword={columnsKeyword}
+            onSelectKeyword={setColumnsKeyword}
             onOpenPost={handleOpenPost}
             onSelectOverview={() => pushHash('#/columns')}
           />
@@ -199,6 +207,7 @@ export function App() {
           onClose={() => setPaletteOpen(false)}
           onOpenPost={handleOpenPost}
           onOpenColumn={handleOpenColumn}
+          onSelectKeyword={handleJumpKeyword}
         />
       )}
     </div>

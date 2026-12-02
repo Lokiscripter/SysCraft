@@ -4,7 +4,7 @@ subtitle: "拆解 GRPO / DAPO 大规模后训练中的长尾气泡、权重同�
 date: "2026-11-18"
 updated: "2026-11-22"
 category: "rl-infra"
-docType: "howto"
+keywords: ["GRPO", "Async RL", "Partial Rollout", "训推一致性"]
 summary: "当 Reasoning 与 Agentic RL 的生成轨迹拉长到 32K 甚至 64K tokens，传统的同步 Colocated RL 循环会被最慢的那条轨迹锁死。本文梳理异步 Dataflow 调度、Partial Rollout 截断与训推数值一致性的核心权衡。"
 featured: false
 ---

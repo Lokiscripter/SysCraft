@@ -1,4 +1,4 @@
-import { DIATAXIS_MAP, PILLAR_MAP, type DiataxisType, type PillarId } from './brand';
+import { PILLAR_MAP, type PillarId } from './brand';
 import type { RenderedMarkdown } from '../lib/markdown';
 
 export interface Post {
@@ -9,7 +9,7 @@ export interface Post {
   date: string;
   updated: string;
   category: PillarId;
-  docType: DiataxisType;
+  keywords: string[];
   summary: string;
   featured: boolean;
   draft: boolean;
@@ -19,9 +19,33 @@ export interface Post {
   searchText: string;
 }
 
+export interface KeywordStat {
+  name: string;
+  count: number;
+}
+
 interface FrontmatterResult {
-  data: Record<string, string | boolean>;
+  data: Record<string, string | boolean | string[]>;
   body: string;
+}
+
+function unquote(raw: string): string {
+  const s = raw.trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    return s.slice(1, -1).trim();
+  }
+  return s;
+}
+
+function parseKeywordList(raw: string): string[] {
+  const trimmed = raw.trim();
+  const inner =
+    trimmed.startsWith('[') && trimmed.endsWith(']') ? trimmed.slice(1, -1) : trimmed;
+  if (!inner.trim()) return [];
+  return inner
+    .split(/[,，]/)
+    .map((item) => unquote(item))
+    .filter(Boolean);
 }
 
 function parseFrontmatter(raw: string): FrontmatterResult {
@@ -33,21 +57,39 @@ function parseFrontmatter(raw: string): FrontmatterResult {
 
   const yamlBlock = match[1];
   const body = match[2].trim();
-  const data: Record<string, string | boolean> = {};
+  const data: Record<string, string | boolean | string[]> = {};
+  let activeListKey: string | null = null;
 
   for (const line of yamlBlock.split('\n')) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('#')) continue;
+
+    if (activeListKey && trimmed.startsWith('- ')) {
+      const current = Array.isArray(data[activeListKey]) ? (data[activeListKey] as string[]) : [];
+      const item = unquote(trimmed.slice(2));
+      if (item) current.push(item);
+      data[activeListKey] = current;
+      continue;
+    }
+
+    activeListKey = null;
     const colonIdx = trimmed.indexOf(':');
     if (colonIdx === -1) continue;
 
     const key = trimmed.slice(0, colonIdx).trim();
-    let val = trimmed.slice(colonIdx + 1).trim();
+    const rawVal = trimmed.slice(colonIdx + 1).trim();
 
-    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-      val = val.slice(1, -1);
+    if (key === 'keywords' || key === 'tags') {
+      if (!rawVal) {
+        data[key] = [];
+        activeListKey = key;
+      } else {
+        data[key] = parseKeywordList(rawVal);
+      }
+      continue;
     }
 
+    const val = unquote(rawVal);
     if (val === 'true') {
       data[key] = true;
     } else if (val === 'false') {
@@ -105,14 +147,12 @@ export const ALL_POSTS: readonly Post[] = Object.entries(rawModules)
     const category: PillarId =
       rawCategory in PILLAR_MAP ? (rawCategory as PillarId) : inferCategoryFromPath(filePath);
 
-    const rawDocType =
-      typeof data.docType === 'string'
-        ? data.docType
-        : typeof data.type === 'string'
-          ? data.type
-          : '';
-    const docType: DiataxisType =
-      rawDocType in DIATAXIS_MAP ? (rawDocType as DiataxisType) : 'explanation';
+    const rawKeywords = Array.isArray(data.keywords)
+      ? data.keywords
+      : Array.isArray(data.tags)
+        ? data.tags
+        : [];
+    const keywords = Array.from(new Set(rawKeywords.map((k) => k.trim()).filter(Boolean)));
 
     const title = typeof data.title === 'string' && data.title ? data.title : slug;
     const subtitle = typeof data.subtitle === 'string' ? data.subtitle : '';
@@ -127,7 +167,6 @@ export const ALL_POSTS: readonly Post[] = Object.entries(rawModules)
 
     const { minutes, words } = estimateReadingTime(body);
     const pillar = PILLAR_MAP[category];
-    const diataxis = DIATAXIS_MAP[docType];
     const headings = extractHeadingKeywords(body);
 
     return {
@@ -138,18 +177,32 @@ export const ALL_POSTS: readonly Post[] = Object.entries(rawModules)
       date,
       updated,
       category,
-      docType,
+      keywords,
       summary,
       featured,
       draft,
       readingMinutes: minutes,
       wordCount: words,
       rawBody: body,
-      searchText: `${title} ${subtitle} ${summary} ${pillar.name} ${pillar.zhLabel} ${diataxis.label} ${diataxis.enLabel} ${headings}`.toLowerCase(),
+      searchText: `${title} ${subtitle} ${summary} ${pillar.name} ${pillar.zhLabel} ${keywords.join(' ')} ${headings}`.toLowerCase(),
     };
   })
   .filter((post) => !post.draft)
   .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+
+export function getKeywordsForPosts(posts: readonly Post[]): KeywordStat[] {
+  const counts = new Map<string, number>();
+  for (const post of posts) {
+    for (const kw of post.keywords) {
+      counts.set(kw, (counts.get(kw) ?? 0) + 1);
+    }
+  }
+  return Array.from(counts.entries())
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-CN'));
+}
+
+export const ALL_KEYWORDS: readonly KeywordStat[] = getKeywordsForPosts(ALL_POSTS);
 
 const renderedCache = new Map<string, RenderedMarkdown>();
 let markdownModulePromise: Promise<typeof import('../lib/markdown')> | null = null;

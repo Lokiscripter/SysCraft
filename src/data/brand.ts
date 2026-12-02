@@ -4,15 +4,6 @@ export type PillarId =
   | 'inference-kernel'
   | 'craft-notes';
 
-export type DiataxisType = 'explanation' | 'howto' | 'reference' | 'tutorial';
-
-export interface DiataxisMeta {
-  id: DiataxisType;
-  label: string;
-  enLabel: string;
-  description: string;
-}
-
 export interface Pillar {
   id: PillarId;
   name: string;
@@ -36,41 +27,6 @@ export const BRAND = {
   githubRepo: 'https://github.com/Lokiscripter/SysCraft',
   githubHandle: 'Lokiscripter',
 } as const;
-
-export const DIATAXIS_TYPES: readonly DiataxisMeta[] = [
-  {
-    id: 'explanation',
-    label: '原理解析',
-    enLabel: 'Explanation',
-    description: '剖析系统架构、性能边界与核心权衡',
-  },
-  {
-    id: 'howto',
-    label: '实战指南',
-    enLabel: 'How-to',
-    description: '面向具体工程问题的调优与排查步骤',
-  },
-  {
-    id: 'reference',
-    label: '参考速查',
-    enLabel: 'Reference',
-    description: '公式账本、硬件参数与拓扑配置对照',
-  },
-  {
-    id: 'tutorial',
-    label: '实践教程',
-    enLabel: 'Tutorial',
-    description: '从零动手跑通与验证的渐进式演练',
-  },
-] as const;
-
-export const DIATAXIS_MAP: Record<DiataxisType, DiataxisMeta> = DIATAXIS_TYPES.reduce(
-  (acc, item) => {
-    acc[item.id] = item;
-    return acc;
-  },
-  {} as Record<DiataxisType, DiataxisMeta>,
-);
 
 export const PILLARS: readonly Pillar[] = [
   {
@@ -98,10 +54,15 @@ export const PILLARS: readonly Pillar[] = [
     name: 'Inference & Kernel',
     shortName: 'Inference',
     zhLabel: '推理引擎与底层硬件算子',
-    layerCaption: 'RadixTree · FlashAttention · HBM/SRAM',
+    layerCaption: 'vLLM / SGLang · KV Cache · FlashAttention',
     description:
-      '推理引擎（vLLM / SGLang / RadixTree）、KV Cache、Attention 与模型结构演进（FlashAttention / MLA / 线性注意力）、GPU / NPU 底层硬件与算子优化。',
-    topics: ['vLLM / SGLang / RadixTree', 'KV Cache 与 PD 分离', 'FlashAttention / MLA / 线性注意力', 'GPU / NPU 算子与访存优化'],
+      '推理引擎（vLLM / SGLang / TensorRT-LLM）、KV Cache 与前缀缓存（PagedAttention / RadixAttention）、Attention 与模型结构演进（FlashAttention / MLA / 线性注意力）、GPU / NPU 底层硬件与算子优化。',
+    topics: [
+      '推理引擎（vLLM / SGLang / TensorRT-LLM）',
+      'KV Cache 与前缀缓存（PagedAttention / RadixAttention）',
+      'FlashAttention / MLA / 线性注意力',
+      'GPU / NPU 算子与访存优化',
+    ],
   },
   {
     id: 'craft-notes',

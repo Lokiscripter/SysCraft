@@ -38,7 +38,7 @@
 2. **Post-Training & RL Infra**
    - 强化学习算法与推导（PPO / GRPO / DAPO / 策略梯度）、异步 RL 系统架构（AsyncFlow / Dataflow / Partial Rollout）、训推一致性、Agentic RL 与 Harness。
 3. **Inference & Kernel**
-   - 推理引擎（vLLM / SGLang / RadixTree）、KV Cache、Attention 与模型结构演进（FlashAttention / MLA / 线性注意力）、GPU / NPU 底层硬件与算子优化。
+   - 推理引擎（vLLM / SGLang / TensorRT-LLM）、KV Cache 与前缀缓存（PagedAttention / RadixAttention）、Attention 与模型结构演进（FlashAttention / MLA / 线性注意力）、GPU / NPU 底层硬件与算子优化。
 4. **Craft & Notes**
    - 第一性原理思考、系统排查与复盘方法论、工程工具链与长期主义实践。
 

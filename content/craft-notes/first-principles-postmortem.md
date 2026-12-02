@@ -4,7 +4,7 @@ subtitle: "关于大规模任务排障思路、性能定位习惯与日常技术
 date: "2026-11-02"
 updated: "2026-11-04"
 category: "craft-notes"
-docType: "howto"
+keywords: ["排障", "NCCL", "Profiler"]
 summary: "框架和 API 每半年就会迭代一轮，但内存层次、通信拓扑、数值稳定性与排障思维可以复用十年。这篇笔记整理了一套可复用的大规模系统排障清单。"
 featured: false
 ---

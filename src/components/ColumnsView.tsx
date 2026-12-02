@@ -1,27 +1,21 @@
 import { useEffect, useState } from 'react';
 import { PanelLeft } from 'lucide-react';
-import {
-  DIATAXIS_MAP,
-  DIATAXIS_TYPES,
-  PILLARS,
-  type DiataxisType,
-  type PillarId,
-} from '../data/brand';
-import { formatDisplayDate, getPostsByCategory } from '../data/posts';
+import { PILLARS, type PillarId } from '../data/brand';
+import { ALL_KEYWORDS, formatDisplayDate, getPostsByCategory } from '../data/posts';
 import { DocsSidebar } from './DocsSidebar';
 
 interface ColumnsViewProps {
   focusPillar: PillarId | null;
-  activeDocType: DiataxisType | 'all';
-  onSelectDocType: (docType: DiataxisType | 'all') => void;
+  activeKeyword: string;
+  onSelectKeyword: (keyword: string) => void;
   onOpenPost: (slug: string) => void;
   onSelectOverview: () => void;
 }
 
 export function ColumnsView({
   focusPillar,
-  activeDocType,
-  onSelectDocType,
+  activeKeyword,
+  onSelectKeyword,
   onOpenPost,
   onSelectOverview,
 }: ColumnsViewProps) {
@@ -73,57 +67,67 @@ export function ColumnsView({
           <PanelLeft size={15} strokeWidth={1.75} aria-hidden="true" />
           <span>展开目录</span>
         </button>
-        <span className="meta-line">专栏总览</span>
+        <span className="meta-line">{activeKeyword ? `关键词：${activeKeyword}` : '专栏总览'}</span>
       </div>
 
       <div className="docs-grid">
         <DocsSidebar
           activeSlug={null}
           activePillar={focusPillar ?? activeSection}
-          activeDocType={activeDocType}
+          activeKeyword={activeKeyword}
           isOverviewActive={true}
           mobileOpen={mobileDrawerOpen}
           onCloseMobile={() => setMobileDrawerOpen(false)}
           onSelectOverview={() => {
-            onSelectDocType('all');
+            onSelectKeyword('');
             onSelectOverview();
           }}
           onOpenPost={onOpenPost}
-          onSelectDocType={onSelectDocType}
+          onSelectKeyword={onSelectKeyword}
         />
 
         <div className="docs-main">
           <header className="docs-columns-header">
             <h1 className="page-title">系统专栏</h1>
             <p className="page-lead">
-              按预训练并行、强化学习后训练、推理引擎与算子优化以及日常排查笔记四个板块归档，支持配合 Diátaxis 内容类型按需检索。
+              按预训练并行、强化学习后训练、推理引擎与算子优化以及日常排查笔记四个板块归档，支持按关键词快速筛选。
             </p>
 
             <div className="docs-type-filter">
-              <label htmlFor="columns-diataxis-select" className="filter-select-label">
-                内容类型
+              <label htmlFor="columns-keyword-select" className="filter-select-label">
+                关键词筛选
               </label>
               <select
-                id="columns-diataxis-select"
+                id="columns-keyword-select"
                 className="filter-select"
-                value={activeDocType}
-                onChange={(e) => onSelectDocType(e.target.value as DiataxisType | 'all')}
+                value={activeKeyword}
+                onChange={(e) => onSelectKeyword(e.target.value)}
               >
-                <option value="all">全部类型（Diátaxis）</option>
-                {DIATAXIS_TYPES.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.label} · {item.enLabel}
+                <option value="">全部关键词</option>
+                {ALL_KEYWORDS.map((kw) => (
+                  <option key={kw.name} value={kw.name}>
+                    {kw.name} ({kw.count})
                   </option>
                 ))}
               </select>
+              {activeKeyword && (
+                <button
+                  type="button"
+                  className="inline-link"
+                  style={{ fontSize: 'var(--text-sm)' }}
+                  onClick={() => onSelectKeyword('')}
+                >
+                  清除筛选
+                </button>
+              )}
             </div>
           </header>
 
-          {/* Mintlify-inspired 2x2 Pillar Overview Cards */}
+          {/* 2x2 Pillar Overview Cards */}
           <div className="docs-card-grid">
             {PILLARS.map((pillar) => {
               const posts = getPostsByCategory(pillar.id).filter((p) =>
-                activeDocType === 'all' ? true : p.docType === activeDocType,
+                activeKeyword ? p.keywords.includes(activeKeyword) : true,
               );
               return (
                 <button
@@ -147,8 +151,10 @@ export function ColumnsView({
           <div className="docs-volume-sections">
             {PILLARS.map((pillar) => {
               const posts = getPostsByCategory(pillar.id).filter((p) =>
-                activeDocType === 'all' ? true : p.docType === activeDocType,
+                activeKeyword ? p.keywords.includes(activeKeyword) : true,
               );
+
+              if (activeKeyword && posts.length === 0) return null;
 
               return (
                 <section
@@ -164,32 +170,30 @@ export function ColumnsView({
                     <span className="column-detail-zh">{pillar.zhLabel}</span>
                   </div>
 
-                  {posts.length === 0 ? (
-                    <p className="palette-empty" style={{ textAlign: 'left', padding: '12px 0' }}>
-                      该栏目下暂无「{activeDocType === 'all' ? '' : DIATAXIS_MAP[activeDocType].label}」类型笔记。
-                    </p>
-                  ) : (
-                    <div className="column-posts">
-                      {posts.map((post) => (
-                        <button
-                          key={post.slug}
-                          type="button"
-                          className="compact-post-item"
-                          onClick={() => onOpenPost(post.slug)}
-                        >
-                          <div className="meta-line tabular">
-                            <span className="meta-pillar">{DIATAXIS_MAP[post.docType].label}</span>
-                            <span className="meta-sep" aria-hidden="true">·</span>
-                            <time dateTime={post.date}>{formatDisplayDate(post.date)}</time>
-                            <span className="meta-sep" aria-hidden="true">·</span>
-                            <span>约 {post.readingMinutes} 分钟</span>
-                          </div>
-                          <span className="article-row-title">{post.title}</span>
-                          <span className="article-row-summary">{post.summary}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                  <div className="column-posts">
+                    {posts.map((post) => (
+                      <button
+                        key={post.slug}
+                        type="button"
+                        className="compact-post-item"
+                        onClick={() => onOpenPost(post.slug)}
+                      >
+                        <div className="meta-line tabular">
+                          <time dateTime={post.date}>{formatDisplayDate(post.date)}</time>
+                          <span className="meta-sep" aria-hidden="true">·</span>
+                          <span>约 {post.readingMinutes} 分钟</span>
+                          {post.keywords.length > 0 && (
+                            <>
+                              <span className="meta-sep" aria-hidden="true">·</span>
+                              <span className="meta-pillar">{post.keywords.join(' / ')}</span>
+                            </>
+                          )}
+                        </div>
+                        <span className="article-row-title">{post.title}</span>
+                        <span className="article-row-summary">{post.summary}</span>
+                      </button>
+                    ))}
+                  </div>
                 </section>
               );
             })}

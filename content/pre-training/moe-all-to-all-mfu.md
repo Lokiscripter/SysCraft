@@ -4,7 +4,7 @@ subtitle: "从计算访存比到 EP/TP 拓扑映射，建立可量化的千卡�
 date: "2026-11-26"
 updated: "2026-11-28"
 category: "pre-training"
-docType: "explanation"
+keywords: ["MoE", "All-to-All", "MFU", "EP"]
 summary: "当模型进入千亿稀疏参数时代，决定集群有效算力利用率（MFU）的往往不再是 GEMM 算子本身，而是 Expert Parallelism 下的跨节点 All-to-All 抖动与负载不均衡。本文整理了 Roofline 估算与通信掩盖边界的推导过程。"
 featured: true
 ---

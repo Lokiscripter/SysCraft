@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, PanelLeft } from 'lucide-react';
-import { DIATAXIS_MAP, PILLAR_MAP, type DiataxisType, type PillarId } from '../data/brand';
+import { PILLAR_MAP, type PillarId } from '../data/brand';
 import {
   ALL_POSTS,
   formatDisplayDate,
@@ -18,7 +18,7 @@ interface ArticleReaderProps {
   onOpenPost: (slug: string) => void;
   onOpenColumn: (pillarId: PillarId) => void;
   onSelectOverview: () => void;
-  onSelectDocType: (docType: DiataxisType | 'all') => void;
+  onSelectKeyword: (keyword: string) => void;
 }
 
 export function ArticleReader({
@@ -26,7 +26,7 @@ export function ArticleReader({
   onOpenPost,
   onOpenColumn,
   onSelectOverview,
-  onSelectDocType,
+  onSelectKeyword,
 }: ArticleReaderProps) {
   const progressRef = useRef<HTMLDivElement>(null);
   const proseRef = useRef<HTMLDivElement>(null);
@@ -155,7 +155,6 @@ export function ArticleReader({
   const nextPost =
     currentIndex >= 0 && currentIndex < ALL_POSTS.length - 1 ? ALL_POSTS[currentIndex + 1] : null;
   const pillar = PILLAR_MAP[post.category];
-  const docTypeMeta = DIATAXIS_MAP[post.docType];
 
   return (
     <>
@@ -180,14 +179,14 @@ export function ArticleReader({
           <DocsSidebar
             activeSlug={post.slug}
             activePillar={post.category}
-            activeDocType="all"
+            activeKeyword=""
             isOverviewActive={false}
             mobileOpen={mobileDrawerOpen}
             onCloseMobile={() => setMobileDrawerOpen(false)}
             onSelectOverview={onSelectOverview}
             onOpenPost={onOpenPost}
-            onSelectDocType={(type) => {
-              onSelectDocType(type);
+            onSelectKeyword={(keyword) => {
+              onSelectKeyword(keyword);
               onSelectOverview();
             }}
           />
@@ -205,8 +204,6 @@ export function ArticleReader({
 
             <header className="reader-header">
               <div className="meta-line tabular">
-                <span className="meta-pillar">{docTypeMeta.label}</span>
-                <span className="meta-sep" aria-hidden="true">·</span>
                 <time dateTime={post.date}>发布于 {formatDisplayDate(post.date)}</time>
                 {post.updated !== post.date && (
                   <>
@@ -220,6 +217,27 @@ export function ArticleReader({
 
               <h1 className="reader-title">{post.title}</h1>
               {post.subtitle && <p className="reader-subtitle">{post.subtitle}</p>}
+
+              {post.keywords.length > 0 && (
+                <div className="meta-line" aria-label="文章关键词">
+                  <span>关键词：</span>
+                  {post.keywords.map((kw, idx) => (
+                    <span key={kw} className="keyword-inline-item">
+                      {idx > 0 && <span className="meta-sep" aria-hidden="true"> / </span>}
+                      <button
+                        type="button"
+                        className="inline-link"
+                        onClick={() => {
+                          onSelectKeyword(kw);
+                          onSelectOverview();
+                        }}
+                      >
+                        {kw}
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </header>
 
             {rendered ? (

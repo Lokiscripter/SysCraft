@@ -1,30 +1,30 @@
 import { useState } from 'react';
 import { ChevronRight, X } from 'lucide-react';
-import { DIATAXIS_TYPES, PILLARS, type DiataxisType, type PillarId } from '../data/brand';
-import { ALL_POSTS, getPostsByCategory } from '../data/posts';
+import { PILLARS, type PillarId } from '../data/brand';
+import { ALL_KEYWORDS, ALL_POSTS, getPostsByCategory } from '../data/posts';
 
 interface DocsSidebarProps {
   activeSlug: string | null;
   activePillar: PillarId | null;
-  activeDocType: DiataxisType | 'all';
+  activeKeyword: string;
   isOverviewActive: boolean;
   mobileOpen: boolean;
   onCloseMobile: () => void;
   onSelectOverview: () => void;
   onOpenPost: (slug: string) => void;
-  onSelectDocType: (docType: DiataxisType | 'all') => void;
+  onSelectKeyword: (keyword: string) => void;
 }
 
 export function DocsSidebar({
   activeSlug,
   activePillar,
-  activeDocType,
+  activeKeyword,
   isOverviewActive,
   mobileOpen,
   onCloseMobile,
   onSelectOverview,
   onOpenPost,
-  onSelectDocType,
+  onSelectKeyword,
 }: DocsSidebarProps) {
   const [openGroups, setOpenGroups] = useState<Record<PillarId, boolean>>({
     'pre-training': true,
@@ -41,7 +41,7 @@ export function DocsSidebar({
     <>
       <button
         type="button"
-        className={`sidebar-overview-link${isOverviewActive ? ' is-active' : ''}`}
+        className={`sidebar-overview-link${isOverviewActive && !activeKeyword ? ' is-active' : ''}`}
         onClick={() => {
           onSelectOverview();
           if (closeOnSelect) onCloseMobile();
@@ -106,27 +106,28 @@ export function DocsSidebar({
         })}
       </div>
 
-      <div className="sidebar-diataxis">
-        <div className="sidebar-section-label">按内容类型（Diátaxis）</div>
-        {DIATAXIS_TYPES.map((item) => {
-          const count = ALL_POSTS.filter((p) => p.docType === item.id).length;
-          const isSelected = activeDocType === item.id && isOverviewActive;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className={`sidebar-type-btn${isSelected ? ' is-active' : ''}`}
-              onClick={() => {
-                onSelectDocType(isSelected ? 'all' : item.id);
-                if (closeOnSelect) onCloseMobile();
-              }}
-            >
-              <span>{item.label}</span>
-              <span className="sidebar-type-count tabular">{count}</span>
-            </button>
-          );
-        })}
-      </div>
+      {ALL_KEYWORDS.length > 0 && (
+        <div className="sidebar-diataxis">
+          <div className="sidebar-section-label">关键词索引</div>
+          {ALL_KEYWORDS.map((item) => {
+            const isSelected = activeKeyword === item.name && isOverviewActive;
+            return (
+              <button
+                key={item.name}
+                type="button"
+                className={`sidebar-type-btn${isSelected ? ' is-active' : ''}`}
+                onClick={() => {
+                  onSelectKeyword(isSelected ? '' : item.name);
+                  if (closeOnSelect) onCloseMobile();
+                }}
+              >
+                <span>{item.name}</span>
+                <span className="sidebar-type-count tabular">{item.count}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </>
   );
 

@@ -1,11 +1,11 @@
 ---
-title: "从 FlashAttention 到 RadixTree：大模型推理引擎的访存工程图谱"
-subtitle: "重新审视 HBM 带宽墙、Online Softmax、MLA 压缩与前缀 KV 复用的统一主线"
+title: "从 FlashAttention 到 KV Cache 前缀复用：大模型推理的访存优化"
+subtitle: "梳理 HBM 带宽墙、Online Softmax、MLA 压缩与 RadixAttention 前缀复用的工程主线"
 date: "2026-11-09"
 updated: "2026-11-15"
 category: "inference-kernel"
-docType: "reference"
-summary: "大模型推理优化看似门派众多：Kernel 融合、PagedAttention、Radix Cache、MLA、PD 分离。如果回到硬件访存层次结构，它们其实都在解决同一个本质矛盾：算力过剩与 HBM 带宽稀缺。"
+keywords: ["FlashAttention", "KV Cache", "MLA", "RadixAttention"]
+summary: "大模型推理优化看似门派众多：Kernel 融合、PagedAttention、RadixAttention 前缀缓存、MLA、PD 分离。如果回到硬件访存层次结构，它们其实都在解决同一个本质矛盾：算力过剩与 HBM 带宽稀缺。"
 featured: false
 ---
 
@@ -47,20 +47,20 @@ def online_softmax_update(m_prev, l_prev, acc_prev, s_block, v_block):
     return m_curr, l_curr, acc_curr
 ```
 
-## 3. 结构级与系统级协同：MLA 与 RadixTree Prefix Cache
+## 3. 结构级与系统级协同：MLA 与 RadixAttention 前缀缓存
 
-如果说 FlashAttention 优化的是**单次计算内的访存路径**，那么模型侧的 **Multi-Head Latent Attention（MLA）** 与引擎侧的 **RadixTree KV Cache** 则是从源头削减必须搬运的字节总量：
+如果说 FlashAttention 优化的是**单次计算内的访存路径**，那么模型侧的 **Multi-Head Latent Attention（MLA）** 与引擎侧基于基数树（Radix Tree）实现的 **RadixAttention 前缀缓存**，则是从源头削减必须搬运的字节总量：
 
 | 优化层级 | 代表机制 | 直接缩减目标 | 对推理指标的主要收益 |
 | :--- | :--- | :--- | :--- |
 | 算子层（Kernel） | FlashAttention / FlashDecoding | 中间矩阵 HBM 读写 | 降低长上下文 TTFT 与显存峰值 |
 | 结构层（Model） | GQA / MLA 低秩压缩 | 单 token KV Cache 体积 | 显著抬升最大并发 Batch Size |
-| 调度层（Engine） | SGLang RadixTree / vLLM Prefix Cache | 重复系统提示与多轮前缀计算 | Agentic 多轮调用 TTFT 降低 5x+ |
+| 缓存与调度层（KV Cache） | SGLang RadixAttention / vLLM Automatic Prefix Caching | 重复系统提示与多轮前缀计算 | Agentic 多轮调用 TTFT 降低 5x+ |
 | 集群层（Serving） | Prefill-Decode 分离（PD Disagg） | 消除长 Prefill 对 Decode 的抢占 | 稳定 TPOT P99 尾延迟 |
 
-### 为什么 RadixTree 在 Agent 场景下价值倍增
+### 为什么前缀 KV Cache 复用在 Agent 场景下价值倍增
 
-在多轮 Agentic Workflow 与 RL Rollout 中，成百上千条请求共享同一段系统提示词、工具 Schema 与前几轮对话历史。将 KV Cache 块组织为基数树（Radix Tree）并配合 LRU 淘汰策略后，新请求到达时只需沿着树前缀匹配，即可零计算直接命中已有 KV 块，把 TTFT 从秒级压缩到数十毫秒。
+在多轮 Agentic Workflow 与 RL Rollout 中，成百上千条请求共享同一段系统提示词、工具 Schema 与前几轮对话历史。SGLang 通过基数树（Radix Tree）数据结构组织和管理 KV Cache 块，并配合 LRU 淘汰策略，让新请求到达时只需沿着树做前缀匹配，即可零计算直接命中已有 KV 块，把 TTFT 从秒级压缩到数十毫秒。
 
 ## 4. 工程判断原则
 
