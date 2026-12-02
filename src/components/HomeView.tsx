@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight } from './Icons';
 import { BRAND, PILLARS, PILLAR_MAP, type PillarId } from '../data/brand';
 import {
   ALL_POSTS,
   formatDisplayDate,
   getKeywordsForPosts,
   getPostsByCategory,
+  prefetchMarkdownEngine,
   type Post,
 } from '../data/posts';
 import { SystemsSchematic } from './SystemsSchematic';
@@ -42,11 +43,13 @@ export function HomeView({
     const activeBtn = buttonRefs.current[selectedPillar];
     const container = tabsRef.current;
     if (!activeBtn || !container) return;
-    setIndicator({
-      left: activeBtn.offsetLeft,
-      width: activeBtn.offsetWidth,
-      ready: true,
-    });
+    const nextLeft = activeBtn.offsetLeft;
+    const nextWidth = activeBtn.offsetWidth;
+    setIndicator((prev) =>
+      prev.ready && prev.left === nextLeft && prev.width === nextWidth
+        ? prev
+        : { left: nextLeft, width: nextWidth, ready: true },
+    );
   }, [selectedPillar]);
 
   useLayoutEffect(() => {
@@ -54,16 +57,25 @@ export function HomeView({
   }, [updateIndicator]);
 
   useEffect(() => {
-    const onResize = () => updateIndicator();
-    window.addEventListener('resize', onResize);
+    let rafId = 0;
+    const scheduleUpdate = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(() => {
+          rafId = 0;
+          updateIndicator();
+        });
+      }
+    };
+    window.addEventListener('resize', scheduleUpdate, { passive: true });
     const fonts = document.fonts;
     if (fonts) {
-      fonts.ready?.then(updateIndicator).catch(() => {});
-      fonts.addEventListener?.('loadingdone', onResize);
+      fonts.ready?.then(scheduleUpdate).catch(() => {});
+      fonts.addEventListener?.('loadingdone', scheduleUpdate);
     }
     return () => {
-      window.removeEventListener('resize', onResize);
-      fonts?.removeEventListener?.('loadingdone', onResize);
+      window.removeEventListener('resize', scheduleUpdate);
+      fonts?.removeEventListener?.('loadingdone', scheduleUpdate);
+      if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, [updateIndicator]);
 
@@ -112,6 +124,8 @@ export function HomeView({
                   type="button"
                   id="hero-read-featured"
                   className="primary-action"
+                  onPointerEnter={prefetchMarkdownEngine}
+                  onFocus={prefetchMarkdownEngine}
                   onClick={() => onOpenPost(latestPost.slug)}
                 >
                   <span>阅读最新文章</span>
@@ -206,6 +220,7 @@ export function HomeView({
         {leadPost && (
           <article
             className="featured-band"
+            onPointerEnter={prefetchMarkdownEngine}
             onClick={() => onOpenPost(leadPost.slug)}
           >
             <div className="featured-main">
@@ -246,6 +261,8 @@ export function HomeView({
                 role="listitem"
                 className="article-row stagger-item"
                 style={{ ['--stagger-index' as string]: idx }}
+                onPointerEnter={prefetchMarkdownEngine}
+                onFocus={prefetchMarkdownEngine}
                 onClick={() => onOpenPost(post.slug)}
               >
                 <time className="article-row-date tabular" dateTime={post.date}>

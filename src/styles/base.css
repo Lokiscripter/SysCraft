@@ -8,7 +8,6 @@ html {
   font-family: var(--font-sans);
   font-size: 16px;
   font-optical-sizing: auto;
-  scroll-behavior: smooth;
   text-size-adjust: 100%;
   background-color: var(--bg-page);
 }
@@ -23,10 +22,11 @@ body {
   color: var(--ink-primary);
   background-color: var(--bg-page);
   background-image: radial-gradient(
-    ellipse 80% 38% at 50% -10%,
+    ellipse 80% 90% at 50% -20%,
     var(--accent-soft),
-    transparent 68%
+    transparent 70%
   );
+  background-size: 100% 480px;
   background-repeat: no-repeat;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;

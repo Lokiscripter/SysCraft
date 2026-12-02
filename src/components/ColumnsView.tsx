@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { PanelLeft } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { PanelLeft } from './Icons';
 import { PILLARS, type PillarId } from '../data/brand';
-import { ALL_KEYWORDS, formatDisplayDate, getPostsByCategory } from '../data/posts';
+import { ALL_KEYWORDS, formatDisplayDate, getPostsByCategory, prefetchMarkdownEngine } from '../data/posts';
 import { DocsSidebar } from './DocsSidebar';
 
 interface ColumnsViewProps {
@@ -21,6 +21,7 @@ export function ColumnsView({
 }: ColumnsViewProps) {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<PillarId>(focusPillar ?? PILLARS[0].id);
+  const activeSectionRef = useRef<PillarId>(focusPillar ?? PILLARS[0].id);
 
   useEffect(() => {
     if (!focusPillar) return;
@@ -31,23 +32,62 @@ export function ColumnsView({
   }, [focusPillar]);
 
   useEffect(() => {
-    const onScroll = () => {
-      const offset = 128;
-      let current: PillarId = PILLARS[0].id;
+    let rafId = 0;
+    let offsets: Array<{ id: PillarId; top: number }> = [];
+
+    const measure = () => {
+      const scrollY = window.scrollY;
+      offsets = [];
       for (const pillar of PILLARS) {
         const el = document.getElementById(`column-${pillar.id}`);
-        if (!el) continue;
-        if (el.getBoundingClientRect().top <= offset) {
-          current = pillar.id;
+        if (el) {
+          offsets.push({ id: pillar.id, top: el.getBoundingClientRect().top + scrollY });
         }
       }
-      setActiveSection(current);
     };
 
-    onScroll();
+    const sync = () => {
+      rafId = 0;
+      const threshold = window.scrollY + 128;
+      let current: PillarId = offsets[0]?.id ?? PILLARS[0].id;
+      for (const item of offsets) {
+        if (item.top <= threshold) {
+          current = item.id;
+        }
+      }
+      if (current !== activeSectionRef.current) {
+        activeSectionRef.current = current;
+        setActiveSection(current);
+      }
+    };
+
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(sync);
+      }
+    };
+
+    const onLayoutChange = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(() => {
+          measure();
+          sync();
+        });
+      }
+    };
+
+    measure();
+    sync();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+    window.addEventListener('resize', onLayoutChange, { passive: true });
+    document.fonts?.addEventListener?.('loadingdone', onLayoutChange);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onLayoutChange);
+      document.fonts?.removeEventListener?.('loadingdone', onLayoutChange);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [activeKeyword]);
 
   const scrollToVolume = (id: PillarId) => {
     const el = document.getElementById(`column-${id}`);
@@ -173,6 +213,8 @@ export function ColumnsView({
                         key={post.slug}
                         type="button"
                         className="compact-post-item"
+                        onPointerEnter={prefetchMarkdownEngine}
+                        onFocus={prefetchMarkdownEngine}
                         onClick={() => onOpenPost(post.slug)}
                       >
                         <div className="meta-line tabular">

@@ -1,5 +1,5 @@
 import { PILLAR_MAP } from '../data/brand';
-import { ALL_POSTS, type Post } from '../data/posts';
+import { ALL_POSTS, prefetchMarkdownEngine, type Post } from '../data/posts';
 
 interface ArchiveViewProps {
   onOpenPost: (slug: string) => void;
@@ -33,6 +33,8 @@ export function ArchiveView({ onOpenPost }: ArchiveViewProps) {
                   key={post.slug}
                   type="button"
                   className="archive-row"
+                  onPointerEnter={prefetchMarkdownEngine}
+                  onFocus={prefetchMarkdownEngine}
                   onClick={() => onOpenPost(post.slug)}
                 >
                   <time className="article-row-date tabular" dateTime={post.date}>

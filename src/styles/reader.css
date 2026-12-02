@@ -263,8 +263,7 @@
   position: fixed;
   inset: 0;
   z-index: 60;
-  background-color: rgba(24, 24, 22, 0.45);
-  backdrop-filter: blur(3px);
+  background-color: rgba(24, 24, 22, 0.48);
 }
 
 .drawer-panel {
@@ -458,8 +457,7 @@
   border-radius: var(--radius-md);
   text-align: left;
   transition: border-color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out),
-    box-shadow var(--duration-fast) var(--ease-out);
+    transform var(--duration-fast) var(--ease-out);
 }
 
 .docs-pillar-card:hover {

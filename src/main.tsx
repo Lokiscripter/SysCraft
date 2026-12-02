@@ -7,7 +7,6 @@ import './styles/layout.css';
 import './styles/reader.css';
 import './styles/motion.css';
 import App from './App';
-import { prefetchMarkdownEngine } from './data/posts';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -15,23 +14,32 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
-// After initial paint, warm up the Markdown/KaTeX chunk and non-blockingly load Noto Sans SC (400/500/600) so CJK headings get true Medium/SemiBold weights
-const runWhenIdle = (cb: () => void) => {
-  if (typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(cb, { timeout: 1500 });
+// After window.load finishes and main thread is idle, load the single variable Noto Sans SC (400..600) stylesheet non-blockingly
+const schedulePostLoad = (cb: () => void) => {
+  const defer = () => {
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(cb, { timeout: 2500 });
+    } else {
+      globalThis.setTimeout(cb, 300);
+    }
+  };
+  if (document.readyState === 'complete') {
+    defer();
   } else {
-    globalThis.setTimeout(cb, 500);
+    window.addEventListener('load', defer, { once: true });
   }
 };
 
-runWhenIdle(() => {
-  prefetchMarkdownEngine();
-
+schedulePostLoad(() => {
   if (!document.getElementById('syscraft-cjk-font')) {
     const link = document.createElement('link');
     link.id = 'syscraft-cjk-font';
     link.rel = 'stylesheet';
-    link.href = 'https://fonts.loli.net/css2?family=Noto+Sans+SC:wght@400;500;600&display=swap';
+    link.media = 'print';
+    link.href = 'https://fonts.loli.net/css2?family=Noto+Sans+SC:wght@400..600&display=swap';
+    link.onload = () => {
+      link.media = 'all';
+    };
     document.head.appendChild(link);
   }
 });

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Search } from 'lucide-react';
+import { ArrowRight, Search } from './Icons';
 import { PILLARS, PILLAR_MAP, type PillarId } from '../data/brand';
 import { ALL_KEYWORDS, ALL_POSTS, formatDisplayDate } from '../data/posts';
 

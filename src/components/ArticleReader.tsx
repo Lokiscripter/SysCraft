@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, PanelLeft } from 'lucide-react';
+import { ArrowUp, PanelLeft } from './Icons';
 import { PILLAR_MAP, type PillarId } from '../data/brand';
 import {
   ALL_POSTS,
@@ -33,9 +33,9 @@ export function ArticleReader({
   const [rendered, setRendered] = useState<RenderedMarkdown | null>(
     () => getCachedRender(post.slug) ?? null,
   );
-  const [activeHeading, setActiveHeading] = useState<string>(
-    () => getCachedRender(post.slug)?.toc[0]?.id ?? '',
-  );
+  const initialHeading = getCachedRender(post.slug)?.toc[0]?.id ?? '';
+  const [activeHeading, setActiveHeading] = useState<string>(initialHeading);
+  const activeHeadingRef = useRef<string>(initialHeading);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   // Lazy load & cache rendered Markdown + KaTeX + syntax highlighting
@@ -44,7 +44,9 @@ export function ArticleReader({
     loadRenderedPost(post).then((result) => {
       if (cancelled) return;
       setRendered(result);
-      setActiveHeading(result.toc[0]?.id ?? '');
+      const firstId = result.toc[0]?.id ?? '';
+      activeHeadingRef.current = firstId;
+      setActiveHeading(firstId);
     });
     return () => {
       cancelled = true;
@@ -53,61 +55,79 @@ export function ArticleReader({
 
   // Scroll to top on article mount
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    window.scrollTo(0, 0);
   }, [post.slug]);
 
-  // Reading progress hairline via requestAnimationFrame (zero React re-renders per frame)
+  // Unified reading progress + TOC scroll-spy via cached offsets (zero getBoundingClientRect during scroll)
+  const toc = rendered?.toc ?? EMPTY_TOC;
   useEffect(() => {
     let rafId = 0;
+    let maxScroll = 0;
+    let headingOffsets: Array<{ id: string; top: number }> = [];
 
-    const updateProgress = () => {
+    const measure = () => {
+      const scrollY = window.scrollY;
+      maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      headingOffsets = [];
+      for (const item of toc) {
+        const el = document.getElementById(item.id);
+        if (el) {
+          headingOffsets.push({ id: item.id, top: el.getBoundingClientRect().top + scrollY });
+        }
+      }
+    };
+
+    const sync = () => {
       rafId = 0;
-      const doc = document.documentElement;
-      const maxScroll = doc.scrollHeight - window.innerHeight;
-      const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0;
+      const scrollY = window.scrollY;
+
+      if (headingOffsets.length > 0) {
+        const threshold = scrollY + 112;
+        let currentId = headingOffsets[0].id;
+        for (const item of headingOffsets) {
+          if (item.top <= threshold) {
+            currentId = item.id;
+          }
+        }
+        if (currentId !== activeHeadingRef.current) {
+          activeHeadingRef.current = currentId;
+          setActiveHeading(currentId);
+        }
+      }
+
       if (progressRef.current) {
+        const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, scrollY / maxScroll)) : 0;
         progressRef.current.style.transform = `scaleX(${ratio})`;
       }
     };
 
     const onScroll = () => {
       if (!rafId) {
-        rafId = window.requestAnimationFrame(updateProgress);
+        rafId = window.requestAnimationFrame(sync);
       }
     };
 
-    updateProgress();
+    const onLayoutChange = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(() => {
+          measure();
+          sync();
+        });
+      }
+    };
+
+    measure();
+    sync();
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
+    window.addEventListener('resize', onLayoutChange, { passive: true });
+    document.fonts?.addEventListener?.('loadingdone', onLayoutChange);
     return () => {
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('resize', onLayoutChange);
+      document.fonts?.removeEventListener?.('loadingdone', onLayoutChange);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [post.slug, rendered]);
-
-  // Scroll-spy active heading tracker
-  const toc = rendered?.toc ?? EMPTY_TOC;
-  useEffect(() => {
-    if (toc.length === 0) return;
-
-    const updateActive = () => {
-      const offset = 112;
-      let currentId = toc[0].id;
-      for (const item of toc) {
-        const el = document.getElementById(item.id);
-        if (!el) continue;
-        if (el.getBoundingClientRect().top <= offset) {
-          currentId = item.id;
-        }
-      }
-      setActiveHeading(currentId);
-    };
-
-    updateActive();
-    window.addEventListener('scroll', updateActive, { passive: true });
-    return () => window.removeEventListener('scroll', updateActive);
-  }, [toc]);
+  }, [post.slug, toc]);
 
   // Delegated click handler for code copy buttons & heading anchors
   useEffect(() => {

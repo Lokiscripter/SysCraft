@@ -4,7 +4,7 @@
 @keyframes viewEnter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
@@ -15,7 +15,7 @@
 @keyframes paletteEnter {
   from {
     opacity: 0;
-    transform: translateY(-6px) scale(0.985);
+    transform: translateY(-5px) scale(0.99);
   }
   to {
     opacity: 1;
@@ -42,12 +42,12 @@
 }
 
 .view-enter {
-  animation: viewEnter 240ms var(--ease-out) backwards;
+  animation: viewEnter 160ms var(--ease-out) backwards;
 }
 
 .stagger-item {
-  animation: viewEnter 220ms var(--ease-out) both;
-  animation-delay: calc(var(--stagger-index, 0) * 35ms);
+  animation: viewEnter 160ms var(--ease-out) both;
+  animation-delay: calc(var(--stagger-index, 0) * 20ms);
 }
 
 .palette-backdrop,
