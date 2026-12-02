@@ -31,8 +31,8 @@ Themes: `light` (Warm Alabaster), `dark` (Warm Obsidian).
 
 ## Font families
 
-- `--font-sans`: 'IBM Plex Sans', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif
-- `--font-mono`: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace
+- `--font-sans`: 'Inter', 'Source Han Sans SC', 'Noto Sans SC', 'Noto Sans CJK SC', -apple-system, BlinkMacSystemFont, sans-serif
+- `--font-mono`: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace
 
 ## Spacing
 

@@ -37,8 +37,8 @@
   --duration-fast: 150ms; /* Hover state, chevron rotation, arrow slide */
   --duration-base: 210ms; /* Sidebar accordion expand, sliding tab indicator, mobile drawer */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1); /* Precision deceleration curve */
-  --font-sans: 'IBM Plex Sans', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: 'Inter', 'Source Han Sans SC', 'Noto Sans SC', 'Noto Sans CJK SC', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --text-masthead-title: 600 48px/1.12 var(--font-sans); /* Primary masthead H1 */
   --text-section-heading: 600 22px/1.32 var(--font-sans); /* Section H2 headings and lead essay title */
   --text-body-prose: 400 16px/1.84 var(--font-sans); /* Wide 840px Markdown technical reading canvas */

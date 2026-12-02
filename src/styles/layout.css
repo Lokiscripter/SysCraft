@@ -203,9 +203,10 @@
 }
 
 .masthead-en {
-  font-size: var(--text-sm);
-  color: var(--ink-muted);
-  letter-spacing: -0.005em;
+  font-size: var(--text-body);
+  line-height: 1.65;
+  color: var(--ink-secondary);
+  letter-spacing: -0.01em;
 }
 
 .masthead-action-row {

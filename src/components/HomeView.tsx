@@ -93,7 +93,6 @@ export function HomeView({
             <h1 id="masthead-h1" className="masthead-title">
               {BRAND.zhName}
             </h1>
-            <p className="masthead-slogan">{BRAND.zhSlogan}</p>
             <p className="masthead-en">{BRAND.enSlogan}</p>
             {latestPost && (
               <div className="masthead-action-row">
