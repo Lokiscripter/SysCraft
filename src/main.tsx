@@ -15,7 +15,7 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
-// After initial paint, warm up the Markdown/KaTeX chunk and non-blockingly enhance CJK font if Source Han Sans isn't installed locally
+// After initial paint, warm up the Markdown/KaTeX chunk and non-blockingly load Noto Sans SC (400/500/600) so CJK headings get true Medium/SemiBold weights
 const runWhenIdle = (cb: () => void) => {
   if (typeof window.requestIdleCallback === 'function') {
     window.requestIdleCallback(cb, { timeout: 1500 });
@@ -27,20 +27,11 @@ const runWhenIdle = (cb: () => void) => {
 runWhenIdle(() => {
   prefetchMarkdownEngine();
 
-  try {
-    const hasLocalSourceHan =
-      document.fonts.check('16px "Source Han Sans SC"') ||
-      document.fonts.check('16px "Source Han Sans CN"') ||
-      document.fonts.check('16px "Noto Sans CJK SC"');
-
-    if (!hasLocalSourceHan && !document.getElementById('syscraft-cjk-font')) {
-      const link = document.createElement('link');
-      link.id = 'syscraft-cjk-font';
-      link.rel = 'stylesheet';
-      link.href = 'https://fonts.loli.net/css2?family=Noto+Sans+SC:wght@400;600&display=swap';
-      document.head.appendChild(link);
-    }
-  } catch {
-    // Keep clean system CJK fallback silently if offline
+  if (!document.getElementById('syscraft-cjk-font')) {
+    const link = document.createElement('link');
+    link.id = 'syscraft-cjk-font';
+    link.rel = 'stylesheet';
+    link.href = 'https://fonts.loli.net/css2?family=Noto+Sans+SC:wght@400;500;600&display=swap';
+    document.head.appendChild(link);
   }
 });

@@ -56,10 +56,15 @@ export function HomeView({
   useEffect(() => {
     const onResize = () => updateIndicator();
     window.addEventListener('resize', onResize);
-    if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(updateIndicator).catch(() => {});
+    const fonts = document.fonts;
+    if (fonts) {
+      fonts.ready?.then(updateIndicator).catch(() => {});
+      fonts.addEventListener?.('loadingdone', onResize);
     }
-    return () => window.removeEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      fonts?.removeEventListener?.('loadingdone', onResize);
+    };
   }, [updateIndicator]);
 
   const byPillar: readonly Post[] =
