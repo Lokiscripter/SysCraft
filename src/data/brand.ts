@@ -1,7 +1,8 @@
 export type PillarId =
   | 'pre-training'
   | 'rl-infra'
-  | 'inference-kernel'
+  | 'inference'
+  | 'hardware-kernel'
   | 'craft-notes';
 
 export interface Pillar {
@@ -50,18 +51,33 @@ export const PILLARS: readonly Pillar[] = [
     topics: ['PPO / GRPO / DAPO', '异步 RL 系统架构', '训推数值一致性', 'Agentic RL 与 Harness'],
   },
   {
-    id: 'inference-kernel',
-    name: 'Inference & Kernel',
+    id: 'inference',
+    name: 'Inference',
     shortName: 'Inference',
-    zhLabel: '推理引擎与底层硬件算子',
-    layerCaption: 'vLLM / SGLang · KV Cache · FlashAttention',
+    zhLabel: '大模型推理引擎与服务调度',
+    layerCaption: 'vLLM / SGLang · KV Cache · Serving',
     description:
-      '推理引擎（vLLM / SGLang / TensorRT-LLM）、KV Cache 与前缀缓存（PagedAttention / RadixAttention）、Attention 与模型结构演进（FlashAttention / MLA / 线性注意力）、GPU / NPU 底层硬件与算子优化。',
+      '推理引擎（vLLM / SGLang / TensorRT-LLM）、KV Cache 与前缀缓存（PagedAttention / RadixAttention）、PD 分离、投机解码与量化推理调度。',
     topics: [
       '推理引擎（vLLM / SGLang / TensorRT-LLM）',
       'KV Cache 与前缀缓存（PagedAttention / RadixAttention）',
+      'PD 分离与 Continuous Batching',
+      '投机解码与低精度推理',
+    ],
+  },
+  {
+    id: 'hardware-kernel',
+    name: 'Hardware & Kernel',
+    shortName: 'Kernel',
+    zhLabel: '底层硬件架构与高性能算子',
+    layerCaption: 'GPU / NPU · FlashAttention · Triton / CUDA',
+    description:
+      'GPU / NPU 底层微架构与访存层次、Attention 与算子融合（FlashAttention / MLA / 线性注意力）、CUDA / Triton / Ascend 算子开发与性能剖析。',
+    topics: [
+      'GPU / NPU 微架构与访存层次',
       'FlashAttention / MLA / 线性注意力',
-      'GPU / NPU 算子与访存优化',
+      'CUDA / Triton / Ascend 算子开发',
+      'Roofline 建模与底层性能调优',
     ],
   },
   {

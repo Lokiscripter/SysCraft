@@ -31,15 +31,17 @@
 
 ## 3. 核心内容架构
 
-围绕“从第一性原理到大规模生产落地”的纵深视角，划分四个核心板块：
+围绕“从第一性原理到大规模生产落地”的纵深视角，划分五个核心板块：
 
 1. **Pre-Training & MoE**
    - 分布式训练框架（Megatron / FSDP2 / TorchTitan）、并行策略（DP / TP / PP / CP / EP）、集合通信、显存与 MFU 调优。
 2. **Post-Training & RL Infra**
    - 强化学习算法与推导（PPO / GRPO / DAPO / 策略梯度）、异步 RL 系统架构、训推一致性、Agentic RL 与 Harness。
-3. **Inference & Kernel**
-   - 推理引擎（vLLM / SGLang / TensorRT-LLM）、KV Cache 与前缀缓存（PagedAttention / RadixAttention）、Attention 与模型结构演进（FlashAttention / MLA / 线性注意力）、GPU / NPU 底层硬件与算子优化。
-4. **Craft & Notes**
+3. **Inference**
+   - 推理引擎（vLLM / SGLang / TensorRT-LLM）、KV Cache 与前缀缓存（PagedAttention / RadixAttention）、PD 分离、投机解码与量化推理调度。
+4. **Hardware & Kernel**
+   - GPU / NPU 底层微架构与访存层次、Attention 与算子融合（FlashAttention / MLA / 线性注意力）、CUDA / Triton / Ascend 算子开发与性能剖析。
+5. **Craft & Notes**
    - 第一性原理思考、系统排查与复盘方法论、工程工具链与长期主义实践。
 
 ---

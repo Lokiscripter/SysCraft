@@ -471,6 +471,10 @@
   box-shadow: var(--shadow-subtle);
 }
 
+.docs-pillar-card:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .docs-pillar-card-head {
   display: flex;
   align-items: baseline;

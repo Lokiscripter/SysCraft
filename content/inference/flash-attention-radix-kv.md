@@ -3,7 +3,7 @@ title: "从 FlashAttention 到 KV Cache 前缀复用：大模型推理的访存�
 subtitle: "梳理 HBM 带宽墙、Online Softmax、MLA 压缩与 RadixAttention 前缀复用的工程主线"
 date: "2026-11-09"
 updated: "2026-11-15"
-category: "inference-kernel"
+category: "inference"
 keywords: ["FlashAttention", "KV Cache", "MLA", "RadixAttention"]
 summary: "大模型推理优化看似门派众多：Kernel 融合、PagedAttention、RadixAttention 前缀缓存、MLA、PD 分离。如果回到硬件访存层次结构，它们其实都在解决同一个本质矛盾：算力过剩与 HBM 带宽稀缺。"
 featured: false

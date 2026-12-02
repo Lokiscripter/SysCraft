@@ -34,13 +34,14 @@ featured: false
 
 ## 3. Markdown 驱动的长期写作工作流
 
-这个个人空间刻意保持克制与轻量化：所有内容均以纯文本 Markdown 存放在仓库的 `content/` 目录下，按四个核心栏目归档：
+这个个人空间刻意保持克制与轻量化：所有内容均以纯文本 Markdown 存放在仓库的 `content/` 目录下，按五个核心栏目归档：
 
 ```text
 content/
 ├── pre-training/       # Pre-Training & MoE
 ├── rl-infra/           # Post-Training & RL Infra
-├── inference-kernel/   # Inference & Kernel
+├── inference/          # Inference
+├── hardware-kernel/    # Hardware & Kernel
 └── craft-notes/        # Craft & Notes
 ```
 

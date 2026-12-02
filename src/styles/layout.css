@@ -851,6 +851,15 @@
   border-left: 1px solid var(--border-hairline);
 }
 
+.pillar-cell:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+  padding-right: 0;
+}
+
+.pillar-cell:last-child:nth-child(odd) .pillar-cell-desc {
+  max-width: none;
+}
+
 .pillar-cell-head {
   display: flex;
   align-items: baseline;

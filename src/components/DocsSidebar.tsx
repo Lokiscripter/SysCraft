@@ -26,12 +26,15 @@ export function DocsSidebar({
   onOpenPost,
   onSelectKeyword,
 }: DocsSidebarProps) {
-  const [openGroups, setOpenGroups] = useState<Record<PillarId, boolean>>({
-    'pre-training': true,
-    'rl-infra': true,
-    'inference-kernel': true,
-    'craft-notes': true,
-  });
+  const [openGroups, setOpenGroups] = useState<Record<PillarId, boolean>>(() =>
+    PILLARS.reduce(
+      (acc, pillar) => {
+        acc[pillar.id] = true;
+        return acc;
+      },
+      {} as Record<PillarId, boolean>,
+    ),
+  );
 
   const toggleGroup = (id: PillarId) => {
     setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
