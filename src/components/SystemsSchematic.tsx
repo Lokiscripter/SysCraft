@@ -11,7 +11,6 @@ export function SystemsSchematic({ activePillar, onSelectPillar }: SystemsSchema
     <aside className="schematic-shell" aria-label="AI 系统工程知识栈交互图谱">
       <div className="schematic-header">
         <span className="schematic-title">AI Systems Stack</span>
-        <span className="schematic-hint">点击切换栏目视角</span>
       </div>
 
       <div className="schematic-stack" role="list">
