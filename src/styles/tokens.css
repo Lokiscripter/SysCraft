@@ -10,8 +10,11 @@
 
   /* Layout geometry */
   --container-max: 1180px;
-  --prose-max: 820px;
-  --header-height: 64px;
+  --docs-container-max: 1440px;
+  --sidebar-width: 268px;
+  --toc-width: 216px;
+  --prose-max: 840px;
+  --header-height: 62px;
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 14px;
@@ -21,69 +24,92 @@
   --duration-fast: 150ms;
   --duration-base: 210ms;
 
-  /* Light Theme: Cool Architectural Stone & Lithography Cobalt */
-  --bg-page: #f5f7fa;
+  /* Light Theme: Anthropic Claude Docs Warm Alabaster & Terracotta */
+  --bg-page: #faf9f5;
   --bg-surface: #ffffff;
-  --bg-subtle: #ebeff4;
-  --bg-hover: #edf1f7;
-  --bg-header-scrolled: rgba(245, 247, 250, 0.96);
-  --bg-code: #f1f4f8;
-  --bg-code-bar: #e7ecf3;
+  --bg-subtle: #f2efe7;
+  --bg-hover: #ece8de;
+  --bg-header-scrolled: rgba(250, 249, 245, 0.985);
+  --bg-code: #f5f2ea;
+  --bg-code-bar: #ebe6da;
 
-  --ink-primary: #0e131b;
-  --ink-secondary: #3f4b5e;
-  --ink-muted: #596579; /* > 5.3:1 on #f5f7fa and #ffffff */
+  --ink-primary: #1f1e1c;
+  --ink-secondary: #4e4b45;
+  --ink-muted: #6b675e; /* > 5.0:1 on #faf9f5 and #ffffff */
 
-  --border-hairline: rgba(14, 19, 27, 0.09);
-  --border-strong: rgba(14, 19, 27, 0.17);
+  --border-hairline: rgba(31, 30, 28, 0.09);
+  --border-strong: rgba(31, 30, 28, 0.17);
 
-  --accent: #1a56db;
-  --accent-hover: #1445b2;
-  --accent-soft: rgba(26, 86, 219, 0.08);
-  --accent-line: rgba(26, 86, 219, 0.34);
+  /* Claude Docs Official Terracotta Spectrum */
+  --accent: #c15f3d;        /* WCAG AA on warm alabaster & white */
+  --accent-bright: #da7756; /* Signature terracotta hairline / focus */
+  --accent-hover: #a64b2c;
+  --accent-soft: rgba(218, 119, 86, 0.10);
+  --accent-line: rgba(193, 95, 61, 0.36);
 
-  --shadow-subtle: 0 1px 2px rgba(14, 19, 27, 0.04), 0 10px 28px -18px rgba(14, 19, 27, 0.12);
-  --shadow-modal: 0 24px 64px -16px rgba(14, 19, 27, 0.22), 0 0 0 1px rgba(14, 19, 27, 0.08);
+  /* Callout semantic surfaces (warm, restrained) */
+  --callout-note-bg: rgba(74, 108, 140, 0.07);
+  --callout-note-border: #4a6c8c;
+  --callout-tip-bg: rgba(46, 107, 70, 0.07);
+  --callout-tip-border: #2e6b46;
+  --callout-important-bg: rgba(218, 119, 86, 0.09);
+  --callout-important-border: #c15f3d;
+  --callout-warning-bg: rgba(180, 114, 24, 0.09);
+  --callout-warning-border: #b47218;
 
-  /* Syntax highlighting (light) */
-  --syn-keyword: #1a56db;
-  --syn-string: #0f6e43;
-  --syn-number: #b45309;
-  --syn-comment: #66748a;
-  --syn-func: #0c4a6e;
-  --syn-type: #0f5f7a;
+  --shadow-subtle: 0 1px 2px rgba(31, 30, 28, 0.04), 0 10px 28px -18px rgba(31, 30, 28, 0.11);
+  --shadow-modal: 0 24px 64px -16px rgba(31, 30, 28, 0.22), 0 0 0 1px rgba(31, 30, 28, 0.09);
+
+  /* Warm editorial syntax highlighting (light) */
+  --syn-keyword: #b54d2b;
+  --syn-string: #2e6b46;
+  --syn-number: #9a5b13;
+  --syn-comment: #7a756a;
+  --syn-func: #2b4c7e;
+  --syn-type: #2a656b;
 }
 
 [data-theme='dark'] {
-  /* Dark Theme: Deep Graphite Oscilloscope (zero purple) */
-  --bg-page: #0b0e14;
-  --bg-surface: #111620;
-  --bg-subtle: #161c28;
-  --bg-hover: #1a2232;
-  --bg-header-scrolled: rgba(11, 14, 20, 0.96);
-  --bg-code: #10151f;
-  --bg-code-bar: #171e2c;
+  /* Dark Theme: Anthropic Claude Docs Warm Obsidian (#181816) */
+  --bg-page: #181816;
+  --bg-surface: #201f1d;
+  --bg-subtle: #282623;
+  --bg-hover: #302e29;
+  --bg-header-scrolled: rgba(24, 24, 22, 0.985);
+  --bg-code: #1d1c1a;
+  --bg-code-bar: #262421;
 
-  --ink-primary: #edf1f7;
-  --ink-secondary: #aab5c6;
-  --ink-muted: #8492a6; /* > 5.4:1 on #0b0e14 and #111620 */
+  --ink-primary: #f3f1ec;
+  --ink-secondary: #b8b3a8;
+  --ink-muted: #8f8a7f; /* > 5.1:1 on #181816 and #201f1d */
 
-  --border-hairline: rgba(237, 241, 247, 0.09);
-  --border-strong: rgba(237, 241, 247, 0.18);
+  --border-hairline: rgba(243, 241, 236, 0.09);
+  --border-strong: rgba(243, 241, 236, 0.18);
 
-  --accent: #5b9bff;
-  --accent-hover: #82b4ff;
-  --accent-soft: rgba(91, 155, 255, 0.12);
-  --accent-line: rgba(91, 155, 255, 0.42);
+  --accent: #da7756;
+  --accent-bright: #e07a5f;
+  --accent-hover: #eb947b;
+  --accent-soft: rgba(218, 119, 86, 0.13);
+  --accent-line: rgba(218, 119, 86, 0.44);
 
-  --shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 30px -16px rgba(0, 0, 0, 0.5);
-  --shadow-modal: 0 28px 72px -12px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(237, 241, 247, 0.12);
+  /* Callout semantic surfaces (dark warm) */
+  --callout-note-bg: rgba(132, 169, 204, 0.10);
+  --callout-note-border: #84a9cc;
+  --callout-tip-bg: rgba(126, 189, 148, 0.10);
+  --callout-tip-border: #7ebd94;
+  --callout-important-bg: rgba(218, 119, 86, 0.12);
+  --callout-important-border: #da7756;
+  --callout-warning-bg: rgba(224, 169, 86, 0.11);
+  --callout-warning-border: #e0a956;
 
-  /* Syntax highlighting (dark, cool technical spectrum) */
-  --syn-keyword: #6cb0ff;
-  --syn-string: #6ee7b7;
-  --syn-number: #fbbf24;
-  --syn-comment: #76849c;
-  --syn-func: #93c5fd;
-  --syn-type: #7dd3fc;
+  --shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.28), 0 12px 30px -16px rgba(0, 0, 0, 0.48);
+  --shadow-modal: 0 28px 72px -12px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(243, 241, 236, 0.12);
+
+  /* Warm editorial syntax highlighting (dark) */
+  --syn-keyword: #e58c6f;
+  --syn-string: #8fc79f;
+  --syn-number: #e5b567;
+  --syn-comment: #8a8479;
+  --syn-func: #93b7e8;
+  --syn-type: #88c5be;
 }

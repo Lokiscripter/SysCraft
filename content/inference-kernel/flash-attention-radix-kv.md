@@ -4,6 +4,7 @@ subtitle: "重新审视 HBM 带宽墙、Online Softmax、MLA 压缩与前缀 KV 
 date: "2026-11-09"
 updated: "2026-11-15"
 category: "inference-kernel"
+docType: "reference"
 summary: "大模型推理优化看似门派众多：Kernel 融合、PagedAttention、Radix Cache、MLA、PD 分离。如果回到硬件访存层次结构，它们其实都在解决同一个本质矛盾：算力过剩与 HBM 带宽稀缺。"
 featured: false
 ---

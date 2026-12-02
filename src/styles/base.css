@@ -16,13 +16,13 @@ body {
   min-height: 100vh;
   font-family: var(--font-sans);
   font-size: var(--text-body);
-  line-height: 1.7;
+  line-height: 1.72;
   color: var(--ink-primary);
   background-color: var(--bg-page);
   background-image: radial-gradient(
-    ellipse 85% 42% at 50% -8%,
+    ellipse 80% 38% at 50% -10%,
     var(--accent-soft),
-    transparent 70%
+    transparent 68%
   );
   background-repeat: no-repeat;
   -webkit-font-smoothing: antialiased;
@@ -46,8 +46,10 @@ button {
 
 button:focus-visible,
 a:focus-visible,
-input:focus-visible {
-  outline: 2px solid var(--accent);
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent-bright);
   outline-offset: 2px;
 }
 
@@ -83,6 +85,13 @@ blockquote {
   max-width: var(--container-max);
   margin: 0 auto;
   padding-inline: clamp(20px, 4vw, 40px);
+}
+
+.container-wide {
+  width: 100%;
+  max-width: var(--docs-container-max);
+  margin: 0 auto;
+  padding-inline: clamp(20px, 3vw, 36px);
 }
 
 .app-shell {

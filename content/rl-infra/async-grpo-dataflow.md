@@ -4,6 +4,7 @@ subtitle: "拆解 GRPO / DAPO 大规模后训练中的长尾气泡、权重同�
 date: "2026-11-18"
 updated: "2026-11-22"
 category: "rl-infra"
+docType: "howto"
 summary: "当 Reasoning 与 Agentic RL 的生成轨迹拉长到 32K 甚至 64K tokens，传统的同步 Colocated RL 循环会被最慢的那条轨迹锁死。本文梳理异步 Dataflow 调度、Partial Rollout 截断与训推数值一致性的核心权衡。"
 featured: false
 ---
@@ -67,4 +68,5 @@ def should_accept_sample(chunk: TrajectoryChunk, current_version: int, max_stale
 2. **推理量化与算子精度不对称**：Rollout 开启 FP8 KV Cache 或不同版本的 FlashAttention 核，在长序列累积下使 $\log \pi_{\text{infer}} - \log \pi_{\text{train}}$ 出现系统性偏移。
 3. **MoE Routing 边界翻转**：微小数值误差导致 Top-$k$ 门控在临界 token 处选了不同 Expert，瞬间放大重要性采样比 $r_{i,t}$。
 
-> 工程铁律：在启动任何千卡 RL 实验前，先固定一条真实长轨迹，把推理引擎吐出的逐 token `logprobs` 和训练引擎前向重算的 `logprobs` 做全量 Diff。**中位绝对误差未压到 `1e-3` 量级以内，不要轻易归因给算法本身。**
+> [!WARNING] 训推数值校验建议
+> 在启动任何大规模 RL 实验前，先固定一条真实长轨迹，把推理引擎吐出的逐 token `logprobs` 和训练引擎前向重算的 `logprobs` 做全量 Diff。**中位绝对误差未压到 `1e-3` 量级以内，不要轻易归因给算法本身。**

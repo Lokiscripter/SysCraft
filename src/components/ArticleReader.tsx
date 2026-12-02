@@ -1,24 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
-import { PILLAR_MAP, type PillarId } from '../data/brand';
+import { ArrowUp, PanelLeft } from 'lucide-react';
+import { DIATAXIS_MAP, PILLAR_MAP, type DiataxisType, type PillarId } from '../data/brand';
 import { ALL_POSTS, formatDisplayDate, type Post } from '../data/posts';
+import { DocsSidebar } from './DocsSidebar';
 
 interface ArticleReaderProps {
   post: Post;
-  onBack: () => void;
   onOpenPost: (slug: string) => void;
   onOpenColumn: (pillarId: PillarId) => void;
+  onSelectOverview: () => void;
+  onSelectDocType: (docType: DiataxisType | 'all') => void;
 }
 
 export function ArticleReader({
   post,
-  onBack,
   onOpenPost,
   onOpenColumn,
+  onSelectOverview,
+  onSelectDocType,
 }: ArticleReaderProps) {
   const progressRef = useRef<HTMLDivElement>(null);
   const proseRef = useRef<HTMLDivElement>(null);
   const [activeHeading, setActiveHeading] = useState<string>(post.toc[0]?.id ?? '');
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   // Scroll to top on article mount
   useEffect(() => {
@@ -77,7 +81,7 @@ export function ArticleReader({
     return () => window.removeEventListener('scroll', updateActive);
   }, [post.toc]);
 
-  // Delegated click handler for code copy buttons & anchor jumps
+  // Delegated click handler for code copy buttons & heading anchors
   useEffect(() => {
     const container = proseRef.current;
     if (!container) return;
@@ -120,8 +124,10 @@ export function ArticleReader({
 
   const currentIndex = ALL_POSTS.findIndex((item) => item.slug === post.slug);
   const prevPost = currentIndex > 0 ? ALL_POSTS[currentIndex - 1] : null;
-  const nextPost = currentIndex >= 0 && currentIndex < ALL_POSTS.length - 1 ? ALL_POSTS[currentIndex + 1] : null;
+  const nextPost =
+    currentIndex >= 0 && currentIndex < ALL_POSTS.length - 1 ? ALL_POSTS[currentIndex + 1] : null;
   const pillar = PILLAR_MAP[post.category];
+  const docTypeMeta = DIATAXIS_MAP[post.docType];
 
   return (
     <>
@@ -129,49 +135,106 @@ export function ArticleReader({
         <div ref={progressRef} className="reading-progress-bar" />
       </div>
 
-      <article className="container view-enter">
-        <div className="reader-top-nav">
-          <button type="button" className="back-btn" onClick={onBack}>
-            <ArrowLeft size={15} strokeWidth={1.75} aria-hidden="true" />
-            <span>返回笔记列表</span>
+      <div className="docs-shell view-enter">
+        <div className="docs-mobile-bar">
+          <button
+            type="button"
+            className="drawer-trigger"
+            onClick={() => setMobileDrawerOpen(true)}
+          >
+            <PanelLeft size={15} strokeWidth={1.75} aria-hidden="true" />
+            <span>文章目录</span>
           </button>
+          <span className="meta-line">{pillar.shortName}</span>
         </div>
 
-        <header className="reader-header">
-          <div className="meta-line tabular">
-            <button
-              type="button"
-              className="meta-pillar"
-              onClick={() => onOpenColumn(post.category)}
-            >
-              {pillar.name}
-            </button>
-            <span className="meta-sep" aria-hidden="true">·</span>
-            <time dateTime={post.date}>发布于 {formatDisplayDate(post.date)}</time>
-            {post.updated !== post.date && (
-              <>
-                <span className="meta-sep" aria-hidden="true">·</span>
-                <time dateTime={post.updated}>修订 {formatDisplayDate(post.updated)}</time>
-              </>
-            )}
-            <span className="meta-sep" aria-hidden="true">·</span>
-            <span>约 {post.readingMinutes} 分钟</span>
-          </div>
-
-          <h1 className="reader-title">{post.title}</h1>
-          {post.subtitle && <p className="reader-subtitle">{post.subtitle}</p>}
-        </header>
-
-        <div className="reader-layout">
-          <div
-            ref={proseRef}
-            className="md-prose"
-            dangerouslySetInnerHTML={{ __html: post.html }}
+        <div className="docs-grid">
+          <DocsSidebar
+            activeSlug={post.slug}
+            activePillar={post.category}
+            activeDocType="all"
+            isOverviewActive={false}
+            mobileOpen={mobileDrawerOpen}
+            onCloseMobile={() => setMobileDrawerOpen(false)}
+            onSelectOverview={onSelectOverview}
+            onOpenPost={onOpenPost}
+            onSelectDocType={(type) => {
+              onSelectDocType(type);
+              onSelectOverview();
+            }}
           />
 
+          <article className="docs-main">
+            <nav className="docs-breadcrumb" aria-label="文章路径">
+              <button type="button" onClick={onSelectOverview}>
+                专栏
+              </button>
+              <span aria-hidden="true">/</span>
+              <button type="button" onClick={() => onOpenColumn(post.category)}>
+                {pillar.name}
+              </button>
+            </nav>
+
+            <header className="reader-header">
+              <div className="meta-line tabular">
+                <span className="meta-pillar">{docTypeMeta.label}</span>
+                <span className="meta-sep" aria-hidden="true">·</span>
+                <time dateTime={post.date}>发布于 {formatDisplayDate(post.date)}</time>
+                {post.updated !== post.date && (
+                  <>
+                    <span className="meta-sep" aria-hidden="true">·</span>
+                    <time dateTime={post.updated}>修订 {formatDisplayDate(post.updated)}</time>
+                  </>
+                )}
+                <span className="meta-sep" aria-hidden="true">·</span>
+                <span>约 {post.readingMinutes} 分钟</span>
+              </div>
+
+              <h1 className="reader-title">{post.title}</h1>
+              {post.subtitle && <p className="reader-subtitle">{post.subtitle}</p>}
+            </header>
+
+            <div
+              ref={proseRef}
+              className="md-prose"
+              dangerouslySetInnerHTML={{ __html: post.html }}
+            />
+
+            {(prevPost || nextPost) && (
+              <nav className="reader-pager" aria-label="相邻文章导航">
+                <div>
+                  {prevPost && (
+                    <button
+                      type="button"
+                      className="pager-link"
+                      style={{ width: '100%' }}
+                      onClick={() => onOpenPost(prevPost.slug)}
+                    >
+                      <span className="pager-dir">上一篇</span>
+                      <span className="pager-title">{prevPost.title}</span>
+                    </button>
+                  )}
+                </div>
+                <div>
+                  {nextPost && (
+                    <button
+                      type="button"
+                      className="pager-link is-next"
+                      style={{ width: '100%' }}
+                      onClick={() => onOpenPost(nextPost.slug)}
+                    >
+                      <span className="pager-dir">下一篇</span>
+                      <span className="pager-title">{nextPost.title}</span>
+                    </button>
+                  )}
+                </div>
+              </nav>
+            )}
+          </article>
+
           {post.toc.length > 0 && (
-            <aside className="toc-aside" aria-label="文章目录">
-              <div className="toc-heading">目录导航</div>
+            <aside className="toc-aside" aria-label="本页目录">
+              <div className="toc-heading">本页目录</div>
               <ul className="toc-list">
                 {post.toc.map((item) => (
                   <li key={item.id}>
@@ -191,41 +254,19 @@ export function ArticleReader({
                   </li>
                 ))}
               </ul>
+
+              <button
+                type="button"
+                className="toc-top-btn"
+                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              >
+                <ArrowUp size={14} strokeWidth={1.75} aria-hidden="true" />
+                <span>回到顶部</span>
+              </button>
             </aside>
           )}
         </div>
-
-        {(prevPost || nextPost) && (
-          <nav className="reader-pager" aria-label="相邻文章导航">
-            <div>
-              {prevPost && (
-                <button
-                  type="button"
-                  className="pager-link"
-                  style={{ width: '100%' }}
-                  onClick={() => onOpenPost(prevPost.slug)}
-                >
-                  <span className="pager-dir">上一篇</span>
-                  <span className="pager-title">{prevPost.title}</span>
-                </button>
-              )}
-            </div>
-            <div>
-              {nextPost && (
-                <button
-                  type="button"
-                  className="pager-link is-next"
-                  style={{ width: '100%' }}
-                  onClick={() => onOpenPost(nextPost.slug)}
-                >
-                  <span className="pager-dir">下一篇</span>
-                  <span className="pager-title">{nextPost.title}</span>
-                </button>
-              )}
-            </div>
-          </nav>
-        )}
-      </article>
+      </div>
     </>
   );
 }

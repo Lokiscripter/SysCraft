@@ -32,8 +32,17 @@
   }
 }
 
+@keyframes drawerSlideIn {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
 .view-enter {
-  animation: viewEnter 240ms var(--ease-out) both;
+  animation: viewEnter 240ms var(--ease-out) backwards;
 }
 
 .stagger-item {
@@ -41,12 +50,17 @@
   animation-delay: calc(var(--stagger-index, 0) * 35ms);
 }
 
-.palette-backdrop {
-  animation: backdropFade 140ms var(--ease-out) both;
+.palette-backdrop,
+.drawer-backdrop {
+  animation: backdropFade 150ms var(--ease-out) both;
 }
 
 .palette-dialog {
   animation: paletteEnter 170ms var(--ease-out) both;
+}
+
+.drawer-panel {
+  animation: drawerSlideIn 210ms var(--ease-out) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

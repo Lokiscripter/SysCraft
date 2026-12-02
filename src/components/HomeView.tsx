@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { BRAND, PILLARS, PILLAR_MAP, type PillarId } from '../data/brand';
+import {
+  BRAND,
+  DIATAXIS_MAP,
+  DIATAXIS_TYPES,
+  PILLARS,
+  PILLAR_MAP,
+  type DiataxisType,
+  type PillarId,
+} from '../data/brand';
 import { ALL_POSTS, formatDisplayDate, getPostsByCategory, type Post } from '../data/posts';
 import { SystemsSchematic } from './SystemsSchematic';
 
@@ -30,6 +38,7 @@ export function HomeView({
   const tabsRef = useRef<HTMLDivElement>(null);
   const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [indicator, setIndicator] = useState({ left: 0, width: 0, ready: false });
+  const [selectedDocType, setSelectedDocType] = useState<DiataxisType | 'all'>('all');
 
   const updateIndicator = useCallback(() => {
     const activeBtn = buttonRefs.current[selectedPillar];
@@ -55,11 +64,16 @@ export function HomeView({
     return () => window.removeEventListener('resize', onResize);
   }, [updateIndicator]);
 
-  const filteredPosts: readonly Post[] =
+  const byPillar: readonly Post[] =
     selectedPillar === 'all' ? ALL_POSTS : getPostsByCategory(selectedPillar);
 
+  const filteredPosts =
+    selectedDocType === 'all'
+      ? byPillar
+      : byPillar.filter((post) => post.docType === selectedDocType);
+
   const leadPost =
-    selectedPillar === 'all'
+    selectedPillar === 'all' && selectedDocType === 'all'
       ? filteredPosts.find((p) => p.featured) ?? filteredPosts[0]
       : undefined;
 
@@ -68,10 +82,11 @@ export function HomeView({
     : filteredPosts;
 
   const activePillarMeta = selectedPillar === 'all' ? null : PILLAR_MAP[selectedPillar];
+  const latestPost = ALL_POSTS[0];
 
   return (
     <div className="container view-enter">
-      {/* Opening Editorial Masthead: compact, architectural, direct into live content */}
+      {/* Opening Editorial Masthead */}
       <section className="masthead-band" aria-labelledby="masthead-h1">
         <div className="masthead-grid">
           <div className="masthead-copy">
@@ -80,13 +95,13 @@ export function HomeView({
             </h1>
             <p className="masthead-slogan">{BRAND.zhSlogan}</p>
             <p className="masthead-en">{BRAND.enSlogan}</p>
-            {leadPost && (
+            {latestPost && (
               <div className="masthead-action-row">
                 <button
                   type="button"
                   id="hero-read-featured"
                   className="primary-action"
-                  onClick={() => onOpenPost(leadPost.slug)}
+                  onClick={() => onOpenPost(latestPost.slug)}
                 >
                   <span>阅读最新文章</span>
                   <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
@@ -109,40 +124,57 @@ export function HomeView({
             工程笔记
           </h2>
 
-          <div className="pillar-tabs-wrap">
-            <div
-              ref={tabsRef}
-              className="pillar-tabs"
-              role="tablist"
-              aria-label="按专栏筛选笔记"
-            >
-              {indicator.ready && (
-                <span
-                  className="pillar-tab-indicator"
-                  aria-hidden="true"
-                  style={{
-                    width: `${indicator.width}px`,
-                    transform: `translateX(${indicator.left}px)`,
-                  }}
-                />
-              )}
-              {FILTER_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  ref={(el) => {
-                    buttonRefs.current[opt.id] = el;
-                  }}
-                  type="button"
-                  role="tab"
-                  id={`tab-filter-${opt.id}`}
-                  aria-selected={selectedPillar === opt.id}
-                  className={`pillar-tab${selectedPillar === opt.id ? ' is-active' : ''}`}
-                  onClick={() => onSelectPillar(opt.id)}
-                >
-                  {opt.label}
-                </button>
-              ))}
+          <div className="feed-controls">
+            <div className="pillar-tabs-wrap">
+              <div
+                ref={tabsRef}
+                className="pillar-tabs"
+                role="tablist"
+                aria-label="按专栏筛选笔记"
+              >
+                {indicator.ready && (
+                  <span
+                    className="pillar-tab-indicator"
+                    aria-hidden="true"
+                    style={{
+                      width: `${indicator.width}px`,
+                      transform: `translateX(${indicator.left}px)`,
+                    }}
+                  />
+                )}
+                {FILTER_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    ref={(el) => {
+                      buttonRefs.current[opt.id] = el;
+                    }}
+                    type="button"
+                    role="tab"
+                    id={`tab-filter-${opt.id}`}
+                    aria-selected={selectedPillar === opt.id}
+                    className={`pillar-tab${selectedPillar === opt.id ? ' is-active' : ''}`}
+                    onClick={() => onSelectPillar(opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
+
+            <select
+              id="home-diataxis-filter"
+              className="filter-select"
+              aria-label="按 Diátaxis 类型筛选"
+              value={selectedDocType}
+              onChange={(e) => setSelectedDocType(e.target.value as DiataxisType | 'all')}
+            >
+              <option value="all">全部类型</option>
+              {DIATAXIS_TYPES.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
@@ -154,12 +186,12 @@ export function HomeView({
               className="inline-link"
               onClick={() => onOpenColumn(activePillarMeta.id)}
             >
-              进入专栏视图
+              进入专栏阅读
             </button>
           </div>
         )}
 
-        {/* Featured Lead Essay (when viewing all) */}
+        {/* Featured Lead Essay */}
         {leadPost && (
           <article
             className="featured-band"
@@ -168,6 +200,8 @@ export function HomeView({
             <div className="featured-main">
               <div className="meta-line tabular">
                 <span className="meta-pillar">{PILLAR_MAP[leadPost.category].name}</span>
+                <span className="meta-sep" aria-hidden="true">·</span>
+                <span>{DIATAXIS_MAP[leadPost.docType].label}</span>
                 <span className="meta-sep" aria-hidden="true">·</span>
                 <time dateTime={leadPost.date}>{formatDisplayDate(leadPost.date)}</time>
                 <span className="meta-sep" aria-hidden="true">·</span>
@@ -184,33 +218,40 @@ export function HomeView({
         )}
 
         {/* Chronological List */}
-        <div className="article-list" role="list">
-          {listPosts.map((post, idx) => (
-            <button
-              key={post.slug}
-              type="button"
-              role="listitem"
-              className="article-row stagger-item"
-              style={{ ['--stagger-index' as string]: idx }}
-              onClick={() => onOpenPost(post.slug)}
-            >
-              <time className="article-row-date tabular" dateTime={post.date}>
-                {formatDisplayDate(post.date)}
-              </time>
+        {listPosts.length === 0 ? (
+          <div className="palette-empty" style={{ textAlign: 'left', padding: '28px 0' }}>
+            当前筛选条件下暂无笔记，可以切换专栏或内容类型查看。
+          </div>
+        ) : (
+          <div className="article-list" role="list">
+            {listPosts.map((post, idx) => (
+              <button
+                key={post.slug}
+                type="button"
+                role="listitem"
+                className="article-row stagger-item"
+                style={{ ['--stagger-index' as string]: idx }}
+                onClick={() => onOpenPost(post.slug)}
+              >
+                <time className="article-row-date tabular" dateTime={post.date}>
+                  {formatDisplayDate(post.date)}
+                </time>
 
-              <span className="article-row-body">
-                <span className="article-row-title">{post.title}</span>
-                <span className="article-row-summary">{post.summary}</span>
-              </span>
+                <span className="article-row-body">
+                  <span className="article-row-title">{post.title}</span>
+                  <span className="article-row-summary">{post.summary}</span>
+                </span>
 
-              <span className="article-row-aside tabular">
-                <span className="meta-pillar">{PILLAR_MAP[post.category].shortName}</span>
-                <span>{post.readingMinutes} min</span>
-                <ArrowRight size={15} strokeWidth={1.75} className="row-arrow" aria-hidden="true" />
-              </span>
-            </button>
-          ))}
-        </div>
+                <span className="article-row-aside tabular">
+                  <span className="meta-pillar">{PILLAR_MAP[post.category].shortName}</span>
+                  <span>{DIATAXIS_MAP[post.docType].label}</span>
+                  <span>{post.readingMinutes} min</span>
+                  <ArrowRight size={15} strokeWidth={1.75} className="row-arrow" aria-hidden="true" />
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Four Core Content Pillars Overview */}

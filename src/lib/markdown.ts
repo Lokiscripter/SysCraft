@@ -36,6 +36,20 @@ export interface RenderedMarkdown {
   toc: TocItem[];
 }
 
+interface InlineParserContext {
+  parser: {
+    parseInline(tokens: unknown[]): string;
+    parse(tokens: unknown[]): string;
+  };
+}
+
+const CALLOUT_LABELS: Record<string, { kind: string; title: string }> = {
+  NOTE: { kind: 'note', title: '说明' },
+  TIP: { kind: 'tip', title: '实践提示' },
+  IMPORTANT: { kind: 'important', title: '关键结论' },
+  WARNING: { kind: 'warning', title: '注意事项' },
+};
+
 function escapeHtml(raw: string): string {
   return raw
     .replace(/&/g, '&amp;')
@@ -46,13 +60,14 @@ function escapeHtml(raw: string): string {
 }
 
 function slugifyHeading(text: string, seen: Map<string, number>): string {
-  const base = text
-    .trim()
-    .toLowerCase()
-    .replace(/[`*_~()[\]{}<>'".,?!:;/\\|+=@#$%^&]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '') || 'section';
+  const base =
+    text
+      .trim()
+      .toLowerCase()
+      .replace(/[`*_~()[\]{}<>'".,?!:;/\\|+=@#$%^&]/g, '')
+      .replace(/\s+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '') || 'section';
 
   const count = seen.get(base) ?? 0;
   seen.set(base, count + 1);
@@ -106,17 +121,11 @@ export function renderMarkdown(source: string): RenderedMarkdown {
     return codePlaceholders[Number(idxStr)] ?? '';
   });
 
-  // Step 4: Configure Marked instance with custom headings, copyable code blocks, and clean tables
+  // Step 4: Configure Marked instance with custom headings, GitHub callouts, copyable code frames, and tables
   const marked = new Marked({
     gfm: true,
     breaks: false,
   });
-
-  interface InlineParserContext {
-    parser: {
-      parseInline(tokens: unknown[]): string;
-    };
-  }
 
   const renderer = {
     heading(this: InlineParserContext, { tokens, depth }: { tokens: unknown[]; depth: number }) {
@@ -136,11 +145,33 @@ export function renderMarkdown(source: string): RenderedMarkdown {
       return `<h${depth} id="${id}" class="md-heading"><a class="heading-anchor" href="#${id}" aria-label="Link to ${escapeHtml(plainText)}">#</a>${innerHtml}</h${depth}>\n`;
     },
 
-    code({ text, lang }: { text: string; lang?: string }) {
-      const cleanLang = (lang || 'text').trim().toLowerCase().split(/\s+/)[0] || 'text';
-      const displayLang = cleanLang === 'py' ? 'python' : cleanLang === 'sh' ? 'bash' : cleanLang;
-      let highlighted: string;
+    blockquote(this: InlineParserContext, { tokens }: { tokens: unknown[] }) {
+      const inner = this.parser.parse(tokens);
+      const alertMatch = inner.match(/^<p>\s*\[!(NOTE|TIP|IMPORTANT|WARNING)\](?:\s+([^\n<]+))?(?:<br\s*\/?>|\n)?([\s\S]*?)<\/p>([\s\S]*)$/i);
+      if (alertMatch) {
+        const key = alertMatch[1].toUpperCase();
+        const meta = CALLOUT_LABELS[key] ?? CALLOUT_LABELS.NOTE;
+        const customTitle = alertMatch[2]?.trim();
+        const firstParaBody = alertMatch[3]?.trim();
+        const restHtml = alertMatch[4] ?? '';
+        const bodyHtml = `${firstParaBody ? `<p>${firstParaBody}</p>` : ''}${restHtml}`;
+        return `<aside class="md-callout is-${meta.kind}">
+  <div class="md-callout-title">${escapeHtml(customTitle || meta.title)}</div>
+  <div class="md-callout-body">${bodyHtml}</div>
+</aside>\n`;
+      }
+      return `<blockquote>${inner}</blockquote>\n`;
+    },
 
+    code({ text, lang }: { text: string; lang?: string }) {
+      const rawInfo = (lang || 'text').trim();
+      const titleMatch = rawInfo.match(/title=["']([^"']+)["']/);
+      const filename = titleMatch ? titleMatch[1] : '';
+      const cleanLang = rawInfo.split(/\s+/)[0]?.toLowerCase() || 'text';
+      const displayLang = cleanLang === 'py' ? 'python' : cleanLang === 'sh' ? 'bash' : cleanLang;
+      const barLabel = filename ? `${filename} · ${displayLang}` : displayLang;
+
+      let highlighted: string;
       if (hljs.getLanguage(cleanLang)) {
         highlighted = hljs.highlight(text, { language: cleanLang }).value;
       } else {
@@ -150,7 +181,7 @@ export function renderMarkdown(source: string): RenderedMarkdown {
       const encodedRaw = encodeURIComponent(text);
       return `<div class="code-frame">
   <div class="code-frame-bar">
-    <span class="code-lang">${escapeHtml(displayLang)}</span>
+    <span class="code-lang">${escapeHtml(barLabel)}</span>
     <button type="button" class="code-copy-btn" data-code="${encodedRaw}" aria-label="复制代码">复制</button>
   </div>
   <pre class="code-pre"><code class="hljs language-${escapeHtml(cleanLang)}">${highlighted}</code></pre>

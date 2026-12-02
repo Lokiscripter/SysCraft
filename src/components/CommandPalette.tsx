@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Search } from 'lucide-react';
-import { PILLARS, PILLAR_MAP, type PillarId } from '../data/brand';
+import { DIATAXIS_MAP, PILLARS, PILLAR_MAP, type PillarId } from '../data/brand';
 import { ALL_POSTS, formatDisplayDate } from '../data/posts';
 
 interface CommandPaletteProps {
@@ -45,7 +45,7 @@ export function CommandPalette({
       kind: 'post',
       id: `post-${post.slug}`,
       title: post.title,
-      meta: `${PILLAR_MAP[post.category].name} · ${formatDisplayDate(post.date)} · ${post.readingMinutes} min`,
+      meta: `${PILLAR_MAP[post.category].name} · ${DIATAXIS_MAP[post.docType].label} · ${formatDisplayDate(post.date)}`,
       slug: post.slug,
     }));
 

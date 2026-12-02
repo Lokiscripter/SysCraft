@@ -4,6 +4,15 @@ export type PillarId =
   | 'inference-kernel'
   | 'craft-notes';
 
+export type DiataxisType = 'explanation' | 'howto' | 'reference' | 'tutorial';
+
+export interface DiataxisMeta {
+  id: DiataxisType;
+  label: string;
+  enLabel: string;
+  description: string;
+}
+
 export interface Pillar {
   id: PillarId;
   name: string;
@@ -27,6 +36,41 @@ export const BRAND = {
   githubRepo: 'https://github.com/Lokiscripter/SysCraft',
   githubHandle: 'Lokiscripter',
 } as const;
+
+export const DIATAXIS_TYPES: readonly DiataxisMeta[] = [
+  {
+    id: 'explanation',
+    label: '原理解析',
+    enLabel: 'Explanation',
+    description: '剖析系统架构、性能边界与核心权衡',
+  },
+  {
+    id: 'howto',
+    label: '实战指南',
+    enLabel: 'How-to',
+    description: '面向具体工程问题的调优与排查步骤',
+  },
+  {
+    id: 'reference',
+    label: '参考速查',
+    enLabel: 'Reference',
+    description: '公式账本、硬件参数与拓扑配置对照',
+  },
+  {
+    id: 'tutorial',
+    label: '实践教程',
+    enLabel: 'Tutorial',
+    description: '从零动手跑通与验证的渐进式演练',
+  },
+] as const;
+
+export const DIATAXIS_MAP: Record<DiataxisType, DiataxisMeta> = DIATAXIS_TYPES.reduce(
+  (acc, item) => {
+    acc[item.id] = item;
+    return acc;
+  },
+  {} as Record<DiataxisType, DiataxisMeta>,
+);
 
 export const PILLARS: readonly Pillar[] = [
   {

@@ -1,49 +1,49 @@
 /* SysCraft Design System — generated from tokens.json */
 :root, [data-theme="light"] {
-  --bg-page: #f5f7fa; /* Primary page canvas surface */
-  --bg-surface: #ffffff; /* Elevated optical paper for reading panels and interactive instruments */
-  --bg-subtle: #ebeff4; /* Recessed surfaces, segmented tab track, table headers */
-  --bg-hover: #edf1f7; /* Interactive row hover wash */
-  --ink-primary: #0e131b; /* Primary display headings, wordmark, and active links */
-  --ink-secondary: #3f4b5e; /* Long-form technical prose and article summaries */
-  --ink-muted: #596579; /* Dates, reading time, file paths, and supporting captions (WCAG AA) */
-  --accent-primary: #1a56db; /* Lithography cobalt accent for active states, pillar labels, and reading progress */
-  --accent-hover: #1445b2; /* Hovered link and emphasis state */
-  --border-hairline: rgba(14, 19, 27, 0.09); /* 1px architectural structural dividers */
+  --bg-page: #faf9f5; /* Primary warm paper / obsidian canvas surface */
+  --bg-surface: #ffffff; /* Elevated panels, math blocks, pillar cards, and schematic */
+  --bg-subtle: #f2efe7; /* Segmented rail, code headers, table headers */
+  --bg-hover: #ece8de; /* Interactive row and sidebar hover wash */
+  --ink-primary: #1f1e1c; /* Primary headings, wordmark, and active controls */
+  --ink-secondary: #4e4b45; /* Long-form technical prose and summaries */
+  --ink-muted: #6b675e; /* Dates, reading time, and supporting labels (WCAG AA) */
+  --accent-primary: #c15f3d; /* Anthropic Claude Docs terracotta primary accent */
+  --accent-bright: #da7756; /* Active vertical rails, reading progress bar, focus outlines */
+  --border-hairline: rgba(31, 30, 28, 0.09); /* 1px architectural dividers */
 }
 [data-theme="dark"] {
-  --bg-page: #0b0e14;
-  --bg-surface: #111620;
-  --bg-subtle: #161c28;
-  --bg-hover: #1a2232;
-  --ink-primary: #edf1f7;
-  --ink-secondary: #aab5c6;
-  --ink-muted: #8492a6;
-  --accent-primary: #5b9bff;
-  --accent-hover: #82b4ff;
-  --border-hairline: rgba(237, 241, 247, 0.09);
+  --bg-page: #181816;
+  --bg-surface: #201f1d;
+  --bg-subtle: #282623;
+  --bg-hover: #302e29;
+  --ink-primary: #f3f1ec;
+  --ink-secondary: #b8b3a8;
+  --ink-muted: #8f8a7f;
+  --accent-primary: #da7756;
+  --accent-bright: #e07a5f;
+  --border-hairline: rgba(243, 241, 236, 0.09);
 }
 :root {
   --space-1: 4px; /* Micro gap */
   --space-2: 8px; /* Inline metadata gap */
-  --space-3: 12px; /* Compact control padding */
+  --space-3: 12px; /* Sidebar item padding */
   --space-4: 16px; /* Standard component spacing */
   --space-6: 24px; /* Row rhythm */
   --space-8: 32px; /* Section header spacing */
-  --space-12: 48px; /* Major editorial band padding */
-  --radius-sm: 6px; /* Buttons, segmented controls, rows */
-  --radius-md: 10px; /* Code frames, callout panels, tables */
+  --space-12: 48px; /* 3-column workspace gutter */
+  --radius-sm: 6px; /* Buttons, sidebar links, segmented tabs */
+  --radius-md: 10px; /* Code frames, callouts, accordions, pillar cards */
   --radius-lg: 14px; /* Systems schematic and command palette */
-  --duration-fast: 150ms; /* Hover color, micro arrow slide */
-  --duration-base: 210ms; /* Sliding tab indicator, view transition */
+  --duration-fast: 150ms; /* Hover state, chevron rotation, arrow slide */
+  --duration-base: 210ms; /* Sidebar accordion expand, sliding tab indicator, mobile drawer */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1); /* Precision deceleration curve */
   --font-sans: 'IBM Plex Sans', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  --text-masthead-title: 600 48px/1.12 var(--font-sans); /* Primary masthead H1 (exempt from 3-size body scale) */
-  --text-section-heading: 600 22px/1.3 var(--font-sans); /* Section H2 headings and lead essay title */
-  --text-body-prose: 400 16px/1.7 var(--font-sans); /* All body prose, summaries, article list titles (600 weight), and lists */
-  --text-meta-small: 400 14px/1.5 var(--font-sans); /* Tabular dates, navigation links, pillar tabs, TOC items */
-  --text-code-block: 400 14px/1.62 var(--font-mono); /* Technical code snippets and repository file paths */
+  --text-masthead-title: 600 48px/1.12 var(--font-sans); /* Primary masthead H1 */
+  --text-section-heading: 600 22px/1.32 var(--font-sans); /* Section H2 headings and lead essay title */
+  --text-body-prose: 400 16px/1.84 var(--font-sans); /* Wide 840px Markdown technical reading canvas */
+  --text-meta-small: 400 14px/1.5 var(--font-sans); /* Sidebar links, Diátaxis labels, tabular dates, TOC */
+  --text-code-block: 400 14px/1.64 var(--font-mono); /* Technical code snippets with optional filename header */
 }
 .masthead-title {
   font-family: var(--font-sans);
@@ -55,14 +55,14 @@
 .section-heading {
   font-family: var(--font-sans);
   font-size: 22px;
-  line-height: 1.3;
+  line-height: 1.32;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
 .body-prose {
   font-family: var(--font-sans);
   font-size: 16px;
-  line-height: 1.7;
+  line-height: 1.84;
   font-weight: 400;
   letter-spacing: 0;
 }
@@ -76,7 +76,7 @@
 .code-block {
   font-family: var(--font-mono);
   font-size: 14px;
-  line-height: 1.62;
+  line-height: 1.64;
   font-weight: 400;
   letter-spacing: 0;
 }

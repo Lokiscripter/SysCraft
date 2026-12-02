@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BRAND, PILLAR_MAP, type PillarId } from './data/brand';
+import { BRAND, PILLAR_MAP, type DiataxisType, type PillarId } from './data/brand';
 import { getPostBySlug } from './data/posts';
 import { Header, type NavTab } from './components/Header';
 import { HomeView } from './components/HomeView';
@@ -48,10 +48,10 @@ function getInitialTheme(): 'light' | 'dark' {
 export function App() {
   const [route, setRoute] = useState<RouteState>(() => parseHashRoute(window.location.hash));
   const [selectedPillar, setSelectedPillar] = useState<PillarId | 'all'>('all');
+  const [columnsDocType, setColumnsDocType] = useState<DiataxisType | 'all'>('all');
   const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
-  // Sync with browser hash navigation
   useEffect(() => {
     const onHashChange = () => {
       setRoute(parseHashRoute(window.location.hash));
@@ -60,7 +60,6 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  // Update document title dynamically
   useEffect(() => {
     if (route.view === 'post') {
       const post = getPostBySlug(route.slug);
@@ -76,7 +75,6 @@ export function App() {
     }
   }, [route]);
 
-  // Global ⌘K / Ctrl+K command palette shortcut
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -118,6 +116,7 @@ export function App() {
 
   const handleOpenColumn = useCallback(
     (pillarId: PillarId) => {
+      setColumnsDocType('all');
       pushHash(`#/columns/${pillarId}`, false);
     },
     [pushHash],
@@ -136,8 +135,10 @@ export function App() {
     });
   }, []);
 
+  const isDocsMode = route.view === 'columns' || route.view === 'post';
+
   const activeNavTab: NavTab =
-    route.view === 'columns'
+    route.view === 'columns' || route.view === 'post'
       ? 'columns'
       : route.view === 'archive'
         ? 'archive'
@@ -152,6 +153,7 @@ export function App() {
       <Header
         activeTab={activeNavTab}
         theme={theme}
+        wide={isDocsMode}
         onNavigate={handleNavigate}
         onToggleTheme={handleToggleTheme}
         onOpenSearch={() => setPaletteOpen(true)}
@@ -162,12 +164,19 @@ export function App() {
           <ArticleReader
             key={activePost.slug}
             post={activePost}
-            onBack={() => pushHash('#/')}
             onOpenPost={handleOpenPost}
             onOpenColumn={handleOpenColumn}
+            onSelectOverview={() => pushHash('#/columns')}
+            onSelectDocType={setColumnsDocType}
           />
         ) : route.view === 'columns' ? (
-          <ColumnsView focusPillar={route.pillar} onOpenPost={handleOpenPost} />
+          <ColumnsView
+            focusPillar={route.pillar}
+            activeDocType={columnsDocType}
+            onSelectDocType={setColumnsDocType}
+            onOpenPost={handleOpenPost}
+            onSelectOverview={() => pushHash('#/columns')}
+          />
         ) : route.view === 'archive' ? (
           <ArchiveView onOpenPost={handleOpenPost} />
         ) : route.view === 'about' ? (
@@ -182,7 +191,7 @@ export function App() {
         )}
       </main>
 
-      <Footer onNavigate={handleNavigate} />
+      <Footer onNavigate={handleNavigate} wide={isDocsMode} />
 
       {paletteOpen && (
         <CommandPalette

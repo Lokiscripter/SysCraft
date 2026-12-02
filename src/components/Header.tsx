@@ -7,6 +7,7 @@ export type NavTab = 'home' | 'columns' | 'archive' | 'about';
 interface HeaderProps {
   activeTab: NavTab;
   theme: 'light' | 'dark';
+  wide?: boolean;
   onNavigate: (tab: NavTab) => void;
   onToggleTheme: () => void;
   onOpenSearch: () => void;
@@ -22,6 +23,7 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string }> = [
 export function Header({
   activeTab,
   theme,
+  wide = false,
   onNavigate,
   onToggleTheme,
   onOpenSearch,
@@ -39,7 +41,7 @@ export function Header({
 
   return (
     <header className={`site-header${scrolled ? ' is-scrolled' : ''}`}>
-      <div className="container header-inner">
+      <div className={`${wide ? 'container-wide' : 'container'} header-inner`}>
         <button
           type="button"
           className="brand-lockup"

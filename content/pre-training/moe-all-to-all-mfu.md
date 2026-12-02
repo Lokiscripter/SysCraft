@@ -4,6 +4,7 @@ subtitle: "从计算访存比到 EP/TP 拓扑映射，建立可量化的千卡�
 date: "2026-11-26"
 updated: "2026-11-28"
 category: "pre-training"
+docType: "explanation"
 summary: "当模型进入千亿稀疏参数时代，决定集群有效算力利用率（MFU）的往往不再是 GEMM 算子本身，而是 Expert Parallelism 下的跨节点 All-to-All 抖动与负载不均衡。本文整理了 Roofline 估算与通信掩盖边界的推导过程。"
 featured: true
 ---
@@ -24,7 +25,8 @@ $$
 \text{MFU} = \frac{\text{FLOPs}_{\text{step}}}{P \cdot F_{\text{peak}} \cdot T_{\text{step}}}
 $$
 
-> 关键洞察：在 MoE 架构中，总参数量 $N_{\text{total}}$ 决定显存与通信拓扑压力，而分子上的理论计算量只由激活参数 $N_{\text{act}}$ 决定。**稀疏度越高，通信与计算的时间比值越容易失衡。**
+> [!IMPORTANT] 稀疏度与通信算力比
+> 在 MoE 架构中，总参数量 $N_{\text{total}}$ 决定显存与通信拓扑压力，而分子上的理论计算量只由激活参数 $N_{\text{act}}$ 决定。**稀疏度越高，通信与计算的时间比值越容易失衡。**
 
 ## 2. All-to-All 通信量与 Overlap 边界
 
@@ -46,7 +48,7 @@ $$
 
 单纯依靠 PyTorch 默认流执行 `AllToAll -> GroupedGEMM -> AllToAll` 会形成严格的串行依赖。工程上最直接有效的破局方式，是将单个 micro-batch 沿 token 维拆分为两半（Chunk A / Chunk B），在独立通信流与计算流之间交错执行：
 
-```python
+```python title="moe_overlap.py"
 import torch
 import torch.distributed as dist
 
@@ -93,6 +95,15 @@ def overlapped_moe_forward(
 1. **隐式同步点**：Router 的 `capacity` 计算若出现 `.item()` 或动态 shape 的 `torch.nonzero()`，会瞬间打断整个 CUDA Graph 与异步发射队列。
 2. **Aux-Loss-Free 负载均衡滞后**：个别热点 Expert 承载 3 倍以上 token 时，GroupedGEMM 的长尾时间直接拖垮整组 Barrier。
 3. **跨流显存生命周期**：异步通信张量必须通过 `tensor.record_stream(comm_stream)` 告知 CUDA Caching Allocator，防止显存复用导致静默数据损坏。
+
+<details>
+<summary>展开查看：常用 NCCL 与 Overlap 排查环境变量速查</summary>
+
+- `NCCL_DEBUG=INFO` 与 `NCCL_DEBUG_SUBSYS=INIT,NET`：核对实际走的是 NVLink、SHM 还是 IB/RoCE 网卡。
+- `CUDA_DEVICE_MAX_CONNECTIONS=1`：避免硬件队列抢占导致通信 Kernel 被大 GEMM 饥饿阻塞（配合双流 Overlap 时需结合实测开启或关闭）。
+- `TORCH_NCCL_ASYNC_ERROR_HANDLING=1`：发生集合通信卡死时及时抛出栈信息，避免整组集群静默 Hang 住。
+
+</details>
 
 ## 4. 小结
 

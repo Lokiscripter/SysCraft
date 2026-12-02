@@ -3,12 +3,13 @@ import type { NavTab } from './Header';
 
 interface FooterProps {
   onNavigate: (tab: NavTab) => void;
+  wide?: boolean;
 }
 
-export function Footer({ onNavigate }: FooterProps) {
+export function Footer({ onNavigate, wide = false }: FooterProps) {
   return (
     <footer className="site-footer">
-      <div className="container footer-inner">
+      <div className={`${wide ? 'container-wide' : 'container'} footer-inner`}>
         <div className="footer-brand">
           <span className="footer-title">
             {BRAND.siteTitle} · {BRAND.zhName}

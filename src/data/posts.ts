@@ -1,4 +1,4 @@
-import { PILLAR_MAP, type PillarId } from './brand';
+import { DIATAXIS_MAP, PILLAR_MAP, type DiataxisType, type PillarId } from './brand';
 import { renderMarkdown, type TocItem } from '../lib/markdown';
 
 export interface Post {
@@ -9,6 +9,7 @@ export interface Post {
   date: string;
   updated: string;
   category: PillarId;
+  docType: DiataxisType;
   summary: string;
   featured: boolean;
   draft: boolean;
@@ -71,7 +72,6 @@ function estimateReadingTime(text: string): { minutes: number; words: number } {
   const latinWords = (stripped.replace(/[\u4e00-\u9fff]/g, ' ').match(/[a-zA-Z0-9_]+/g) ?? []).length;
 
   const totalUnits = cjkCount + latinWords;
-  // ~320 CJK chars/min or ~220 English words/min for dense technical prose
   const minutes = Math.max(2, Math.ceil(cjkCount / 300 + latinWords / 210));
   return { minutes, words: totalUnits };
 }
@@ -101,6 +101,15 @@ export const ALL_POSTS: readonly Post[] = Object.entries(rawModules)
     const category: PillarId =
       rawCategory in PILLAR_MAP ? (rawCategory as PillarId) : inferCategoryFromPath(filePath);
 
+    const rawDocType =
+      typeof data.docType === 'string'
+        ? data.docType
+        : typeof data.type === 'string'
+          ? data.type
+          : '';
+    const docType: DiataxisType =
+      rawDocType in DIATAXIS_MAP ? (rawDocType as DiataxisType) : 'explanation';
+
     const title = typeof data.title === 'string' && data.title ? data.title : slug;
     const subtitle = typeof data.subtitle === 'string' ? data.subtitle : '';
     const date = typeof data.date === 'string' && data.date ? data.date : '2026-11-01';
@@ -115,6 +124,7 @@ export const ALL_POSTS: readonly Post[] = Object.entries(rawModules)
     const { minutes, words } = estimateReadingTime(body);
     const { html, toc } = renderMarkdown(body);
     const pillar = PILLAR_MAP[category];
+    const diataxis = DIATAXIS_MAP[docType];
 
     return {
       slug,
@@ -124,6 +134,7 @@ export const ALL_POSTS: readonly Post[] = Object.entries(rawModules)
       date,
       updated,
       category,
+      docType,
       summary,
       featured,
       draft,
@@ -132,7 +143,7 @@ export const ALL_POSTS: readonly Post[] = Object.entries(rawModules)
       rawBody: body,
       html,
       toc,
-      searchText: `${title} ${subtitle} ${summary} ${pillar.name} ${pillar.zhLabel} ${toc.map((t) => t.text).join(' ')}`.toLowerCase(),
+      searchText: `${title} ${subtitle} ${summary} ${pillar.name} ${pillar.zhLabel} ${diataxis.label} ${diataxis.enLabel} ${toc.map((t) => t.text).join(' ')}`.toLowerCase(),
     };
   })
   .filter((post) => !post.draft)

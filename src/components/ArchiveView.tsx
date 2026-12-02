@@ -1,4 +1,4 @@
-import { PILLAR_MAP } from '../data/brand';
+import { DIATAXIS_MAP, PILLAR_MAP } from '../data/brand';
 import { ALL_POSTS, type Post } from '../data/posts';
 
 interface ArchiveViewProps {
@@ -44,6 +44,7 @@ export function ArchiveView({ onOpenPost }: ArchiveViewProps) {
                   <span className="article-row-title">{post.title}</span>
                   <span className="article-row-aside tabular">
                     <span className="meta-pillar">{PILLAR_MAP[post.category].shortName}</span>
+                    <span>{DIATAXIS_MAP[post.docType].label}</span>
                     <span>{post.readingMinutes} min</span>
                   </span>
                 </button>
