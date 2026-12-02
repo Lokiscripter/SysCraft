@@ -29,10 +29,7 @@ export function SystemsSchematic({ activePillar, onSelectPillar }: SystemsSchema
               onClick={() => onSelectPillar(isSelected ? 'all' : pillar.id)}
             >
               <span className="schematic-rail-node" aria-hidden="true" />
-              <span className="schematic-layer-main">
-                <span className="schematic-layer-name">{pillar.name}</span>
-                <span className="schematic-layer-sub">{pillar.layerCaption}</span>
-              </span>
+              <span className="schematic-layer-name">{pillar.name}</span>
               <span className="schematic-layer-count tabular">{count} 篇</span>
             </button>
           );

@@ -280,7 +280,6 @@ export function HomeView({
                   <span className="pillar-cell-count tabular">{count} 篇笔记</span>
                 </div>
                 <p className="pillar-cell-desc">{pillar.description}</p>
-                <span className="pillar-cell-topics">{pillar.layerCaption}</span>
               </button>
             );
           })}

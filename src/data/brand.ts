@@ -29,7 +29,7 @@ export const BRAND = {
   zhName: 'Zuming 的系统手艺',
   shortZhName: '系统手艺',
   author: 'Zuming',
-  authorExtended: 'Zuming (Loki)',
+  authorExtended: 'Zuming (Jamlee)',
   zhSlogan: '日拱一卒，打磨大规模 AI 系统的工程手艺。',
   footerNote: '记录和分享 AI 系统工程的一线笔记与实践复盘。',
   enSlogan: 'Engineering notes on AI Systems, RL Infra & Scaling.',
