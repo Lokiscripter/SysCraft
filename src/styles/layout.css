@@ -12,10 +12,8 @@
 }
 
 .site-header.is-scrolled {
-  background-color: var(--bg-header-scrolled);
+  background-color: var(--bg-page);
   border-bottom-color: var(--border-hairline);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
 }
 
 .header-inner {

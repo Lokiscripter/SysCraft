@@ -1,3 +1,4 @@
+import 'katex/dist/katex.min.css';
 import { Marked } from 'marked';
 import katex from 'katex';
 import hljs from 'highlight.js/lib/core';

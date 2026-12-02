@@ -1,8 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, PanelLeft } from 'lucide-react';
 import { DIATAXIS_MAP, PILLAR_MAP, type DiataxisType, type PillarId } from '../data/brand';
-import { ALL_POSTS, formatDisplayDate, type Post } from '../data/posts';
+import {
+  ALL_POSTS,
+  formatDisplayDate,
+  getCachedRender,
+  loadRenderedPost,
+  type Post,
+} from '../data/posts';
+import type { RenderedMarkdown, TocItem } from '../lib/markdown';
 import { DocsSidebar } from './DocsSidebar';
+
+const EMPTY_TOC: TocItem[] = [];
 
 interface ArticleReaderProps {
   post: Post;
@@ -21,8 +30,26 @@ export function ArticleReader({
 }: ArticleReaderProps) {
   const progressRef = useRef<HTMLDivElement>(null);
   const proseRef = useRef<HTMLDivElement>(null);
-  const [activeHeading, setActiveHeading] = useState<string>(post.toc[0]?.id ?? '');
+  const [rendered, setRendered] = useState<RenderedMarkdown | null>(
+    () => getCachedRender(post.slug) ?? null,
+  );
+  const [activeHeading, setActiveHeading] = useState<string>(
+    () => getCachedRender(post.slug)?.toc[0]?.id ?? '',
+  );
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+  // Lazy load & cache rendered Markdown + KaTeX + syntax highlighting
+  useEffect(() => {
+    let cancelled = false;
+    loadRenderedPost(post).then((result) => {
+      if (cancelled) return;
+      setRendered(result);
+      setActiveHeading(result.toc[0]?.id ?? '');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [post]);
 
   // Scroll to top on article mount
   useEffect(() => {
@@ -57,16 +84,17 @@ export function ArticleReader({
       window.removeEventListener('resize', onScroll);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [post.slug]);
+  }, [post.slug, rendered]);
 
   // Scroll-spy active heading tracker
+  const toc = rendered?.toc ?? EMPTY_TOC;
   useEffect(() => {
-    if (post.toc.length === 0) return;
+    if (toc.length === 0) return;
 
     const updateActive = () => {
       const offset = 112;
-      let currentId = post.toc[0].id;
-      for (const item of post.toc) {
+      let currentId = toc[0].id;
+      for (const item of toc) {
         const el = document.getElementById(item.id);
         if (!el) continue;
         if (el.getBoundingClientRect().top <= offset) {
@@ -79,7 +107,7 @@ export function ArticleReader({
     updateActive();
     window.addEventListener('scroll', updateActive, { passive: true });
     return () => window.removeEventListener('scroll', updateActive);
-  }, [post.toc]);
+  }, [toc]);
 
   // Delegated click handler for code copy buttons & heading anchors
   useEffect(() => {
@@ -194,11 +222,17 @@ export function ArticleReader({
               {post.subtitle && <p className="reader-subtitle">{post.subtitle}</p>}
             </header>
 
-            <div
-              ref={proseRef}
-              className="md-prose"
-              dangerouslySetInnerHTML={{ __html: post.html }}
-            />
+            {rendered ? (
+              <div
+                ref={proseRef}
+                className="md-prose"
+                dangerouslySetInnerHTML={{ __html: rendered.html }}
+              />
+            ) : (
+              <div className="md-prose" aria-busy="true">
+                <p>正在排版正文与数学公式...</p>
+              </div>
+            )}
 
             {(prevPost || nextPost) && (
               <nav className="reader-pager" aria-label="相邻文章导航">
@@ -232,11 +266,11 @@ export function ArticleReader({
             )}
           </article>
 
-          {post.toc.length > 0 && (
+          {toc.length > 0 && (
             <aside className="toc-aside" aria-label="本页目录">
               <div className="toc-heading">本页目录</div>
               <ul className="toc-list">
-                {post.toc.map((item) => (
+                {toc.map((item) => (
                   <li key={item.id}>
                     <a
                       href={`#${item.id}`}

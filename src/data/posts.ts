@@ -1,5 +1,5 @@
 import { DIATAXIS_MAP, PILLAR_MAP, type DiataxisType, type PillarId } from './brand';
-import { renderMarkdown, type TocItem } from '../lib/markdown';
+import type { RenderedMarkdown } from '../lib/markdown';
 
 export interface Post {
   slug: string;
@@ -16,8 +16,6 @@ export interface Post {
   readingMinutes: number;
   wordCount: number;
   rawBody: string;
-  html: string;
-  toc: TocItem[];
   searchText: string;
 }
 
@@ -60,6 +58,12 @@ function parseFrontmatter(raw: string): FrontmatterResult {
   }
 
   return { data, body };
+}
+
+function extractHeadingKeywords(body: string): string {
+  const matches = body.match(/^#{2,3}\s+(.+)$/gm);
+  if (!matches) return '';
+  return matches.map((line) => line.replace(/^#{2,3}\s+/, '').trim()).join(' ');
 }
 
 function estimateReadingTime(text: string): { minutes: number; words: number } {
@@ -122,9 +126,9 @@ export const ALL_POSTS: readonly Post[] = Object.entries(rawModules)
     const draft = data.draft === true;
 
     const { minutes, words } = estimateReadingTime(body);
-    const { html, toc } = renderMarkdown(body);
     const pillar = PILLAR_MAP[category];
     const diataxis = DIATAXIS_MAP[docType];
+    const headings = extractHeadingKeywords(body);
 
     return {
       slug,
@@ -141,13 +145,39 @@ export const ALL_POSTS: readonly Post[] = Object.entries(rawModules)
       readingMinutes: minutes,
       wordCount: words,
       rawBody: body,
-      html,
-      toc,
-      searchText: `${title} ${subtitle} ${summary} ${pillar.name} ${pillar.zhLabel} ${diataxis.label} ${diataxis.enLabel} ${toc.map((t) => t.text).join(' ')}`.toLowerCase(),
+      searchText: `${title} ${subtitle} ${summary} ${pillar.name} ${pillar.zhLabel} ${diataxis.label} ${diataxis.enLabel} ${headings}`.toLowerCase(),
     };
   })
   .filter((post) => !post.draft)
   .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+
+const renderedCache = new Map<string, RenderedMarkdown>();
+let markdownModulePromise: Promise<typeof import('../lib/markdown')> | null = null;
+
+function loadMarkdownModule() {
+  if (!markdownModulePromise) {
+    markdownModulePromise = import('../lib/markdown');
+  }
+  return markdownModulePromise;
+}
+
+export function prefetchMarkdownEngine(): void {
+  void loadMarkdownModule();
+}
+
+export function getCachedRender(slug: string): RenderedMarkdown | undefined {
+  return renderedCache.get(slug);
+}
+
+export async function loadRenderedPost(post: Post): Promise<RenderedMarkdown> {
+  const existing = renderedCache.get(post.slug);
+  if (existing) return existing;
+
+  const { renderMarkdown } = await loadMarkdownModule();
+  const result = renderMarkdown(post.rawBody);
+  renderedCache.set(post.slug, result);
+  return result;
+}
 
 export function getPostBySlug(slug: string): Post | undefined {
   return ALL_POSTS.find((post) => post.slug === slug);
