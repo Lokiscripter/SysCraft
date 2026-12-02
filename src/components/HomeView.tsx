@@ -115,7 +115,7 @@ export function HomeView({
         <div className="masthead-grid">
           <div className="masthead-copy">
             <h1 id="masthead-h1" className="masthead-title">
-              {BRAND.zhName}
+              {BRAND.repoName}
             </h1>
             <p className="masthead-en">{BRAND.enSlogan}</p>
             {latestPost && (

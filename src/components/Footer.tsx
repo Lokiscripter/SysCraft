@@ -14,7 +14,6 @@ export function Footer({ onNavigate, wide = false }: FooterProps) {
           <span className="footer-title">
             {BRAND.repoName} · {BRAND.zhName}
           </span>
-          <span className="footer-note">{BRAND.footerNote}</span>
         </div>
 
         <div className="footer-links">
