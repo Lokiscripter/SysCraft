@@ -37,6 +37,10 @@ export interface RenderedMarkdown {
   toc: TocItem[];
 }
 
+export interface RenderMarkdownOptions {
+  resolveImage?: (href: string) => string;
+}
+
 interface InlineParserContext {
   parser: {
     parseInline(tokens: unknown[]): string;
@@ -75,7 +79,33 @@ function slugifyHeading(text: string, seen: Map<string, number>): string {
   return count === 0 ? base : `${base}-${count}`;
 }
 
-export function renderMarkdown(source: string): RenderedMarkdown {
+function enhanceRawHtmlImages(html: string, resolveImage?: (href: string) => string): string {
+  return html.replace(/<img\b([^>]*?)>/gi, (fullTag, rawAttrs: string) => {
+    let attrs = rawAttrs;
+    if (resolveImage) {
+      attrs = attrs.replace(
+        /(\bsrc\s*=\s*)(["'])([^"']+)\2/i,
+        (fullAttr: string, prefix: string, quote: string, srcVal: string) => {
+          const resolved = resolveImage(srcVal);
+          if (resolved === srcVal) return fullAttr;
+          return `${prefix}${quote}${escapeHtml(resolved)}${quote}`;
+        },
+      );
+    }
+    const selfClosing = /\/\s*$/.test(attrs);
+    const body = attrs.replace(/\/\s*$/, '').trimEnd();
+    const needsLazy = !/\bloading\s*=/i.test(body);
+    const needsDecoding = !/\bdecoding\s*=/i.test(body);
+    const extra = `${needsLazy ? ' loading="lazy"' : ''}${needsDecoding ? ' decoding="async"' : ''}`;
+    if (!extra && attrs === rawAttrs) return fullTag;
+    return `<img${body ? ` ${body.trimStart()}` : ''}${extra}${selfClosing ? ' /' : ''}>`;
+  });
+}
+
+export function renderMarkdown(
+  source: string,
+  options?: RenderMarkdownOptions,
+): RenderedMarkdown {
   const toc: TocItem[] = [];
   const seenSlugs = new Map<string, number>();
 
@@ -122,7 +152,7 @@ export function renderMarkdown(source: string): RenderedMarkdown {
     return codePlaceholders[Number(idxStr)] ?? '';
   });
 
-  // Step 4: Configure Marked instance with custom headings, GitHub callouts, copyable code frames, and tables
+  // Step 4: Configure Marked instance with custom headings, GitHub callouts, copyable code frames, tables, and lazy images
   const marked = new Marked({
     gfm: true,
     breaks: false,
@@ -162,6 +192,13 @@ export function renderMarkdown(source: string): RenderedMarkdown {
 </aside>\n`;
       }
       return `<blockquote>${inner}</blockquote>\n`;
+    },
+
+    image({ href, title, text }: { href: string; title?: string | null; text: string }) {
+      const resolvedHref = options?.resolveImage ? options.resolveImage(href) : href;
+      const alt = escapeHtml(text || '');
+      const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
+      return `<img src="${escapeHtml(resolvedHref)}" alt="${alt}"${titleAttr} loading="lazy" decoding="async" />`;
     },
 
     code({ text, lang }: { text: string; lang?: string }) {
@@ -232,7 +269,14 @@ export function renderMarkdown(source: string): RenderedMarkdown {
 
   let html = marked.parse(working, { async: false }) as string;
 
-  // Step 5: Restore KaTeX HTML cleanly
+  // Step 5: Enhance any raw HTML <img> tags (relative paths + lazy loading) and promote captioned standalone images to <figure>
+  html = enhanceRawHtmlImages(html, options?.resolveImage);
+  html = html.replace(
+    /<p>\s*(<img\b[^>]*\balt="([^"]+)"[^>]*\/?>)\s*<\/p>/gi,
+    '<figure class="md-figure">$1<figcaption class="md-figcaption">$2</figcaption></figure>',
+  );
+
+  // Step 6: Restore KaTeX HTML cleanly
   html = html.replace(/<p>\s*@@KATEX_BLOCK_(\d+)@@\s*<\/p>/g, (_, idxStr: string) => {
     const math = mathBlocks[Number(idxStr)] ?? '';
     return `<div class="math-block">${math}</div>`;

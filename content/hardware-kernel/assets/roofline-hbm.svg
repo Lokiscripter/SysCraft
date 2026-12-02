@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 320" width="760" height="320" role="img" aria-label="GPU Roofline Model">
+  <rect width="760" height="320" fill="#FAF9F5" rx="8"/>
+  <!-- Subtle Grid -->
+  <g stroke="#E6E2D8" stroke-width="1">
+    <line x1="88" y1="60" x2="700" y2="60"/>
+    <line x1="88" y1="120" x2="700" y2="120"/>
+    <line x1="88" y1="180" x2="700" y2="180"/>
+    <line x1="88" y1="240" x2="700" y2="240"/>
+  </g>
+  <!-- Memory-bound vs Compute-bound regions -->
+  <rect x="88" y="44" width="272" height="216" fill="#C15F3D" fill-opacity="0.06"/>
+  <rect x="360" y="44" width="340" height="216" fill="#2E6B46" fill-opacity="0.05"/>
+  <!-- Axes -->
+  <g stroke="#4E4B45" stroke-width="1.5">
+    <line x1="88" y1="260" x2="704" y2="260"/>
+    <line x1="88" y1="260" x2="88" y2="38"/>
+  </g>
+  <!-- Ridge Point Vertical Dashed Guide -->
+  <line x1="360" y1="74" x2="360" y2="260" stroke="#C15F3D" stroke-width="1.25" stroke-dasharray="5 5"/>
+  <!-- Roofline Ceiling -->
+  <polyline points="88,248 360,74 684,74" fill="none" stroke="#C15F3D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Operator Points -->
+  <circle cx="172" cy="194" r="6" fill="#C15F3D"/>
+  <circle cx="268" cy="133" r="6" fill="#C15F3D"/>
+  <circle cx="360" cy="74" r="5" fill="#1F1E1C"/>
+  <circle cx="540" cy="74" r="6" fill="#2E6B46"/>
+  <!-- Labels -->
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" fill="#1F1E1C">
+    <text x="224" y="64" text-anchor="middle" font-size="13" font-weight="600" fill="#A64B2C">Memory-Bound (HBM 带宽受限)</text>
+    <text x="530" y="64" text-anchor="middle" font-size="13" font-weight="600" fill="#2E6B46">Compute-Bound (Tensor Core 算力受限)</text>
+    <text x="184" y="206" font-size="12" fill="#4E4B45">Eager RMSNorm / Softmax</text>
+    <text x="279" y="145" font-size="12" fill="#4E4B45">Fused Triton Kernel</text>
+    <text x="368" y="248" font-size="12" font-weight="600" fill="#A64B2C">Ridge Point (AI_ridge)</text>
+    <text x="540" y="102" text-anchor="middle" font-size="12" fill="#2E6B46">Large GEMM / FlashAttention Prefill</text>
+    <text x="396" y="294" text-anchor="middle" font-size="13" font-weight="500" fill="#4E4B45">Arithmetic Intensity (FLOPs / Byte, log scale)</text>
+    <text x="32" y="150" text-anchor="middle" font-size="13" font-weight="500" fill="#4E4B45" transform="rotate(-90 32 150)">Performance (TFLOP/s)</text>
+  </g>
+</svg>

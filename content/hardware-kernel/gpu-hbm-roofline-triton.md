@@ -19,6 +19,8 @@ $$
 \text{AI}_{\text{ridge}} = \frac{F_{\text{peak}}}{\text{BW}_{\text{HBM}}}
 $$
 
+![GPU 算力与 HBM 带宽 Roofline 示意图](./assets/roofline-hbm.svg)
+
 对于 Element-wise 或 Reduction 类算子（如 `LayerNorm` / `RMSNorm` / `SiLU`），每个元素只做寥寥数次浮点运算，算术强度远低于 $\text{AI}_{\text{ridge}}$。此时优化重点不在 FLOPs，而在**尽量减少 HBM 读写次数（Memory Transactions）**。
 
 > [!IMPORTANT]

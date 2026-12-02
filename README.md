@@ -35,6 +35,10 @@ featured: false
 标准 Callout（`> [!NOTE]` / `> [!TIP]` / `> [!IMPORTANT]` / `> [!WARNING]`）以及 `<details><summary>` 折叠块。
 ```
 
+### 文章配图规范
+
+配图推荐就近存放在对应栏目的 `assets/` 目录下（如 `content/hardware-kernel/assets/roofline-hbm.svg`），正文使用标准相对路径 `![图注](./assets/roofline-hbm.svg)` 或 `<img src="./assets/roofline-hbm.svg" />`。构建时 Vite 会自动解析打包，并自动加上 `loading="lazy" decoding="async"` 与点击大图灯箱预览；`https://...` 外链图片同样兼容。
+
 ## 本地开发与构建
 
 ```bash

@@ -204,6 +204,72 @@ export function getKeywordsForPosts(posts: readonly Post[]): KeywordStat[] {
 
 export const ALL_KEYWORDS: readonly KeywordStat[] = getKeywordsForPosts(ALL_POSTS);
 
+const contentImageModules = import.meta.glob(
+  '../../content/**/*.{png,jpg,jpeg,webp,gif,svg,avif,PNG,JPG,JPEG,WEBP,GIF,SVG,AVIF}',
+  {
+    eager: true,
+    import: 'default',
+  },
+) as Record<string, string>;
+
+const CONTENT_IMAGE_MAP = new Map<string, string>(
+  Object.entries(contentImageModules).map(([rawKey, url]) => [
+    rawKey.replace(/^\.\.\/\.\.\//, ''),
+    url,
+  ]),
+);
+
+function normalizeRelativePath(baseFilePath: string, relativePath: string): string {
+  const dirParts = baseFilePath.split('/').slice(0, -1);
+  const relParts = relativePath.split('/');
+  const resolved = [...dirParts];
+
+  for (const part of relParts) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      resolved.pop();
+    } else {
+      resolved.push(part);
+    }
+  }
+  return resolved.join('/');
+}
+
+export function resolvePostImage(postFilePath: string, rawHref: string): string {
+  const trimmed = rawHref.trim();
+  if (!trimmed) return trimmed;
+  if (/^(?:https?:|data:|blob:|\/\/|#)/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  const suffixMatch = trimmed.match(/^([^?#]+)([?#].*)?$/);
+  const pathPart = suffixMatch?.[1] ?? trimmed;
+  const suffix = suffixMatch?.[2] ?? '';
+
+  const lookup = (candidatePath: string): string | undefined => {
+    const direct = CONTENT_IMAGE_MAP.get(candidatePath);
+    if (direct) return direct;
+    try {
+      const decoded = decodeURIComponent(candidatePath);
+      if (decoded !== candidatePath) {
+        return CONTENT_IMAGE_MAP.get(decoded);
+      }
+    } catch {
+      // Ignore malformed URI sequences
+    }
+    return undefined;
+  };
+
+  if (pathPart.startsWith('/')) {
+    const fromRoot = lookup(pathPart.replace(/^\/+/, ''));
+    return fromRoot ? `${fromRoot}${suffix}` : trimmed;
+  }
+
+  const normalized = normalizeRelativePath(postFilePath, pathPart);
+  const resolved = lookup(normalized);
+  return resolved ? `${resolved}${suffix}` : trimmed;
+}
+
 const renderedCache = new Map<string, RenderedMarkdown>();
 let markdownModulePromise: Promise<typeof import('../lib/markdown')> | null = null;
 
@@ -227,7 +293,9 @@ export async function loadRenderedPost(post: Post): Promise<RenderedMarkdown> {
   if (existing) return existing;
 
   const { renderMarkdown } = await loadMarkdownModule();
-  const result = renderMarkdown(post.rawBody);
+  const result = renderMarkdown(post.rawBody, {
+    resolveImage: (href) => resolvePostImage(post.filePath, href),
+  });
   renderedCache.set(post.slug, result);
   return result;
 }

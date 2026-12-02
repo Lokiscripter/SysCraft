@@ -814,6 +814,21 @@
   transform: translateY(-1px);
 }
 
+.md-figure {
+  margin: 0.4rem 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.md-figcaption {
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+  text-align: center;
+  line-height: 1.5;
+}
+
 .code-pre {
   margin: 0;
   padding: 16px 18px;
