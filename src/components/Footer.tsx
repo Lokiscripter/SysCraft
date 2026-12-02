@@ -12,7 +12,7 @@ export function Footer({ onNavigate, wide = false }: FooterProps) {
       <div className={`${wide ? 'container-wide' : 'container'} footer-inner`}>
         <div className="footer-brand">
           <span className="footer-title">
-            {BRAND.siteTitle} · {BRAND.zhName}
+            {BRAND.repoName} · {BRAND.zhName}
           </span>
           <span className="footer-note">{BRAND.footerNote}</span>
         </div>

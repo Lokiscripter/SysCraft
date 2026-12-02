@@ -71,7 +71,7 @@ export function App() {
     } else if (route.view === 'about') {
       document.title = `关于 · ${BRAND.siteTitle}`;
     } else {
-      document.title = `${BRAND.siteTitle} | ${BRAND.zhName}`;
+      document.title = `${BRAND.repoName} · ${BRAND.zhName}`;
     }
   }, [route]);
 
