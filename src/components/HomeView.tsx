@@ -292,9 +292,6 @@ export function HomeView({
           <h2 id="pillars-heading" className="section-heading">
             按栏目浏览
           </h2>
-          <p className="band-intro-sub">
-            按训练、后训练、推理与日常排障四个板块整理，方便按主题查阅。
-          </p>
         </div>
 
         <div className="pillars-grid">
