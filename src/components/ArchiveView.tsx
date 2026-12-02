@@ -1,8 +1,58 @@
 import { PILLAR_MAP } from '../data/brand';
 import { ALL_POSTS, prefetchMarkdownEngine, type Post } from '../data/posts';
+import { useHoverTracker } from '../lib/useHoverTracker';
 
 interface ArchiveViewProps {
   onOpenPost: (slug: string) => void;
+}
+
+function ArchiveYearGroup({
+  year,
+  posts,
+  onOpenPost,
+}: {
+  year: string;
+  posts: Post[];
+  onOpenPost: (slug: string) => void;
+}) {
+  const { indicatorRef, onItemEnter, onListLeave } = useHoverTracker();
+
+  return (
+    <section className="archive-year-group" aria-labelledby={`year-${year}`}>
+      <h2 id={`year-${year}`} className="archive-year-label tabular">
+        {year}
+      </h2>
+      <div className="archive-items" onPointerLeave={onListLeave}>
+        <span ref={indicatorRef} className="hover-tracker-pill list-hover-pill" aria-hidden="true" />
+        {posts.map((post) => (
+          <button
+            key={post.slug}
+            type="button"
+            className="archive-row"
+            onPointerEnter={(e) => {
+              prefetchMarkdownEngine();
+              onItemEnter(e.currentTarget);
+            }}
+            onFocus={(e) => {
+              prefetchMarkdownEngine();
+              onItemEnter(e.currentTarget);
+            }}
+            onClick={() => onOpenPost(post.slug)}
+          >
+            <time className="article-row-date tabular" dateTime={post.date}>
+              {post.date.slice(5).replace('-', '.')}
+            </time>
+            <span className="article-row-title">{post.title}</span>
+            <span className="article-row-aside tabular">
+              <span className="meta-pillar">{PILLAR_MAP[post.category].shortName}</span>
+              {post.keywords[0] && <span>{post.keywords[0]}</span>}
+              <span>{post.readingMinutes} min</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 export function ArchiveView({ onOpenPost }: ArchiveViewProps) {
@@ -23,33 +73,12 @@ export function ArchiveView({ onOpenPost }: ArchiveViewProps) {
 
       <div>
         {years.map((year) => (
-          <section key={year} className="archive-year-group" aria-labelledby={`year-${year}`}>
-            <h2 id={`year-${year}`} className="archive-year-label tabular">
-              {year}
-            </h2>
-            <div className="archive-items">
-              {byYear[year].map((post) => (
-                <button
-                  key={post.slug}
-                  type="button"
-                  className="archive-row"
-                  onPointerEnter={prefetchMarkdownEngine}
-                  onFocus={prefetchMarkdownEngine}
-                  onClick={() => onOpenPost(post.slug)}
-                >
-                  <time className="article-row-date tabular" dateTime={post.date}>
-                    {post.date.slice(5).replace('-', '.')}
-                  </time>
-                  <span className="article-row-title">{post.title}</span>
-                  <span className="article-row-aside tabular">
-                    <span className="meta-pillar">{PILLAR_MAP[post.category].shortName}</span>
-                    {post.keywords[0] && <span>{post.keywords[0]}</span>}
-                    <span>{post.readingMinutes} min</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          </section>
+          <ArchiveYearGroup
+            key={year}
+            year={year}
+            posts={byYear[year]}
+            onOpenPost={onOpenPost}
+          />
         ))}
       </div>
     </div>

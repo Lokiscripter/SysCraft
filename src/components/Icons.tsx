@@ -95,3 +95,19 @@ export function X({ size = 16, strokeWidth = 1.75, ...rest }: IconProps) {
     </svg>
   );
 }
+
+export function Check({ size = 16, strokeWidth = 2, ...rest }: IconProps) {
+  return (
+    <svg {...baseProps(size, strokeWidth, rest)}>
+      <path d="M20 6 9 17l-5-5" />
+    </svg>
+  );
+}
+
+export function ChevronDown({ size = 16, strokeWidth = 1.75, ...rest }: IconProps) {
+  return (
+    <svg {...baseProps(size, strokeWidth, rest)}>
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type MouseEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { BRAND, PILLAR_MAP, type PillarId } from './data/brand';
 import { getPostBySlug } from './data/posts';
 import { Header, type NavTab } from './components/Header';
@@ -9,6 +10,10 @@ import { AboutView } from './components/AboutView';
 import { ArticleReader } from './components/ArticleReader';
 import { CommandPalette } from './components/CommandPalette';
 import { Footer } from './components/Footer';
+
+type ViewTransitionDocument = Document & {
+  startViewTransition?: (update: () => void) => { ready: Promise<void> };
+};
 
 type RouteState =
   | { view: 'home' }
@@ -130,17 +135,53 @@ export function App() {
     [pushHash],
   );
 
-  const handleToggleTheme = useCallback(() => {
-    setTheme((prev) => {
-      const next = prev === 'dark' ? 'light' : 'dark';
+  const handleToggleTheme = useCallback((event?: MouseEvent<HTMLButtonElement>) => {
+    const next: 'light' | 'dark' =
+      document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+
+    const applyTheme = () => {
       document.documentElement.setAttribute('data-theme', next);
       try {
         localStorage.setItem('syscraft-theme', next);
       } catch {
         // Ignore storage errors in sandboxed previews
       }
-      return next;
+      setTheme(next);
+    };
+
+    const doc = document as ViewTransitionDocument;
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!doc.startViewTransition || prefersReduced) {
+      applyTheme();
+      return;
+    }
+
+    const rect = event?.currentTarget.getBoundingClientRect();
+    const x = rect ? rect.left + rect.width / 2 : window.innerWidth - 60;
+    const y = rect ? rect.top + rect.height / 2 : 30;
+    const endRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y),
+    );
+
+    const transition = doc.startViewTransition(() => {
+      flushSync(applyTheme);
     });
+
+    transition.ready
+      .then(() => {
+        document.documentElement.animate(
+          {
+            clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`],
+          },
+          {
+            duration: 380,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            pseudoElement: '::view-transition-new(root)',
+          },
+        );
+      })
+      .catch(() => {});
   }, []);
 
   const isDocsMode = route.view === 'columns' || route.view === 'post';

@@ -183,7 +183,13 @@ export function renderMarkdown(source: string): RenderedMarkdown {
       return `<div class="code-frame">
   <div class="code-frame-bar">
     <span class="code-lang">${escapeHtml(barLabel)}</span>
-    <button type="button" class="code-copy-btn" data-code="${encodedRaw}" aria-label="复制代码">复制</button>
+    <button type="button" class="code-copy-btn" data-code="${encodedRaw}" aria-label="复制代码">
+      <span class="code-copy-icon" aria-hidden="true">
+        <svg class="icon-copy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+        <svg class="icon-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+      </span>
+      <span class="code-copy-label">复制</span>
+    </button>
   </div>
   <pre class="code-pre"><code class="hljs language-${escapeHtml(cleanLang)}">${highlighted}</code></pre>
 </div>\n`;

@@ -9,6 +9,8 @@ import {
   prefetchMarkdownEngine,
   type Post,
 } from '../data/posts';
+import { useHoverTracker } from '../lib/useHoverTracker';
+import { KeywordSelect } from './KeywordSelect';
 import { SystemsSchematic } from './SystemsSchematic';
 
 interface HomeViewProps {
@@ -38,6 +40,7 @@ export function HomeView({
   const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [indicator, setIndicator] = useState({ left: 0, width: 0, ready: false });
   const [selectedKeyword, setSelectedKeyword] = useState<string>('');
+  const { indicatorRef: listHoverRef, onItemEnter: onRowEnter, onListLeave } = useHoverTracker();
 
   const updateIndicator = useCallback(() => {
     const activeBtn = buttonRefs.current[selectedPillar];
@@ -186,20 +189,14 @@ export function HomeView({
               </div>
             </div>
 
-            <select
+            <KeywordSelect
               id="home-keyword-filter"
-              className="filter-select"
-              aria-label="按关键词筛选笔记"
+              ariaLabel="按关键词筛选笔记"
               value={activeKeyword}
-              onChange={(e) => setSelectedKeyword(e.target.value)}
-            >
-              <option value="">全部关键词</option>
-              {availableKeywords.map((kw) => (
-                <option key={kw.name} value={kw.name}>
-                  {kw.name} ({kw.count})
-                </option>
-              ))}
-            </select>
+              options={availableKeywords}
+              align="right"
+              onChange={setSelectedKeyword}
+            />
           </div>
         </div>
 
@@ -253,7 +250,8 @@ export function HomeView({
             当前关键词下暂无匹配笔记，可切换其他关键词或专栏查看。
           </div>
         ) : (
-          <div className="article-list" role="list">
+          <div className="article-list" role="list" onPointerLeave={onListLeave}>
+            <span ref={listHoverRef} className="hover-tracker-pill list-hover-pill" aria-hidden="true" />
             {listPosts.map((post, idx) => (
               <button
                 key={post.slug}
@@ -261,8 +259,14 @@ export function HomeView({
                 role="listitem"
                 className="article-row stagger-item"
                 style={{ ['--stagger-index' as string]: idx }}
-                onPointerEnter={prefetchMarkdownEngine}
-                onFocus={prefetchMarkdownEngine}
+                onPointerEnter={(e) => {
+                  prefetchMarkdownEngine();
+                  onRowEnter(e.currentTarget);
+                }}
+                onFocus={(e) => {
+                  prefetchMarkdownEngine();
+                  onRowEnter(e.currentTarget);
+                }}
                 onClick={() => onOpenPost(post.slug)}
               >
                 <time className="article-row-date tabular" dateTime={post.date}>

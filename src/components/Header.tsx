@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { Moon, Search, Sun } from './Icons';
 import { BRAND } from '../data/brand';
 
@@ -9,7 +9,7 @@ interface HeaderProps {
   theme: 'light' | 'dark';
   wide?: boolean;
   onNavigate: (tab: NavTab) => void;
-  onToggleTheme: () => void;
+  onToggleTheme: (event: MouseEvent<HTMLButtonElement>) => void;
   onOpenSearch: () => void;
 }
 
@@ -30,6 +30,63 @@ export function Header({
 }: HeaderProps) {
   const [scrolled, setScrolled] = useState(false);
   const scrolledRef = useRef(false);
+  const navBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const navBarRef = useRef<HTMLSpanElement>(null);
+  const navReadyRef = useRef(false);
+
+  const syncNavBar = useCallback(
+    (instant: boolean) => {
+      const btn = navBtnRefs.current[activeTab];
+      const bar = navBarRef.current;
+      if (!btn || !bar) return;
+
+      const cs = window.getComputedStyle(btn);
+      const padLeft = parseFloat(cs.paddingLeft) || 0;
+      const padRight = parseFloat(cs.paddingRight) || 0;
+      const left = btn.offsetLeft + padLeft;
+      const width = Math.max(12, btn.offsetWidth - padLeft - padRight);
+      const nextTransform = `translate3d(${left}px, 0, 0)`;
+
+      if (instant || !navReadyRef.current) {
+        navReadyRef.current = true;
+        bar.style.transition = 'none';
+        bar.style.transform = nextTransform;
+        bar.style.width = `${width}px`;
+        void bar.offsetWidth;
+        bar.style.transition = '';
+        bar.style.opacity = '1';
+        return;
+      }
+
+      bar.style.transform = nextTransform;
+      bar.style.width = `${width}px`;
+      bar.style.opacity = '1';
+    },
+    [activeTab],
+  );
+
+  useLayoutEffect(() => {
+    syncNavBar(false);
+  }, [syncNavBar]);
+
+  useEffect(() => {
+    let rafId = 0;
+    const schedule = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(() => {
+          rafId = 0;
+          syncNavBar(true);
+        });
+      }
+    };
+    window.addEventListener('resize', schedule, { passive: true });
+    document.fonts?.addEventListener?.('loadingdone', schedule);
+    return () => {
+      window.removeEventListener('resize', schedule);
+      document.fonts?.removeEventListener?.('loadingdone', schedule);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [syncNavBar]);
 
   useEffect(() => {
     let rafId = 0;
@@ -79,9 +136,13 @@ export function Header({
         </button>
 
         <nav className="header-nav" aria-label="主导航">
+          <span ref={navBarRef} className="nav-active-indicator" aria-hidden="true" />
           {NAV_ITEMS.map((item) => (
             <button
               key={item.id}
+              ref={(el) => {
+                navBtnRefs.current[item.id] = el;
+              }}
               type="button"
               id={`nav-${item.id}`}
               className={`nav-link${activeTab === item.id ? ' is-active' : ''}`}
@@ -114,11 +175,13 @@ export function Header({
             aria-label={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
             title={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
           >
-            {theme === 'dark' ? (
-              <Sun size={16} strokeWidth={1.75} aria-hidden="true" />
-            ) : (
-              <Moon size={16} strokeWidth={1.75} aria-hidden="true" />
-            )}
+            <span key={theme} className="theme-icon-swap" aria-hidden="true">
+              {theme === 'dark' ? (
+                <Sun size={16} strokeWidth={1.75} />
+              ) : (
+                <Moon size={16} strokeWidth={1.75} />
+              )}
+            </span>
           </button>
 
           <a

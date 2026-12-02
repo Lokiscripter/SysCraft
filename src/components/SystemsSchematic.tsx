@@ -1,5 +1,6 @@
 import { PILLARS, type PillarId } from '../data/brand';
 import { getPostsByCategory } from '../data/posts';
+import { useHoverTracker } from '../lib/useHoverTracker';
 
 interface SystemsSchematicProps {
   activePillar: PillarId | 'all';
@@ -7,13 +8,16 @@ interface SystemsSchematicProps {
 }
 
 export function SystemsSchematic({ activePillar, onSelectPillar }: SystemsSchematicProps) {
+  const { indicatorRef, onItemEnter, onListLeave } = useHoverTracker();
+
   return (
     <aside className="schematic-shell" aria-label="AI 系统工程知识栈交互图谱">
       <div className="schematic-header">
         <span className="schematic-title">AI Systems Stack</span>
       </div>
 
-      <div className="schematic-stack" role="list">
+      <div className="schematic-stack" role="list" onPointerLeave={onListLeave}>
+        <span ref={indicatorRef} className="hover-tracker-pill schematic-hover-pill" aria-hidden="true" />
         {PILLARS.map((pillar) => {
           const isSelected = activePillar === pillar.id;
           const count = getPostsByCategory(pillar.id).length;
@@ -25,6 +29,8 @@ export function SystemsSchematic({ activePillar, onSelectPillar }: SystemsSchema
               role="listitem"
               className={`schematic-layer${isSelected ? ' is-active' : ''}`}
               aria-pressed={isSelected}
+              onPointerEnter={(e) => onItemEnter(e.currentTarget)}
+              onFocus={(e) => onItemEnter(e.currentTarget)}
               onClick={() => onSelectPillar(isSelected ? 'all' : pillar.id)}
             >
               <span className="schematic-rail-node" aria-hidden="true" />

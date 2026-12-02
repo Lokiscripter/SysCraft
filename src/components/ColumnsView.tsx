@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { PanelLeft } from './Icons';
 import { PILLARS, type PillarId } from '../data/brand';
 import { ALL_KEYWORDS, formatDisplayDate, getPostsByCategory, prefetchMarkdownEngine } from '../data/posts';
+import { useTocIndicator } from '../lib/useTocIndicator';
 import { DocsSidebar } from './DocsSidebar';
+import { KeywordSelect } from './KeywordSelect';
 
 interface ColumnsViewProps {
   focusPillar: PillarId | null;
@@ -22,6 +24,7 @@ export function ColumnsView({
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<PillarId>(focusPillar ?? PILLARS[0].id);
   const activeSectionRef = useRef<PillarId>(focusPillar ?? PILLARS[0].id);
+  const { listRef: tocListRef, railRef: tocRailRef } = useTocIndicator(activeSection);
 
   useEffect(() => {
     if (!focusPillar) return;
@@ -131,22 +134,15 @@ export function ColumnsView({
             <h1 className="page-title">系统专栏</h1>
 
             <div className="docs-type-filter">
-              <label htmlFor="columns-keyword-select" className="filter-select-label">
-                关键词筛选
-              </label>
-              <select
+              <span className="filter-select-label">关键词筛选</span>
+              <KeywordSelect
                 id="columns-keyword-select"
-                className="filter-select"
+                ariaLabel="按关键词筛选专栏文章"
                 value={activeKeyword}
-                onChange={(e) => onSelectKeyword(e.target.value)}
-              >
-                <option value="">全部关键词</option>
-                {ALL_KEYWORDS.map((kw) => (
-                  <option key={kw.name} value={kw.name}>
-                    {kw.name} ({kw.count})
-                  </option>
-                ))}
-              </select>
+                options={ALL_KEYWORDS}
+                align="left"
+                onChange={onSelectKeyword}
+              />
               {activeKeyword && (
                 <button
                   type="button"
@@ -241,11 +237,13 @@ export function ColumnsView({
 
         <aside className="toc-aside" aria-label="本页栏目导航">
           <div className="toc-heading">本页栏目</div>
-          <ul className="toc-list">
+          <ul ref={tocListRef} className="toc-list">
+            <span ref={tocRailRef} className="toc-active-rail" aria-hidden="true" />
             {PILLARS.map((pillar) => (
               <li key={pillar.id}>
                 <button
                   type="button"
+                  data-toc-id={pillar.id}
                   className={`toc-link${activeSection === pillar.id ? ' is-active' : ''}`}
                   onClick={() => scrollToVolume(pillar.id)}
                 >
