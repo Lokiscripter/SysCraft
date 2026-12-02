@@ -19,9 +19,6 @@ export function ArchiveView({ onOpenPost }: ArchiveViewProps) {
     <div className="container view-enter">
       <header className="page-header">
         <h1 className="page-title">时间归档</h1>
-        <p className="page-lead">
-          共收录 {ALL_POSTS.length} 篇 Markdown 工程笔记，按发布日期倒序排列，随时可回顾与修订。
-        </p>
       </header>
 
       <div>

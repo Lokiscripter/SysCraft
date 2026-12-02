@@ -89,9 +89,6 @@ export function ColumnsView({
         <div className="docs-main">
           <header className="docs-columns-header">
             <h1 className="page-title">系统专栏</h1>
-            <p className="page-lead">
-              按预训练并行、强化学习后训练、推理引擎与算子优化以及日常排查笔记四个板块归档，支持按关键词快速筛选。
-            </p>
 
             <div className="docs-type-filter">
               <label htmlFor="columns-keyword-select" className="filter-select-label">

@@ -44,10 +44,10 @@ export const PILLARS: readonly Pillar[] = [
     name: 'Post-Training & RL Infra',
     shortName: 'RL Infra',
     zhLabel: '强化学习系统与后训练设施',
-    layerCaption: 'AsyncFlow · Partial Rollout · Consistency',
+    layerCaption: 'PPO / GRPO · Async RL · Consistency',
     description:
-      '强化学习算法与推导（PPO / GRPO / DAPO / 策略梯度）、异步 RL 系统架构（AsyncFlow / Dataflow / Partial Rollout）、训推一致性、Agentic RL 与 Harness。',
-    topics: ['PPO / GRPO / DAPO', 'AsyncFlow 与 Dataflow', 'Partial Rollout 调度', '训推数值一致性与 Agentic Harness'],
+      '强化学习算法与推导（PPO / GRPO / DAPO / 策略梯度）、异步 RL 系统架构、训推一致性、Agentic RL 与 Harness。',
+    topics: ['PPO / GRPO / DAPO', '异步 RL 系统架构', '训推数值一致性', 'Agentic RL 与 Harness'],
   },
   {
     id: 'inference-kernel',
