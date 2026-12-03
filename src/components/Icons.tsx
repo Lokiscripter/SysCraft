@@ -111,3 +111,29 @@ export function ChevronDown({ size = 16, strokeWidth = 1.75, ...rest }: IconProp
     </svg>
   );
 }
+
+export function Plus({ size = 16, strokeWidth = 1.85, ...rest }: IconProps) {
+  return (
+    <svg {...baseProps(size, strokeWidth, rest)}>
+      <path d="M5 12h14" />
+      <path d="M12 5v14" />
+    </svg>
+  );
+}
+
+export function Minus({ size = 16, strokeWidth = 1.85, ...rest }: IconProps) {
+  return (
+    <svg {...baseProps(size, strokeWidth, rest)}>
+      <path d="M5 12h14" />
+    </svg>
+  );
+}
+
+export function RotateCcw({ size = 16, strokeWidth = 1.8, ...rest }: IconProps) {
+  return (
+    <svg {...baseProps(size, strokeWidth, rest)}>
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" />
+    </svg>
+  );
+}

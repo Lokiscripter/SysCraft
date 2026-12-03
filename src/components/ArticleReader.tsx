@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, PanelLeft, X } from './Icons';
+import { ArrowUp, PanelLeft } from './Icons';
 import { PILLAR_MAP, type PillarId } from '../data/brand';
 import {
   ALL_POSTS,
@@ -11,6 +11,7 @@ import {
 import type { RenderedMarkdown, TocItem } from '../lib/markdown';
 import { useTocIndicator } from '../lib/useTocIndicator';
 import { DocsSidebar } from './DocsSidebar';
+import { ImageLightbox } from './ImageLightbox';
 
 const EMPTY_TOC: TocItem[] = [];
 const RING_RADIUS = 17;
@@ -69,16 +70,6 @@ export function ArticleReader({
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [post.slug]);
-
-  // Close lightbox on Escape
-  useEffect(() => {
-    if (!lightbox) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setLightbox(null);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lightbox]);
 
   // Unified reading progress + floating ring + TOC scroll-spy via cached offsets (zero getBoundingClientRect during scroll)
   const toc = rendered?.toc ?? EMPTY_TOC;
@@ -449,28 +440,13 @@ export function ArticleReader({
         <ArrowUp size={15} strokeWidth={1.9} className="floating-top-arrow" aria-hidden="true" />
       </button>
 
-      {/* Markdown Diagram Lightbox */}
+      {/* Interactive Pan & Zoom Diagram Lightbox */}
       {lightbox && (
-        <div
-          className="lightbox-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label={lightbox.alt || '图片预览'}
-          onClick={() => setLightbox(null)}
-        >
-          <button
-            type="button"
-            className="lightbox-close"
-            aria-label="关闭大图预览"
-            onClick={() => setLightbox(null)}
-          >
-            <X size={18} strokeWidth={1.85} aria-hidden="true" />
-          </button>
-          <figure className="lightbox-figure" onClick={(e) => e.stopPropagation()}>
-            <img src={lightbox.src} alt={lightbox.alt} className="lightbox-img" />
-            {lightbox.alt && <figcaption className="lightbox-caption">{lightbox.alt}</figcaption>}
-          </figure>
-        </div>
+        <ImageLightbox
+          src={lightbox.src}
+          alt={lightbox.alt}
+          onClose={() => setLightbox(null)}
+        />
       )}
     </>
   );

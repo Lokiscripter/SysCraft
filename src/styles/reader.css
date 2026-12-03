@@ -1040,17 +1040,18 @@
   z-index: 1;
 }
 
-/* Markdown Diagram Lightbox */
+/* Interactive Pan & Zoom Markdown Diagram Lightbox */
 .lightbox-backdrop {
   position: fixed;
   inset: 0;
   z-index: 90;
-  background-color: rgba(20, 20, 18, 0.78);
+  background-color: rgba(18, 18, 16, 0.84);
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: clamp(20px, 4vw, 48px);
-  cursor: zoom-out;
+  overflow: hidden;
+  user-select: none;
   animation: backdropFade 160ms var(--ease-out) both;
 }
 
@@ -1058,11 +1059,12 @@
   position: fixed;
   top: 20px;
   right: 20px;
+  z-index: 95;
   width: 38px;
   height: 38px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  background-color: rgba(24, 24, 22, 0.72);
+  background-color: rgba(24, 24, 22, 0.78);
   color: #f3f1ec;
   display: inline-flex;
   align-items: center;
@@ -1072,34 +1074,123 @@
 }
 
 .lightbox-close:hover {
-  background-color: rgba(24, 24, 22, 0.94);
+  background-color: rgba(24, 24, 22, 0.96);
   transform: scale(1.05);
 }
 
-.lightbox-figure {
-  max-width: min(1160px, 94vw);
-  max-height: 90vh;
+.lightbox-stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  cursor: default;
-  animation: lightboxZoom 190ms var(--ease-out) both;
+  justify-content: center;
+  padding: 56px 32px 104px;
+  overflow: hidden;
+  animation: lightboxZoom 190ms var(--ease-out) backwards;
+}
+
+.lightbox-media {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+  will-change: transform;
+  transform-origin: center center;
+}
+
+.lightbox-media.is-dragging {
+  cursor: grabbing;
 }
 
 .lightbox-img {
-  max-width: 100%;
-  max-height: calc(90vh - 44px);
+  display: block;
+  max-width: 90vw;
+  max-height: calc(100vh - 170px);
   object-fit: contain;
   border-radius: var(--radius-md);
   background-color: var(--bg-surface);
   box-shadow: var(--shadow-modal);
+  pointer-events: none;
+}
+
+.lightbox-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  z-index: 95;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 32px);
 }
 
 .lightbox-caption {
   font-size: var(--text-sm);
-  color: #e6e3dc;
+  color: #ece9e2;
   text-align: center;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+.lightbox-toolbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background-color: rgba(26, 25, 23, 0.88);
+  box-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
+}
+
+.lightbox-tool-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: #e6e3dc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out);
+}
+
+.lightbox-tool-btn:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.lightbox-tool-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.lightbox-zoom-readout {
+  min-width: 52px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #f3f1ec;
+  transition: background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.lightbox-zoom-readout:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+  color: var(--accent-bright);
+}
+
+.lightbox-tool-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background-color: rgba(255, 255, 255, 0.16);
 }
 
 /* Responsive Breakpoints for 3-Column Workspace */
