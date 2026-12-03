@@ -1,0 +1,106 @@
+---
+name: syscraft-add-article
+description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档（含栏目归类、Frontmatter 编写、keywords 关键词提取与归一化、./assets/ 配图归档、Markdown 排版与构建验证）。当用户要求"新增文章"、"把这篇笔记入库"、"整理技术文档"、"发布一篇新博客"或提供草稿/图片要求归档到 content/ 时使用。
+---
+
+# 新增 / 入库技术文档标准流程（SysCraft）
+
+执行本技能前，先确保已了解 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 中的全部硬性规则。按以下 6 个步骤完成文章入库，不可跳过验证环节。
+
+---
+
+## Step 1：判定栏目归属与唯一 Slug
+
+1. 根据内容核心主题，将文章归入 5 个栏目之一（跨界题材按 `content-authoring.md` 第 1.1 节优先级裁定）：
+   - `pre-training` — 预训练框架、3D/EP 并行、MoE 通信、显存与 MFU
+   - `rl-infra` — PPO/GRPO/DAPO、异步 RL 调度、训推一致性、Agentic RL
+   - `inference` — 推理引擎（vLLM/SGLang/TRT-LLM）、KV Cache、PD 分离、Batching、量化服务
+   - `hardware-kernel` — GPU/NPU 访存微架构、Roofline、FlashAttention/MLA、CUDA/Triton/Ascend 算子
+   - `craft-notes` — 线上排查复盘、NCCL/Profiler 工具链、日常工程笔记
+2. 为文章设计 ASCII 小写短横线文件名 `<slug>.md`（2–5 个词，例如 `vllm-prefix-caching-kv.md`）。
+3. **核查全站 slug 唯一性**（跨全部 5 个栏目不可重名）：
+   ```bash
+   find content -maxdepth 2 -name "*.md" | sort
+   ```
+
+---
+
+## Step 2：扫描全站关键词并提取 `keywords`
+
+1. 先查看当前全站已有关键词，避免拼写/大小写分裂：
+   ```bash
+   rg "^keywords:" content/
+   ```
+2. 提取 **3–5 个**高信息量技术关键词，并遵守：
+   - **优先复用**已有标准拼写（如 `KV Cache`、`FlashAttention`、`All-to-All`、`Triton`、`GRPO`）。
+   - **排序决定展示**：将最核心的代表词放在第 1 位（首页/归档列表行默认显示 `keywords[0]`），前 3 个用于精选卡片。
+   - **去噪**：剔除「大模型」「LLM」「性能优化」「技术笔记」以及与栏目大类无意义重复的泛词。
+
+---
+
+## Step 3：归档与检查配图（若文章含图片）
+
+若用户提供了截图、图表或待绘架构图，**不使用 Git LFS**，按如下规范归档：
+
+1. 将图片放入对应栏目的 `content/<pillar>/assets/` 目录，重命名为 ASCII 小写短横线格式：`<topic>-<diagram>.{svg,webp}`（禁止保留 `image.png`、`Pasted image ...`、空格或中文文件名）。
+2. 检查格式与体积：
+   - 示意图/架构图优先用 **SVG**，并确保带有不透明浅色背景底板（如 `#FAF9F5` / `#FFFFFF`），保证暗黑模式下清晰可读。
+   - 截图/Profiler 优先压缩为 **WebP**（建议 `< 200 KB`，严禁提交多 MB 原始截图）。
+3. 在 Markdown 正文中统一使用相对路径并补齐有意义的中文/双语 `alt` 图注（自动触发 `<figure><figcaption>`、懒加载与可缩放灯箱）：
+   ```markdown
+   ![图注说明文字](./assets/<topic>-<diagram>.svg)
+   ```
+
+---
+
+## Step 4：编写 Frontmatter 与规范化正文
+
+将文章写入 `content/<pillar>/<slug>.md`，检查以下要点：
+
+1. **Frontmatter 必填齐全且兼容轻量解析器**：
+   ```yaml
+   ---
+   title: "文章主标题"
+   subtitle: "一句话补充副标题"
+   date: "YYYY-MM-DD"
+   updated: "YYYY-MM-DD"
+   category: "<pillar>"
+   keywords: ["主关键词", "关键词2", "关键词3"]
+   summary: "1–2 句纯文本摘要（60–140 字），不换行。"
+   featured: false
+   ---
+   ```
+   - 禁止多行 YAML（`|` / `>`）；禁止在双引号内写 `\"`（请用中文引号 `「」` / `“”`）。
+   - `category` 必须与父目录名一致；`date` / `updated` 补零（如 `"2026-12-03"`）；未获用户明确要求时 `featured` 保持 `false`。
+   - 若用户明确表示暂不公开，加 `draft: true`。
+2. **正文排版检查**：
+   - 正文**移除 `# H1`**，章节从 `##` 和 `###` 起步（供右侧 TOC 提取）。
+   - 代码块标明已支持语言（`python`/`cpp`/`cuda`/`bash`/`typescript`/`json`/`yaml`/`text`），按需附加 `title="filename"`。
+   - 检查行内/块级 KaTeX 公式（`$...$` / `$$...$$`），避免普通正文里成对出现未转义的货币 `$`。
+   - 适当使用 `> [!NOTE]` / `> [!TIP]` / `> [!IMPORTANT]` / `> [!WARNING]` 突出关键结论，超长日志/脚本用 `<details><summary>` 折叠。
+   - 审校语调：平实务实，删除夸张宣传语（如「第一性原理」「彻底讲透」）。
+
+---
+
+## Step 5：校验图片引用并运行构建门禁
+
+1. 核对本文引用的所有 `./assets/...` 本地图片均真实存在：
+   ```bash
+   rg -o '\./assets/[^)"'"'"'\s]+' content/<pillar>/<slug>.md | sort -u
+   ls -lh content/<pillar>/assets/
+   ```
+2. 运行代码检查与完整静态构建：
+   ```bash
+   npm run lint && npm run build
+   ```
+3. 确认 `git status -s` 中**没有**意外修改 `package-lock.json`。
+
+---
+
+## Step 6：向用户清晰汇报
+
+交付时用简洁清单汇报：
+- 新增文件路径与路由 slug（`#/post/<slug>`）
+- 归属栏目（`category`）与最终 `keywords`（注明复用了哪些已有词、新增了哪些词）
+- 归档的图片路径与体积（如有）
+- `npm run lint && npm run build` 验证结果

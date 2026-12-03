@@ -49,7 +49,8 @@ npm run preview      # 预览生产构建产物
 npm run lint         # 运行代码静态检查
 ```
 
-## 品牌与设计资产
+## 品牌与 Agent 协作资产
 
 - 品牌规范：[BRAND.md](./BRAND.md)
+- AI Agent 协作规范与技能：[AGENTS.md](./AGENTS.md) · [`.agents/`](./.agents/)（兼容 DeepSeek Harness / Antigravity / Codex）
 - Open Artifact 设计系统：`designs/syscraft-design-system/`

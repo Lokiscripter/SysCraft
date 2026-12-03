@@ -1,0 +1,180 @@
+---
+trigger: model_decision
+description: 在 SysCraft 中新增、整理、迁移或编辑 content/ 下的技术文章、Frontmatter、keywords 关键词与配图资产时必须遵循的内容规范。
+---
+
+# SysCraft 技术文档写作与归档规范
+
+本文档定义在 `content/` 下新增或编辑技术文档时的唯一权威规范，对应解析与渲染实现见 [`src/data/posts.ts`](../../src/data/posts.ts) 与 [`src/lib/markdown.ts`](../../src/lib/markdown.ts)。
+
+---
+
+## 1. 目录归档与文件命名（Slug）
+
+### 1.1 栏目归属判定
+
+文章必须放入 5 个固定目录之一：
+
+- `content/pre-training/`（`category: "pre-training"`）
+- `content/rl-infra/`（`category: "rl-infra"`）
+- `content/inference/`（`category: "inference"`）
+- `content/hardware-kernel/`（`category: "hardware-kernel"`）
+- `content/craft-notes/`（`category: "craft-notes"`）
+
+**常见跨界题材判定优先级**：
+- **推理系统 vs 底层算子**：偏 Serving 架构、调度、KV Cache 管理、PD 分离、Batching、推理框架源码（vLLM / SGLang / TRT-LLM）归 `inference`；偏 GPU/NPU 微架构、HBM/SRAM 访存层次、Roofline 建模、CUDA / Triton / Ascend 算子编写与融合实现归 `hardware-kernel`。
+- **预训练 vs 后训练 RL**：偏 Megatron / FSDP2 / TorchTitan、MoE 并行与集合通信归 `pre-training`；偏 PPO / GRPO / DAPO、Rollout 调度、训推一致性与 Agentic RL 归 `rl-infra`。
+- **排障复盘与通用工具**：跨场景的集群故障定位、NCCL Hang 排查、Nsight / PyTorch Profiler 方法论与日常笔记归 `craft-notes`。
+
+### 1.2 文件名即 Slug
+
+- 站点路由为 `#/post/<slug>`，`slug` 直接取自 `.md` 文件名（不含 `.md`）。
+- **必须全站唯一**（跨越全部 5 个栏目不能重名，否则路由查找会冲突）。
+- 命名格式：**ASCII 小写字母 + 数字 + 短横线（`kebab-case`）**，长度建议 2–5 个核心词，例如 `gpu-hbm-roofline-triton.md`、`async-grpo-dataflow.md`。
+- 禁止使用中文文件名、空格、大写字母或下划线。
+
+---
+
+## 2. YAML Frontmatter 规范
+
+### 2.1 字段清单
+
+| 字段 | 必填 | 类型 | 说明与约束 |
+| :--- | :---: | :--- | :--- |
+| `title` | 必填 | string | 文章主标题，中文为主，简洁具体，不写夸张营销词 |
+| `subtitle` | 建议 | string | 一句话副标题，补充文章拆解路径或技术范围 |
+| `date` | 必填 | string | 首次发布日期，严格使用补零格式 `"YYYY-MM-DD"`（站点按字典序倒序排列） |
+| `updated` | 建议 | string | 最近更新日期，格式 `"YYYY-MM-DD"`；缺省时默认等于 `date` |
+| `category` | 必填 | enum | 只能为 `pre-training` / `rl-infra` / `inference` / `hardware-kernel` / `craft-notes`，且必须与所在父目录名一致 |
+| `keywords` | 必填 | string[] | 3–5 个精准技术关键词数组，用于筛选、展示与全站检索（勿用旧字段 `tags`） |
+| `summary` | 必填 | string | 1–2 句纯文本摘要（建议 60–140 字），展示在首页、专栏和归档卡片中 |
+| `featured` | 可选 | boolean | 是否作为首页顶部导读精选；**默认 `false`**，全站仅保留 1 篇 `true`（未获用户明确要求不要改为 `true`） |
+| `draft` | 可选 | boolean | 默认 `false`；设为 `true` 时文章不会出现在公开列表与搜索中，适合未完成草稿 |
+
+### 2.2 标准模板
+
+```yaml
+---
+title: "从 Roofline 到 Triton 融合算子：理解 GPU 访存层次与 Kernel 优化"
+subtitle: "从 HBM / L2 / Shared Memory 带宽壁垒出发，拆解算子融合、分块计算与内存合并访问"
+date: "2026-12-03"
+updated: "2026-12-03"
+category: "hardware-kernel"
+keywords: ["Triton", "CUDA", "Roofline", "Kernel 融合"]
+summary: "大模型底层算子调优的核心往往不是手写汇编，而是看清数据在 HBM、L2 Cache、Shared Memory 与寄存器之间的搬运路径。本文从 Roofline 模型出发，梳理算子融合与 Triton 分块调优的基本思路。"
+featured: false
+---
+```
+
+### 2.3 解析器硬性限制（`src/data/posts.ts`）
+
+`parseFrontmatter` 是零依赖轻量逐行解析器，**不是完整 YAML 1.2 解析器**，必须遵守：
+
+1. **禁止多行文本块**：不要写 `summary: >`、`summary: |` 或把字符串折成多行；每个标量字段必须独占一行。
+2. **禁止转义双引号**：解析器仅剥离最外层配对的 `"` 或 `'`，不反转义 `\"`。若标题或摘要内部需要引号，外层用 `"..."`，内部用中文引号 `「」` 或 `“”`。
+3. **包含英文冒号 `:` 时必须加引号**：所有字符串字段统一用双引号 `"..."` 包裹最安全。
+4. **`keywords` 语法**：推荐单行数组 `keywords: ["FlashAttention", "KV Cache", "MLA"]`，也支持 YAML `- item` 列表；切勿在单个关键词内部包含中英文逗号 `,` / `，`（会被拆分）。
+
+---
+
+## 3. 关键词（`keywords`）提取与归一化规则
+
+SysCraft 使用关键词替代固定文档类型标签，驱动首页筛选下拉框、归档筛选与 `⌘K` 全站检索。
+
+### 3.1 提取前先查现有词表（必须执行）
+
+在为任何新文章填写 `keywords` 前，必须先运行以下命令查看全站已有关键词，**优先复用已有拼写与大小写**：
+
+```bash
+rg "^keywords:" content/
+```
+
+当前已有规范词示例（以实时 `rg` 结果为准）：
+- 预训练：`MoE`, `All-to-All`, `MFU`, `EP`
+- 后训练 / RL：`GRPO`, `Async RL`, `Partial Rollout`, `训推一致性`
+- 推理：`FlashAttention`, `KV Cache`, `MLA`, `RadixAttention`
+- 硬件 / 算子：`Triton`, `CUDA`, `Roofline`, `Kernel 融合`
+- 排查 / 工具：`排障`, `NCCL`, `Profiler`
+
+### 3.2 提取与排序准则
+
+1. **数量控制在 3–5 个**：覆盖文章最核心的「算法/机制 + 框架/硬件 + 关键瓶颈」，切忌堆砌超过 6 个标签。
+2. **第 1 个关键词最关键**：首页与归档文章列表行默认只展示 `keywords[0]`，精选卡片展示前 3 个（`keywords[0..2]`）。因此必须把**最能代表本文主题的单个技术词**排在第一位。
+3. **统一大小写与命名**：
+   - 专有名词遵循官方大小写：`FlashAttention`（非 `flash-attention`）、`KV Cache`（非 `kv cache`）、`All-to-All`（非 `all2all`）、`Triton`、`CUDA`、`NCCL`、`vLLM`、`SGLang`、`FSDP2`、`Megatron`。
+   - 通用系统概念可用简洁中文或行业通行中英混排：`训推一致性`、`Kernel 融合`、`PD 分离`、`投机解码`、`显存优化`、`排障`。
+4. **剔除噪音泛词**：不要把过于宽泛或与栏目名重复的词作为关键词（如 `大模型`、`LLM`、`AI`、`系统工程`、`技术笔记`、`性能优化`、`Pre-Training`、`Inference`）。
+
+---
+
+## 4. 图片与图表归档规范（不使用 Git LFS）
+
+### 4.1 目录与命名
+
+- 文章专属配图**就近归档**到对应栏目的 `assets/` 目录：
+  ```text
+  content/<pillar>/assets/<article-topic>-<diagram-name>.<ext>
+  ```
+  示例：`content/hardware-kernel/assets/roofline-hbm.svg`、`content/rl-infra/assets/async-grpo-pipeline.webp`。
+- 若单篇文章包含 3 张以上配图，可用文章 slug 前缀加序号避免冲突：`<slug>-01-overview.svg`、`<slug>-02-trace.webp`。
+- 文件名必须为 **ASCII 小写 + 数字 + 短横线**；禁止提交 `image.png`、`Pasted image 2026...png`、含空格或中文的图片文件。
+- 仅站点级公共静态资产（如 favicon）放 `public/`，**文章配图不要放 `public/`**。
+- **不启用 Git LFS**，直接用普通 Git 跟踪并做好格式与体积控制。
+
+### 4.2 格式、体积与暗黑模式适配
+
+| 图片类型 | 推荐格式 | 体积建议 | 注意事项 |
+| :--- | :--- | :--- | :--- |
+| 架构图、数据流图、Roofline/曲线示意图 | **SVG** | `< 80 KB` | **必须自带不透明浅色背景底板**（如 `#FAF9F5` 或 `#FFFFFF` 圆角矩形），禁止纯透明背景 + 黑色细线，避免暗黑模式下看不清 |
+| Profiler 截图、终端截图、监控面板、实测图表 | **WebP**（次选压缩 PNG/JPG） | `< 200 KB`（硬上限 `< 500 KB`） | 宽屏截图建议宽度压到 `1400–1600px`，清晰且不膨胀 Git 仓库 |
+
+### 4.3 正文引用方式
+
+优先使用标准 Markdown 相对路径，兼顾 GitHub / Obsidian 原生预览与本站构建：
+
+```markdown
+![GPU HBM 与片上 SRAM 访存带宽及 Roofline 拐点示意图](./assets/roofline-hbm.svg)
+```
+
+需要控制显示宽度时可使用 HTML `<img>`（本站同样会自动解析相对路径并注入懒加载）：
+
+```html
+<img src="./assets/async-grpo-trace.webp" alt="异步 GRPO Rollout 流水线耗时剖析" width="680" />
+```
+
+**站点自动能力**：
+- `resolvePostImage` 自动将 `./assets/...` 编译为带 hash 的 Vite 静态资源 URL（`https://...` 外链同样兼容）。
+- 自动注入 `loading="lazy" decoding="async"`。
+- 单独成段且带有非空 `alt` 文本的图片会自动渲染为语义化 `<figure><figcaption>`，并支持点击打开可滚轮缩放（50%–400%）与拖拽平移的交互式灯箱。因此**务必为每张配图编写有意义的中文或双语 `alt` 图注**，不要留空 `![](...)` 或写无意义的 `![image](./assets/...)`。
+
+---
+
+## 5. Markdown 正文排版规范
+
+1. **标题层级**：正文**不要写 `# H1`**（页面顶部已自动将 Frontmatter 的 `title` 渲染为 H1）。正文章节从 `##` 开始，子节用 `###`；右侧目录大纲（TOC）自动收录所有 `##` 和 `###`。
+2. **代码块**：
+   - 始终标明语言标识，推荐附带 `title="..."` 显示文件名/场景：
+     ````markdown
+     ```python title="triton_rmsnorm.py"
+     ...
+     ```
+     ````
+   - 当前 `src/lib/markdown.ts` 已注册高亮语言：`python` (`py`)、`cpp` (`c++`, `cuda`)、`bash` (`sh`, `shell`)、`typescript` (`ts`)、`json`、`yaml` (`yml`)、`text` (`plaintext`)。使用未注册语言会回退为纯文本显示。
+3. **数学公式（KaTeX）**：
+   - 行内公式用 `$...$`（起止 `$` 紧贴内容、不要紧跟空格），块级公式用独立行 `$$...$$`。
+   - 代码块和行内代码内的 `$` 已受保护；但**普通段落中若出现两个普通美元符号**（例如价格 `$100` 和 `$200`），会被误解析为行内公式，请改写为 `USD 100` 或用反斜杠转义 `\$`。
+4. **GitHub 风格 Callout**：支持以下 4 种（可选在标记同行追加自定义标题）：
+   - `> [!NOTE]`（默认标题：说明）
+   - `> [!TIP]`（默认标题：实践提示）
+   - `> [!IMPORTANT]`（默认标题：关键结论）
+   - `> [!WARNING]`（默认标题：注意事项）
+5. **折叠详述块**：大段日志、完整配置或补充推导可用原生 `<details><summary>展开查看完整脚本</summary>...</details>`，站点已内置平滑展开动效。
+6. **表格**：使用标准 GFM 表格即可，宽表格会自动包裹横向滚动容器 `.table-scroll`。
+
+---
+
+## 6. 行文风格与写作底线
+
+- **工程导向，直奔因果**：讲清楚系统权衡、瓶颈量化与可复用的定位/调优思路，不只是罗列 API。
+- **平实克制**：避免浮夸营销措辞（如「第一性原理」「彻底讲透」「天花板」「吊打」「降维打击」等），用数据和机制说话。
+- **读者视角**：`content/` 下只放面向读者的技术内容，不要把仓库开发手册、设计规范或 Agent 提示词写成文章放进 `content/`。
