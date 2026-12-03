@@ -78,6 +78,7 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
    - 代码块标明已支持语言（`python`/`cpp`/`cuda`/`bash`/`typescript`/`json`/`yaml`/`text`），按需附加 `title="filename"`。
    - 检查行内/块级 KaTeX 公式（`$...$` / `$$...$$`），避免普通正文里成对出现未转义的货币 `$`。
    - 适当使用 `> [!NOTE]` / `> [!TIP]` / `> [!IMPORTANT]` / `> [!WARNING]` 突出关键结论，超长日志/脚本用 `<details><summary>` 折叠。
+   - 若正文涉及论文、技术报告、官方博客或开源框架，文末统一附加 `## 参考文献`（遵循 `content-authoring.md` 格式并核验编号/链接真实有效）；避免交叉链接临时测试文章。
    - 审校语调：平实务实，删除夸张宣传语（如「第一性原理」「彻底讲透」）。
 
 ---
