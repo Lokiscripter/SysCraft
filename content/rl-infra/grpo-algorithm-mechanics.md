@@ -11,7 +11,7 @@ featured: false
 
 在大语言模型的强化学习后训练中，经典 RLHF-PPO 同时面对两类耦合瓶颈：**模型与优化器显存开销翻倍**，以及**稀疏终局奖励下的价值估计偏差**。在数学推理、代码生成等仅在序列末尾提供结果反馈（Outcome Reward）的任务中，维护一个与 Actor 同量级的逐 token Critic 网络不仅显著推高训练资源成本，而且早期状态基线误差与 GAE 自举（bootstrapping）偏差本身就会干扰策略更新方向。
 
-DeepSeekMath 提出的 **GRPO（Group Relative Policy Optimization）** 给出了去掉独立 Critic 的方案：对同一条 Prompt 并行采样 $G$ 条轨迹，利用组内相对回报构造基线，并将 KL 正则项从奖励侧移入策略损失函数。本文聚焦 GRPO 的算法机制、数学细节与单步张量实现；大规模长轨迹场景下的异步 Dataflow 调度与训推数值一致性，可结合阅读同专栏的 [异步 RL 系统的 Dataflow 设计](#/post/async-grpo-dataflow)。
+DeepSeekMath 提出的 **GRPO（Group Relative Policy Optimization）** 给出了去掉独立 Critic 的方案：对同一条 Prompt 并行采样 $G$ 条轨迹，利用组内相对回报构造基线，并将 KL 正则项从奖励侧移入策略损失函数。本文聚焦 GRPO 的算法机制、数学细节与单步张量实现。
 
 ## 1. 从 PPO 到 GRPO：去掉 Critic 省下的到底是什么
 
@@ -290,3 +290,17 @@ def compute_grpo_loss(
 | **低概率探索受限** | 对称裁剪上限 $1+\varepsilon$ 给每个 token 留出的绝对概率增长空间是 $\varepsilon \pi_{\theta_{\text{old}}}$，对原本概率很低的探索性 token 绝对上升幅度非常小，在 DAPO 实验中容易伴随策略熵快速下降 | **DAPO** 采用非对称 **Clip-Higher**（如 $\varepsilon_{\text{low}}=0.2, \varepsilon_{\text{high}}=0.28$），经验上有助于维持策略熵与探索能力 |
 
 实际排障与调优 GRPO 时，建议把这几类机制指标拆开监控：用 `zero_std_frac` 看题目难度分布是否失衡，用 `clip_frac` 与当前/旧策略的近似 KL 监控单批离策略漂移，用 `kl_ref_mean` 跟踪相对参考模型的长期偏离，再结合正负样本平均响应长度检查长度归约是否诱发了刷长度行为。
+
+## 参考文献
+
+1. Zhihong Shao, Peiyi Wang, Qihao Zhu, et al. **[DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models](https://arxiv.org/abs/2402.03300)**. arXiv:2402.03300, 2024. — 提出 GRPO 目标函数、Outcome / Process 监督下的组内归一化优势估计以及 Loss 侧 k3 KL 正则化。
+2. DeepSeek-AI. **[DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning](https://arxiv.org/abs/2501.12948)**. arXiv:2501.12948, 2025. — 大规模可验证推理任务上的 GRPO 实践（含 DeepSeek-R1-Zero 的超参设置与周期刷新 $\pi_{\text{ref}}$ 流程）。
+3. John Schulman. **[Approximating KL Divergence](http://joschu.net/blog/kl-approx.html)**. Personal Blog, 2020. — 系统推导 $k_1$、$k_2$、$k_3$ 等蒙特卡洛 KL 估计量的无偏性与方差性质。
+4. John Schulman, Filip Wolski, Prafulla Dhariwal, Alec Radford, Oleg Klimov. **[Proximal Policy Optimization Algorithms](https://arxiv.org/abs/1707.06347)**. arXiv:1707.06347, 2017. — 提出重要性采样比裁剪与悲观下界代理目标（PPO-Clip）。
+5. John Schulman, Philipp Moritz, Sergey Levine, Michael Jordan, Pieter Abbeel. **[High-Dimensional Continuous Control Using Generalized Advantage Estimation](https://arxiv.org/abs/1506.02438)**. arXiv:1506.02438, 2015. — 广义优势估计（GAE），经典 PPO 中基于 Critic 的优势估计基线。
+6. Long Ouyang, Jeff Wu, Xu Jiang, et al. **[Training language models to follow instructions with human feedback](https://arxiv.org/abs/2203.02155)**. NeurIPS 2022 / arXiv:2203.02155, 2022. — 确立大语言模型 RLHF-PPO 中将逐 token KL 惩罚混入奖励侧的经典实现范式。
+7. Arash Ahmadian, Chris Cremer, Matthias Gallé, et al. **[Back to Basics: Revisiting REINFORCE Style Optimization for Learning from Human Feedback in LLMs](https://arxiv.org/abs/2402.14740)**. ACL 2024 / arXiv:2402.14740, 2024. — 分析 LLM 强化学习中留一均值基线（RLOO）的无偏性与方差特性。
+8. Qiying Yu, Zheng Zhang, Ruofei Zhu, et al. **[DAPO: An Open-Source LLM Reinforcement Learning System at Scale](https://arxiv.org/abs/2503.14476)**. arXiv:2503.14476, 2025. — 针对原始 GRPO 提出 Clip-Higher、Dynamic Sampling、Token-Level Policy Gradient Loss 及去除 KL 约束（$\beta = 0$）等改进。
+9. Zichen Liu, Changyu Chen, Wenjun Li, et al. **[Understanding R1-Zero-Like Training: A Critical Perspective](https://arxiv.org/abs/2503.20783)**. arXiv:2503.20783, 2025. — 剖析原始 GRPO 的长度偏差与标准差难度加权偏差，提出去标准差与固定常数长度归一化的 Dr. GRPO。
+10. Chujie Zheng, Shixuan Liu, Mingze Li, et al. (Qwen Team). **[Group Sequence Policy Optimization](https://arxiv.org/abs/2507.18071)**. arXiv:2507.18071, 2025. — 提出序列级几何平均重要性采样比（GSPO），缓解 MoE 等场景下的 token 级重要性采样方差问题。
+11. Guangming Sheng, Chi Zhang, Zilingfeng Ye, et al. **[HybridFlow: A Flexible and Efficient RLHF Framework](https://arxiv.org/abs/2409.19256)**. EuroSys 2025 / arXiv:2409.19256, 2024. — 开源实现见 [verl-project/verl](https://github.com/verl-project/verl)，涵盖分布式 PPO / GRPO 与 rollout / old / current logprobs 口径拆分实践。
