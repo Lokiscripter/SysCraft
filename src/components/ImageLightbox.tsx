@@ -1,11 +1,11 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
-  type SyntheticEvent,
 } from 'react';
 import { Minus, Plus, RotateCcw, X } from './Icons';
 
@@ -18,17 +18,34 @@ interface ImageLightboxProps {
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 4;
 const ZOOM_STEP = 0.25;
+const SMOOTH_ZOOM_MS = 190;
+const SVG_COMMIT_WHEEL_MS = 110;
+const SVG_MAX_PHYSICAL_PX = 6144;
 
 function clamp(val: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, val));
 }
 
+function isSvgSource(src: string): boolean {
+  return /\.svg(?:$|[?#])/i.test(src) || /^data:image\/svg\+xml/i.test(src);
+}
+
+function toEvenPx(val: number): number {
+  return Math.max(2, Math.round(val / 2) * 2);
+}
+
 export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
+  const isSvg = isSvgSource(src);
   const stageRef = useRef<HTMLDivElement>(null);
   const mediaRef = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
 
   // Imperative transform state for 60fps drag & wheel zoom without React re-renders per pixel
   const stateRef = useRef({ scale: 1, x: 0, y: 0 });
+  const committedScaleRef = useRef(1);
+  const commitTimerRef = useRef<number>(0);
+  const interactTimerRef = useRef<number>(0);
+
   const dragRef = useRef<{
     active: boolean;
     pointerId: number;
@@ -49,30 +66,136 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
 
   const [displayPercent, setDisplayPercent] = useState(100);
   const [dragging, setDragging] = useState(false);
+  const [interacting, setInteracting] = useState(false);
   const [baseSize, setBaseSize] = useState<{ width: number; height: number } | null>(null);
+  const [renderScale, setRenderScale] = useState(1);
+  const baseSizeRef = useRef<{ width: number; height: number } | null>(null);
 
-  const handleImageLoad = (event: SyntheticEvent<HTMLImageElement>) => {
-    const img = event.currentTarget;
+  const computeBaseSize = useCallback(() => {
+    const img = imgRef.current;
     const stage = stageRef.current;
-    if (!stage || !img.naturalWidth || !img.naturalHeight) return;
-    const maxW = Math.min(stage.clientWidth * 0.88, 1280);
-    const maxH = Math.max(240, stage.clientHeight - 160);
-    const fitRatio = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
-    const targetRatio = Math.min(fitRatio, 1.6);
-    setBaseSize({
-      width: Math.round(img.naturalWidth * targetRatio),
-      height: Math.round(img.naturalHeight * targetRatio),
-    });
-  };
+    if (!img || !stage || !img.naturalWidth || !img.naturalHeight) return;
 
-  const applyTransform = useCallback((smooth: boolean) => {
+    const maxW = Math.min(stage.clientWidth * 0.9, isSvg ? 1360 : 1280);
+    const maxH = Math.max(240, stage.clientHeight - 210);
+    const fitRatio = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
+    // Vector SVGs have infinite resolution and may report small default intrinsic sizes
+    // (e.g. 240x150 when only viewBox is set), so fit cleanly to the stage without the 1.6x raster cap.
+    const targetRatio = isSvg ? fitRatio : Math.min(fitRatio, 1.6);
+
+    const nextSize = {
+      width: toEvenPx(img.naturalWidth * targetRatio),
+      height: toEvenPx(img.naturalHeight * targetRatio),
+    };
+    baseSizeRef.current = nextSize;
+    setBaseSize((prev) =>
+      prev && prev.width === nextSize.width && prev.height === nextSize.height ? prev : nextSize,
+    );
+  }, [isSvg]);
+
+  // Size immediately if the image is already cached in browser memory before onLoad fires
+  useLayoutEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) {
+      computeBaseSize();
+    }
+  }, [computeBaseSize, src]);
+
+  useEffect(() => {
+    let rafId = 0;
+    const onResize = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(() => {
+          rafId = 0;
+          computeBaseSize();
+        });
+      }
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      window.removeEventListener('resize', onResize);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [computeBaseSize]);
+
+  const syncElementTransform = useCallback((smooth: boolean) => {
     const el = mediaRef.current;
     if (!el) return;
     const { scale, x, y } = stateRef.current;
-    el.style.transition = smooth ? 'transform 190ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
-    el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
-    setDisplayPercent(Math.round(scale * 100));
+    const relScale = scale / committedScaleRef.current;
+    const isUnitScale = Math.abs(relScale - 1) < 1e-4;
+
+    el.style.transition = smooth
+      ? `transform ${SMOOTH_ZOOM_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
+      : 'none';
+
+    if (isUnitScale) {
+      const rx = Math.round(x);
+      const ry = Math.round(y);
+      el.style.transform = rx === 0 && ry === 0 ? '' : `translate3d(${rx}px, ${ry}px, 0)`;
+    } else {
+      el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${relScale})`;
+    }
   }, []);
+
+  // Re-sync relative transform synchronously right before paint whenever committed SVG layout size updates
+  useLayoutEffect(() => {
+    committedScaleRef.current = renderScale;
+    syncElementTransform(false);
+  }, [renderScale, syncElementTransform]);
+
+  const scheduleSvgRasterCommit = useCallback(
+    (delayMs: number) => {
+      if (!isSvg) return;
+      if (commitTimerRef.current) {
+        window.clearTimeout(commitTimerRef.current);
+      }
+      commitTimerRef.current = window.setTimeout(() => {
+        commitTimerRef.current = 0;
+        const size = baseSizeRef.current;
+        if (!size) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const maxCssDim = SVG_MAX_PHYSICAL_PX / dpr;
+        const maxSide = Math.max(size.width, size.height);
+        const maxCommitScale = maxSide > 0 ? Math.max(1, maxCssDim / maxSide) : MAX_SCALE;
+        const target = clamp(stateRef.current.scale, MIN_SCALE, maxCommitScale);
+        if (Math.abs(target - committedScaleRef.current) > 0.01) {
+          setRenderScale(target);
+        }
+      }, delayMs);
+    },
+    [isSvg],
+  );
+
+  const pulseInteracting = useCallback((durationMs: number) => {
+    setInteracting(true);
+    if (interactTimerRef.current) {
+      window.clearTimeout(interactTimerRef.current);
+    }
+    interactTimerRef.current = window.setTimeout(() => {
+      interactTimerRef.current = 0;
+      if (!dragRef.current.active) {
+        setInteracting(false);
+      }
+    }, durationMs);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (commitTimerRef.current) window.clearTimeout(commitTimerRef.current);
+      if (interactTimerRef.current) window.clearTimeout(interactTimerRef.current);
+    };
+  }, []);
+
+  const applyTransform = useCallback(
+    (smooth: boolean) => {
+      pulseInteracting(smooth ? SMOOTH_ZOOM_MS + 40 : 160);
+      syncElementTransform(smooth);
+      setDisplayPercent(Math.round(stateRef.current.scale * 100));
+      scheduleSvgRasterCommit(smooth ? SMOOTH_ZOOM_MS + 20 : SVG_COMMIT_WHEEL_MS);
+    },
+    [pulseInteracting, scheduleSvgRasterCommit, syncElementTransform],
+  );
 
   const zoomTo = useCallback(
     (nextScaleRaw: number, smooth: boolean, clientX?: number, clientY?: number) => {
@@ -177,6 +300,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
       moved: false,
     };
     setDragging(true);
+    setInteracting(true);
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -191,11 +315,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
 
     stateRef.current.x = drag.originX + dx;
     stateRef.current.y = drag.originY + dy;
-    const el = mediaRef.current;
-    if (el) {
-      el.style.transition = 'none';
-      el.style.transform = `translate3d(${stateRef.current.x}px, ${stateRef.current.y}px, 0) scale(${stateRef.current.scale})`;
-    }
+    syncElementTransform(false);
   };
 
   const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -203,6 +323,8 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
     if (!drag.active || drag.pointerId !== event.pointerId) return;
     drag.active = false;
     setDragging(false);
+    setInteracting(false);
+    syncElementTransform(false);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
@@ -216,6 +338,13 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
       zoomTo(2, true, event.clientX, event.clientY);
     }
   };
+
+  const renderedStyle = baseSize
+    ? {
+        width: `${toEvenPx(baseSize.width * renderScale)}px`,
+        height: `${toEvenPx(baseSize.height * renderScale)}px`,
+      }
+    : undefined;
 
   return (
     <div
@@ -245,7 +374,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
       <div ref={stageRef} className="lightbox-stage">
         <div
           ref={mediaRef}
-          className={`lightbox-media${dragging ? ' is-dragging' : ''}`}
+          className={`lightbox-media${dragging ? ' is-dragging' : ''}${interacting ? ' is-interacting' : ''}`}
           onClick={(e) => e.stopPropagation()}
           onDoubleClick={handleDoubleClick}
           onPointerDown={handlePointerDown}
@@ -254,19 +383,23 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
           onPointerCancel={handlePointerUp}
         >
           <img
+            ref={imgRef}
             src={src}
             alt={alt}
-            className="lightbox-img"
-            style={baseSize ? { width: `${baseSize.width}px`, height: `${baseSize.height}px` } : undefined}
+            decoding="sync"
+            className={`lightbox-img${renderedStyle ? ' is-sized' : ''}`}
+            style={renderedStyle}
             draggable={false}
-            onLoad={handleImageLoad}
+            onLoad={computeBaseSize}
           />
         </div>
       </div>
 
       {/* Bottom Floating Toolbar + Caption */}
       <div className="lightbox-dock" onClick={(e) => e.stopPropagation()}>
-        {alt && <p className="lightbox-caption">{alt}</p>}
+        {alt && (
+          <p className={`lightbox-caption${displayPercent > 105 ? ' is-hidden' : ''}`}>{alt}</p>
+        )}
 
         <div className="lightbox-toolbar" role="toolbar" aria-label="图片缩放控制">
           <button

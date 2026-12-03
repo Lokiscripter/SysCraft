@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="grpo-objective-dataflow-title grpo-objective-dataflow-desc" id="grpo-objective-dataflow-root">
+<svg viewBox="0 0 960 600" width="960" height="600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="grpo-objective-dataflow-title grpo-objective-dataflow-desc" id="grpo-objective-dataflow-root">
         <title id="grpo-objective-dataflow-title">GRPO Step Tensor Dataflow and Loss Computation</title>
         <desc id="grpo-objective-dataflow-desc">Computation graph showing how a batch of prompts generates G rollouts that flow through group reward normalization, token-level clipped importance sampling, and Schulman k3 KL estimation into the masked per-response GRPO loss.</desc>
         <defs>
