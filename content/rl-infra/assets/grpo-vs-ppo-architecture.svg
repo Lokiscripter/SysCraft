@@ -1,0 +1,247 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="grpo-vs-ppo-architecture-title grpo-vs-ppo-architecture-desc" id="grpo-vs-ppo-architecture-root">
+        <title id="grpo-vs-ppo-architecture-title">PPO vs GRPO Training Architecture</title>
+        <desc id="grpo-vs-ppo-architecture-desc">Architecture comparison showing PPO with a trained Value Model and GAE versus GRPO replacing the Value Model with Group Normalization and combining advantage and frozen reference logprobs in the policy loss.</desc>
+        <defs>
+      <style>#grpo-vs-ppo-architecture-root { font-family: 'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif; color: #1f1e1c; }
+      #grpo-vs-ppo-architecture-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#grpo-vs-ppo-architecture-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="grpo-vs-ppo-architecture-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/></marker>
+          <marker id="grpo-vs-ppo-architecture-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/></marker>
+          <marker id="grpo-vs-ppo-architecture-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/></marker>
+        </defs>
+
+        <!-- Clean warm-alabaster paper background (opaque for dark-mode readability) -->
+        <rect width="100%" height="100%" rx="8" fill="#faf9f5"/>
+
+        <!-- Zone 1: PPO (top) -->
+        <rect x="40" y="40" width="880" height="240" rx="8"
+              fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.10"/>
+        <rect x="56" y="44" width="196" height="12" rx="2" fill="#faf9f5"/>
+        <text x="154" y="53" fill="#6b675e" font-size="7.5" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.14em">PPO · ACTOR-CRITIC + GAE</text>
+
+        <!-- Zone 2: GRPO (bottom) -->
+        <rect x="40" y="296" width="880" height="236" rx="8"
+              fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.10"/>
+        <rect x="56" y="300" width="256" height="12" rx="2" fill="#faf9f5"/>
+        <text x="184" y="309" fill="#6b675e" font-size="7.5" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.14em">GRPO · GROUP RELATIVE (NO CRITIC)</text>
+
+        <!-- ==================== ARROWS (drawn before boxes) ==================== -->
+
+        <!-- PPO arrows (6) -->
+        <!-- 1. PPO Policy -> Ref & Reward -->
+        <path d="M 220,156 H 276 Q 284,156 284,148 V 136 Q 284,128 292,128 H 344"
+              fill="none" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#grpo-vs-ppo-architecture-arrow)"/>
+        <!-- 2. PPO Policy -> Value Model -->
+        <path d="M 220,180 H 276 Q 284,180 284,188 V 204 Q 284,212 292,212 H 344"
+              fill="none" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#grpo-vs-ppo-architecture-arrow)"/>
+        <!-- 3. PPO Ref & Reward -> GAE -->
+        <path d="M 564,128 H 628 Q 636,128 636,136 V 148 Q 636,156 644,156 H 712"
+              fill="none" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#grpo-vs-ppo-architecture-arrow)"/>
+        <!-- 4. PPO Value Model -> GAE -->
+        <path d="M 564,212 H 628 Q 636,212 636,204 V 188 Q 636,180 644,180 H 712"
+              fill="none" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#grpo-vs-ppo-architecture-arrow)"/>
+        <!-- 5. PPO GAE -> Policy feedback (dashed) -->
+        <path d="M 804,136 V 76 Q 804,68 796,68 H 148 Q 140,68 140,76 V 136"
+              fill="none" stroke="#4e4b45" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#grpo-vs-ppo-architecture-arrow)"/>
+        <!-- 6. PPO GAE -> Value Model feedback (dashed) -->
+        <path d="M 804,200 V 256 Q 804,264 796,264 H 460 Q 452,264 452,256 V 244"
+              fill="none" stroke="#4e4b45" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#grpo-vs-ppo-architecture-arrow)"/>
+
+        <!-- GRPO arrows (6) -->
+        <!-- 7. GRPO Policy -> Reward / Verifier -->
+        <path d="M 220,404 H 244 Q 252,404 252,396 V 384 Q 252,376 260,376 H 284"
+              fill="none" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#grpo-vs-ppo-architecture-arrow)"/>
+        <!-- 8. GRPO Policy -> Reference Model -->
+        <path d="M 220,428 H 244 Q 252,428 252,436 V 456 Q 252,464 260,464 H 284"
+              fill="none" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#grpo-vs-ppo-architecture-arrow)"/>
+        <!-- 9. GRPO Reward / Verifier -> Group Norm (straight horizontal) -->
+        <line x1="452" y1="376" x2="504" y2="376" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#grpo-vs-ppo-architecture-arrow)"/>
+        <!-- 10. GRPO Group Norm -> GRPO Policy Loss (elbow into top fan port y=404) -->
+        <path d="M 672,376 H 696 Q 704,376 704,384 V 396 Q 704,404 712,404 H 732"
+              fill="none" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#grpo-vs-ppo-architecture-arrow)"/>
+        <!-- 11. GRPO Reference Model -> GRPO Policy Loss (frozen log pi_ref, link-blue dashed into bottom fan port y=428) -->
+        <path d="M 452,464 H 696 Q 704,464 704,456 V 436 Q 704,428 712,428 H 732"
+              fill="none" stroke="#2b4c7e" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#grpo-vs-ppo-architecture-arrow-link)"/>
+        <!-- 12. GRPO Policy Loss -> Policy Model gradient return (FOCAL ACCENT) -->
+        <path d="M 816,384 V 332 Q 816,324 808,324 H 148 Q 140,324 140,332 V 384"
+              fill="none" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#grpo-vs-ppo-architecture-arrow-accent)"/>
+        <!-- 13. GRPO Policy Model -> GRPO Policy Loss forward logprobs (cur/old) -->
+        <path d="M 140,448 V 508 Q 140,516 148,516 H 808 Q 816,516 816,508 V 448"
+              fill="none" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#grpo-vs-ppo-architecture-arrow)"/>
+
+        <!-- ==================== ARROW LABELS (6-10px gap, masked) ==================== -->
+
+        <!-- PPO arrow labels -->
+        <rect x="228" y="136" width="52" height="12" rx="2" fill="#faf9f5"/>
+        <text x="254" y="145" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">1 SAMPLE</text>
+
+        <rect x="572" y="108" width="56" height="12" rx="2" fill="#faf9f5"/>
+        <text x="600" y="117" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">R_T + KL</text>
+
+        <rect x="580" y="192" width="40" height="12" rx="2" fill="#faf9f5"/>
+        <text x="600" y="201" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">V_PHI</text>
+
+        <rect x="616" y="76" width="96" height="12" rx="2" fill="#faf9f5"/>
+        <text x="664" y="85" fill="#4e4b45" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">PPO CLIP GRAD</text>
+
+        <rect x="624" y="244" width="60" height="12" rx="2" fill="#faf9f5"/>
+        <text x="654" y="253" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">V TARGET</text>
+
+        <!-- GRPO arrow labels -->
+        <rect x="224" y="352" width="56" height="12" rx="2" fill="#faf9f5"/>
+        <text x="252" y="361" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">G SAMPLES</text>
+
+        <rect x="460" y="356" width="36" height="12" rx="2" fill="#faf9f5"/>
+        <text x="478" y="365" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">R_I</text>
+
+        <rect x="680" y="356" width="28" height="12" rx="2" fill="#faf9f5"/>
+        <text x="694" y="365" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">A_I</text>
+
+        <rect x="536" y="444" width="76" height="12" rx="2" fill="#faf9f5"/>
+        <text x="574" y="453" fill="#2b4c7e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">LOG PI_REF</text>
+
+        <rect x="596" y="304" width="112" height="12" rx="2" fill="#faf9f5"/>
+        <text x="652" y="313" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">POLICY GRADIENT</text>
+
+        <rect x="512" y="496" width="124" height="12" rx="2" fill="#faf9f5"/>
+        <text x="574" y="505" fill="#4e4b45" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">LOG PI_THETA/OLD</text>
+
+        <!-- ==================== PPO NODES ==================== -->
+
+        <!-- Node 1: PPO Policy Model (Trained) -->
+        <rect x="60" y="136" width="160" height="64" rx="6" fill="#faf9f5"/>
+        <rect x="60" y="136" width="160" height="64" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <rect x="68" y="144" width="48" height="12" rx="2" fill="none" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="92" y="153" fill="#1f1e1c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.08em">TRAINED</text>
+        <text x="140" y="172" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">Policy Model</text>
+        <text x="140" y="188" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">q -&gt; o · pi_theta</text>
+
+        <!-- Node 2: PPO Ref & Reward (Frozen) -->
+        <rect x="344" y="96" width="220" height="64" rx="6" fill="#faf9f5"/>
+        <rect x="344" y="96" width="220" height="64" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="352" y="104" width="44" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="374" y="113" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.08em">FROZEN</text>
+        <text x="454" y="132" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">Ref + Reward Model</text>
+        <text x="454" y="148" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">r_t = R_eos*1[eos] - b*log(p/ref)</text>
+
+        <!-- Node 3: PPO Value Model (Trained Critic) -->
+        <rect x="344" y="180" width="220" height="64" rx="6" fill="#faf9f5"/>
+        <rect x="344" y="180" width="220" height="64" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <rect x="352" y="188" width="48" height="12" rx="2" fill="none" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="376" y="197" fill="#1f1e1c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.08em">TRAINED</text>
+        <text x="454" y="216" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">Value Model (Critic)</text>
+        <text x="454" y="232" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">V_phi(q, o_&lt;t) · ~Actor size</text>
+
+        <!-- Node 4: PPO GAE -->
+        <rect x="712" y="136" width="188" height="64" rx="6" fill="#faf9f5"/>
+        <rect x="712" y="136" width="188" height="64" rx="6" fill="#1f1e1c" stroke="#1f1e1c" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.30"/>
+        <rect x="720" y="144" width="48" height="12" rx="2" fill="none" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.25"/>
+        <text x="744" y="153" fill="#6b675e" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.08em">COMPUTE</text>
+        <text x="806" y="172" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">GAE Advantage</text>
+        <text x="806" y="188" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">A_t from r_t &amp; V_phi</text>
+
+        <!-- ==================== GRPO NODES ==================== -->
+
+        <!-- Node 5: GRPO Policy Model (Trained) -->
+        <rect x="60" y="384" width="160" height="64" rx="6" fill="#faf9f5"/>
+        <rect x="60" y="384" width="160" height="64" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <rect x="68" y="392" width="48" height="12" rx="2" fill="none" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="92" y="401" fill="#1f1e1c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.08em">TRAINED</text>
+        <text x="140" y="420" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">Policy Model</text>
+        <text x="140" y="436" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">{o_i}, log pi_theta/old</text>
+
+        <!-- Node 6: GRPO Reward / Verifier (Frozen) -->
+        <rect x="284" y="344" width="168" height="64" rx="6" fill="#faf9f5"/>
+        <rect x="284" y="344" width="168" height="64" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="292" y="352" width="44" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="314" y="361" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.08em">FROZEN</text>
+        <text x="368" y="380" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">Reward / Verifier</text>
+        <text x="368" y="396" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">{o_i} -&gt; {R_1..R_G}</text>
+
+        <!-- Node 7: GRPO Reference Model (Frozen, outputs log pi_ref only) -->
+        <rect x="284" y="432" width="168" height="64" rx="6" fill="#faf9f5"/>
+        <rect x="284" y="432" width="168" height="64" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="292" y="440" width="44" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="314" y="449" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.08em">FROZEN</text>
+        <text x="368" y="468" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">Reference Model</text>
+        <text x="368" y="484" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">scores log pi_ref({o_i})</text>
+
+        <!-- Node 8: GRPO Group Normalization (FOCAL) -->
+        <rect x="504" y="344" width="168" height="64" rx="6" fill="#faf9f5"/>
+        <rect x="504" y="344" width="168" height="64" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+        <rect x="512" y="352" width="36" height="12" rx="2" fill="none" stroke="#a64b2c" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="530" y="361" fill="#a64b2c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.08em">FOCAL</text>
+        <text x="588" y="380" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">Group Norm</text>
+        <text x="588" y="396" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">(R_i - mu)/(sigma+d)</text>
+
+        <!-- Node 9: GRPO Policy Loss (explicit aggregation of A_i, pi_theta/old, and pi_ref) -->
+        <rect x="732" y="384" width="168" height="64" rx="6" fill="#faf9f5"/>
+        <rect x="732" y="384" width="168" height="64" rx="6" fill="#1f1e1c" stroke="#1f1e1c" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.30"/>
+        <rect x="740" y="392" width="56" height="12" rx="2" fill="none" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.25"/>
+        <text x="768" y="401" fill="#6b675e" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.08em">ACTOR LOSS</text>
+        <text x="816" y="420" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">GRPO Policy Loss</text>
+        <text x="816" y="436" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">-Clip(cur/old,A) + b*k3</text>
+
+        <!-- ==================== LEGEND STRIP (bottom 60px) ==================== -->
+        <line x1="40" y1="544" x2="920" y2="544" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.12"/>
+        <text x="40" y="560" fill="#4e4b45" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              letter-spacing="0.16em">LEGEND</text>
+
+        <rect x="40" y="572" width="14" height="10" rx="2" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <text x="60" y="580" fill="#4e4b45" font-size="8.5" font-family="'Geist', 'Inter', system-ui, sans-serif">Trained (weights + Adam)</text>
+
+        <rect x="212" y="572" width="14" height="10" rx="2" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.05"/>
+        <text x="232" y="580" fill="#4e4b45" font-size="8.5" font-family="'Geist', 'Inter', system-ui, sans-serif">Frozen / Verifier</text>
+
+        <rect x="352" y="572" width="14" height="10" rx="2" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+        <text x="372" y="580" fill="#4e4b45" font-size="8.5" font-family="'Geist', 'Inter', system-ui, sans-serif">GRPO Critic-Free Core</text>
+
+        <line x1="516" y1="577" x2="540" y2="577" stroke="#4e4b45" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="548" y="580" fill="#4e4b45" font-size="8.5" font-family="'Geist', 'Inter', system-ui, sans-serif">PPO Update Return</text>
+
+        <line x1="676" y1="577" x2="700" y2="577" stroke="#2b4c7e" stroke-width="1.2" stroke-dasharray="4,3"/>
+        <text x="708" y="580" fill="#4e4b45" font-size="8.5" font-family="'Geist', 'Inter', system-ui, sans-serif">Frozen Ref Logprob -&gt; Loss</text>
+      </svg>
