@@ -839,6 +839,12 @@
   color: var(--ink-primary);
 }
 
+.code-pre code {
+  font-family: var(--font-mono);
+  font-size: inherit;
+  line-height: inherit;
+}
+
 /* Syntax Highlighting Token Mapping */
 .hljs-keyword,
 .hljs-selector-tag,

@@ -46,6 +46,13 @@ textarea {
   font-optical-sizing: auto;
 }
 
+code,
+pre,
+kbd,
+samp {
+  font-family: var(--font-mono);
+}
+
 button {
   font: inherit;
   color: inherit;
