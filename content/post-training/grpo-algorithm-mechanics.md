@@ -2,7 +2,7 @@
 title: "GRPO 算法机制与工程实现：从去 Critic 优势估计到 k3 KL 约束"
 subtitle: "拆解组内相对优势的统计性质、非对称裁剪边界、Schulman k3 KL 推导与原始公式的工程偏差"
 date: "2026-12-03"
-updated: "2026-12-03"
+updated: "2026-12-07"
 category: "post-training"
 keywords: ["GRPO", "PPO", "策略梯度", "KL 散度"]
 summary: "GRPO 通过同一 Prompt 下的组内采样均值替代 PPO 的 Critic 网络，并将 KL 惩罚从奖励侧移入损失函数。本文系统拆解其目标函数、组内优势的统计边界、非对称 Clip 行为、Schulman k3 KL 的值与梯度差异，以及 FP32 数值安全的 PyTorch 实现。"
@@ -58,7 +58,7 @@ $$
 图中有两点在实现时容易踩坑：
 
 1. **行为对数概率 `old_logprobs` 的口径对齐**：多步更新所需的 $\log \pi_{\theta_{\text{old}}}$ 可直接保存 Rollout 引擎输出的采样对数概率，也可在训练侧用旧权重对轨迹做一次前向重算。若采用训练侧重算，前提是与 Rollout 权重版本、采样温度及 top-p/top-k 截断分布保持一致，并把训推数值偏差压在可控范围内（类似 veRL 等框架在异步或存在训推差异时，还会区分 rollout logprobs、proximal old logprobs 与 current logprobs）。
-2. **掩码与归约粒度**：`J_clip` 与 `D_KL (K3)` 均在 `[B, G, T]` 网格上逐 token 计算，最后必须在 `response_mask` 上过滤掉 Prompt 与 Padding 位置，再按原始 GRPO 的单条回复长度 $\frac{1}{|o_i|}$ 做逐响应平均（或按 DAPO 改为全局有效 token 平均）。
+2. **掩码与归约粒度**：$\mathcal{J}_{\text{clip}}$ 与 $\widehat{D}_{\text{KL}}(k_3)$ 均在 `[B, G, T]` 网格上逐 token 计算，最后必须在 `response_mask` 上过滤掉 Prompt 与 Padding 位置，再按原始 GRPO 的单条回复长度 $\frac{1}{|o_i|}$ 做逐响应平均（或按 DAPO 改为全局有效 token 平均）。
 
 ## 3. 组内相对优势：为什么不能直接用 Reward，以及统计边界
 
