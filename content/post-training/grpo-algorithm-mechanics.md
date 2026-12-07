@@ -3,7 +3,7 @@ title: "GRPO 算法机制与工程实现：从去 Critic 优势估计到 k3 KL �
 subtitle: "拆解组内相对优势的统计性质、非对称裁剪边界、Schulman k3 KL 推导与原始公式的工程偏差"
 date: "2026-12-03"
 updated: "2026-12-03"
-category: "rl-infra"
+category: "post-training"
 keywords: ["GRPO", "PPO", "策略梯度", "KL 散度"]
 summary: "GRPO 通过同一 Prompt 下的组内采样均值替代 PPO 的 Critic 网络，并将 KL 惩罚从奖励侧移入损失函数。本文系统拆解其目标函数、组内优势的统计边界、非对称 Clip 行为、Schulman k3 KL 的值与梯度差异，以及 FP32 数值安全的 PyTorch 实现。"
 featured: false

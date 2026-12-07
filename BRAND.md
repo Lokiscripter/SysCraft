@@ -22,20 +22,20 @@
   - 主选：**日拱一卒，打磨大规模 AI 系统的工程手艺。**
   - 备选：**回到第一性原理，讲透 AI 系统工程。**
 - **英文 Slogan**
-  - 主选：*First-principles notes on AI Systems, RL Infra & Scaling.*
+  - 主选：*Engineering notes on AI Systems, Post-Training & Scaling.*
   - 备选：*Crafting scalable AI systems, one deep dive at a time.*
 - **GitHub Repository Description（一句话简介）**
-  - `First-principles engineering notes on AI Systems: Pre-training, MoE, RL Infra, Inference & Scaling.`
+  - `Engineering notes on AI Systems: Pre-training, MoE, Post-Training, Inference & Scaling.`
 
 ---
 
 ## 3. 核心内容架构
 
-围绕“从第一性原理到大规模生产落地”的纵深视角，划分五个核心板块：
+围绕“从底层机制到大规模生产落地”的纵深视角，划分五个核心板块：
 
 1. **Pre-Training & MoE**
    - 分布式训练框架（Megatron / FSDP2 / TorchTitan）、并行策略（DP / TP / PP / CP / EP）、集合通信、显存与 MFU 调优。
-2. **Post-Training & RL Infra**
+2. **Post-Training**
    - 强化学习算法与推导（PPO / GRPO / DAPO / 策略梯度）、异步 RL 系统架构、训推一致性、Agentic RL 与 Harness。
 3. **Inference**
    - 推理引擎（vLLM / SGLang / TensorRT-LLM）、KV Cache 与前缀缓存（PagedAttention / RadixAttention）、PD 分离、投机解码与量化推理调度。

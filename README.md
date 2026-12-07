@@ -1,7 +1,7 @@
 # SysCraft · Zuming
 
 > 日拱一卒，打磨大规模 AI 系统的工程手艺。
-> *Engineering notes on AI Systems, RL Infra & Scaling.*
+> *Engineering notes on AI Systems, Post-Training & Scaling.*
 
 面向长期经营的 AI 系统工程个人空间与纯 Markdown 知识库。采用暖纸陶土色视觉规范（含暖黑暗黑模式）、个人主页导览 + 三栏沉浸式阅读器（左可折叠目录树 + 中 `840px` 宽正文区 + 右粘性大纲），并支持按文章关键词（`keywords`）检索与筛选。
 
@@ -10,7 +10,7 @@
 | 目录 | 栏目名称 | 关注领域 |
 | :--- | :--- | :--- |
 | `content/pre-training/` | **Pre-Training & MoE** | 分布式训练框架（Megatron / FSDP2 / TorchTitan）、3D/EP 并行策略、集合通信、显存与 MFU 调优 |
-| `content/rl-infra/` | **Post-Training & RL Infra** | PPO / GRPO / DAPO 算法与推导、异步 RL 系统架构、训推一致性与 Agentic Harness |
+| `content/post-training/` | **Post-Training** | PPO / GRPO / DAPO 算法与推导、异步 RL 系统架构、训推一致性与 Agentic Harness |
 | `content/inference/` | **Inference** | 推理引擎（vLLM / SGLang / TensorRT-LLM）、KV Cache 与前缀缓存（PagedAttention / RadixAttention）、PD 分离、投机解码与量化推理调度 |
 | `content/hardware-kernel/` | **Hardware & Kernel** | GPU / NPU 底层微架构与访存层次、FlashAttention / MLA / 线性注意力、CUDA / Triton / Ascend 算子开发与性能剖析 |
 | `content/craft-notes/` | **Craft & Notes** | 线上排查与故障复盘记录、性能分析工具链与日常工程笔记 |
@@ -25,7 +25,7 @@ title: "你的文章标题"
 subtitle: "可选的一句话副标题"
 date: "2026-12-01"
 updated: "2026-12-01"
-category: "pre-training" # pre-training | rl-infra | inference | hardware-kernel | craft-notes
+category: "pre-training" # pre-training | post-training | inference | hardware-kernel | craft-notes
 keywords: ["MoE", "All-to-All", "MFU"]
 summary: "出现在列表页的简要摘要。"
 featured: false

@@ -2,7 +2,7 @@
   "name": "syscraft",
   "private": true,
   "version": "0.1.0",
-  "description": "First-principles engineering notes on AI Systems: Pre-training, MoE, RL Infra, Inference & Scaling.",
+  "description": "Engineering notes on AI Systems: Pre-training, MoE, Post-Training, Inference & Scaling.",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -1,6 +1,6 @@
 export type PillarId =
   | 'pre-training'
-  | 'rl-infra'
+  | 'post-training'
   | 'inference'
   | 'hardware-kernel'
   | 'craft-notes';
@@ -24,7 +24,7 @@ export const BRAND = {
   authorExtended: 'Zuming (Jamlee)',
   zhSlogan: '日拱一卒，打磨大规模 AI 系统的工程手艺。',
   footerNote: '记录和分享 AI 系统工程的一线笔记与实践复盘。',
-  enSlogan: 'Engineering notes on AI Systems, RL Infra & Scaling.',
+  enSlogan: 'Engineering notes on AI Systems, Post-Training & Scaling.',
   githubRepo: 'https://github.com/Lokiscripter/SysCraft',
   githubHandle: 'Lokiscripter',
 } as const;
@@ -41,10 +41,10 @@ export const PILLARS: readonly Pillar[] = [
     topics: ['Megatron / FSDP2 / TorchTitan', 'DP / TP / PP / CP / EP', '集合通信 Overlap', '显存预算与 MFU 建模'],
   },
   {
-    id: 'rl-infra',
-    name: 'Post-Training & RL Infra',
+    id: 'post-training',
+    name: 'Post-Training',
     shortName: 'Post-Training',
-    zhLabel: '强化学习系统与后训练设施',
+    zhLabel: '后训练与强化学习系统',
     layerCaption: 'PPO / GRPO · Async RL · Consistency',
     description:
       '强化学习算法与推导（PPO / GRPO / DAPO / 策略梯度）、异步 RL 系统架构、训推一致性、Agentic RL 与 Harness。',

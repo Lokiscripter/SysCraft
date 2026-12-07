@@ -24,7 +24,7 @@ SysCraft/
 │   └── notes/                          # 长期架构决策与排障备忘
 ├── content/                            # 五大内容栏目（纯 Markdown + 就近 ./assets/ 配图）
 │   ├── pre-training/
-│   ├── rl-infra/
+│   ├── post-training/
 │   ├── inference/
 │   ├── hardware-kernel/
 │   └── craft-notes/
@@ -46,7 +46,7 @@ SysCraft/
 | `category` / 目录名 | 栏目名称 | 收录边界 |
 | :--- | :--- | :--- |
 | `pre-training` | **Pre-Training & MoE** | 分布式训练框架（Megatron / FSDP2 / TorchTitan）、DP/TP/PP/CP/EP 并行策略、All-to-All 与集合通信、显存与 MFU 建模 |
-| `rl-infra` | **Post-Training & RL Infra** | PPO / GRPO / DAPO 算法与推导、异步 RL 系统与 Partial Rollout、训推数值一致性、Agentic RL 与 Harness |
+| `post-training` | **Post-Training** | PPO / GRPO / DAPO 算法与推导、异步 RL 系统与 Partial Rollout、训推数值一致性、Agentic RL 与 Harness |
 | `inference` | **Inference** | 推理引擎（vLLM / SGLang / TensorRT-LLM）、KV Cache 与前缀缓存（PagedAttention / RadixAttention）、PD 分离、Continuous Batching、投机解码与量化服务调度 |
 | `hardware-kernel` | **Hardware & Kernel** | GPU / NPU 微架构与访存层次（HBM / L2 / SRAM）、Roofline 建模、FlashAttention / MLA / 线性注意力算子实现、CUDA / Triton / Ascend 算子开发与剖析 |
 | `craft-notes` | **Craft & Notes** | 线上排查与故障复盘、NCCL / Profiler 性能分析工具链、工程脚本与日常技术总结 |

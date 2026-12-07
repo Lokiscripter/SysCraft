@@ -16,14 +16,14 @@ description: 在 SysCraft 中新增、整理、迁移或编辑 content/ 下的�
 文章必须放入 5 个固定目录之一：
 
 - `content/pre-training/`（`category: "pre-training"`）
-- `content/rl-infra/`（`category: "rl-infra"`）
+- `content/post-training/`（`category: "post-training"`）
 - `content/inference/`（`category: "inference"`）
 - `content/hardware-kernel/`（`category: "hardware-kernel"`）
 - `content/craft-notes/`（`category: "craft-notes"`）
 
 **常见跨界题材判定优先级**：
 - **推理系统 vs 底层算子**：偏 Serving 架构、调度、KV Cache 管理、PD 分离、Batching、推理框架源码（vLLM / SGLang / TRT-LLM）归 `inference`；偏 GPU/NPU 微架构、HBM/SRAM 访存层次、Roofline 建模、CUDA / Triton / Ascend 算子编写与融合实现归 `hardware-kernel`。
-- **预训练 vs 后训练 RL**：偏 Megatron / FSDP2 / TorchTitan、MoE 并行与集合通信归 `pre-training`；偏 PPO / GRPO / DAPO、Rollout 调度、训推一致性与 Agentic RL 归 `rl-infra`。
+- **预训练 vs 后训练 RL**：偏 Megatron / FSDP2 / TorchTitan、MoE 并行与集合通信归 `pre-training`；偏 PPO / GRPO / DAPO、Rollout 调度、训推一致性与 Agentic RL 归 `post-training`。
 - **排障复盘与通用工具**：跨场景的集群故障定位、NCCL Hang 排查、Nsight / PyTorch Profiler 方法论与日常笔记归 `craft-notes`。
 
 ### 1.2 文件名即 Slug
@@ -45,7 +45,7 @@ description: 在 SysCraft 中新增、整理、迁移或编辑 content/ 下的�
 | `subtitle` | 建议 | string | 一句话副标题，补充文章拆解路径或技术范围 |
 | `date` | 必填 | string | 首次发布日期，严格使用补零格式 `"YYYY-MM-DD"`（站点按字典序倒序排列） |
 | `updated` | 建议 | string | 最近更新日期，格式 `"YYYY-MM-DD"`；缺省时默认等于 `date` |
-| `category` | 必填 | enum | 只能为 `pre-training` / `rl-infra` / `inference` / `hardware-kernel` / `craft-notes`，且必须与所在父目录名一致 |
+| `category` | 必填 | enum | 只能为 `pre-training` / `post-training` / `inference` / `hardware-kernel` / `craft-notes`，且必须与所在父目录名一致 |
 | `keywords` | 必填 | string[] | 3–5 个精准技术关键词数组，用于筛选、展示与全站检索（勿用旧字段 `tags`） |
 | `summary` | 必填 | string | 1–2 句纯文本摘要（建议 60–140 字），展示在首页、专栏和归档卡片中 |
 | `featured` | 可选 | boolean | 是否作为首页顶部导读精选；**默认 `false`**，全站仅保留 1 篇 `true`（未获用户明确要求不要改为 `true`） |
@@ -115,7 +115,7 @@ rg "^keywords:" content/
   ```text
   content/<pillar>/assets/<article-topic>-<diagram-name>.<ext>
   ```
-  示例：`content/hardware-kernel/assets/roofline-hbm.svg`、`content/rl-infra/assets/async-grpo-pipeline.webp`。
+  示例：`content/hardware-kernel/assets/roofline-hbm.svg`、`content/post-training/assets/async-grpo-pipeline.webp`。
 - 若单篇文章包含 3 张以上配图，可用文章 slug 前缀加序号避免冲突：`<slug>-01-overview.svg`、`<slug>-02-trace.webp`。
 - 文件名必须为 **ASCII 小写 + 数字 + 短横线**；禁止提交 `image.png`、`Pasted image 2026...png`、含空格或中文的图片文件。
 - 仅站点级公共静态资产（如 favicon）放 `public/`，**文章配图不要放 `public/`**。

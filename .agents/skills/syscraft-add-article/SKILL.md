@@ -13,7 +13,7 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
 
 1. 根据内容核心主题，将文章归入 5 个栏目之一（跨界题材按 `content-authoring.md` 第 1.1 节优先级裁定）：
    - `pre-training` — 预训练框架、3D/EP 并行、MoE 通信、显存与 MFU
-   - `rl-infra` — PPO/GRPO/DAPO、异步 RL 调度、训推一致性、Agentic RL
+   - `post-training` — PPO/GRPO/DAPO、异步 RL 调度、训推一致性、Agentic RL
    - `inference` — 推理引擎（vLLM/SGLang/TRT-LLM）、KV Cache、PD 分离、Batching、量化服务
    - `hardware-kernel` — GPU/NPU 访存微架构、Roofline、FlashAttention/MLA、CUDA/Triton/Ascend 算子
    - `craft-notes` — 线上排查复盘、NCCL/Profiler 工具链、日常工程笔记

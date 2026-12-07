@@ -26,7 +26,7 @@ node --input-type=module -e '
 import fs from "node:fs";
 import path from "node:path";
 
-const PILLARS = new Set(["pre-training", "rl-infra", "inference", "hardware-kernel", "craft-notes"]);
+const PILLARS = new Set(["pre-training", "post-training", "inference", "hardware-kernel", "craft-notes"]);
 const IMAGE_EXTS = /\.(png|jpe?g|webp|gif|svg|avif)$/i;
 const issues = [];
 const slugs = new Map();
