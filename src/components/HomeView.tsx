@@ -245,11 +245,13 @@ export function HomeView({
         )}
 
         {/* Chronological List */}
-        {listPosts.length === 0 ? (
+        {filteredPosts.length === 0 ? (
           <div className="palette-empty" style={{ textAlign: 'left', padding: '28px 0' }}>
-            当前关键词下暂无匹配笔记，可切换其他关键词或专栏查看。
+            {activeKeyword
+              ? '当前关键词下暂无匹配笔记，可切换其他关键词或专栏查看。'
+              : '当前专栏暂未发布文章。'}
           </div>
-        ) : (
+        ) : listPosts.length > 0 ? (
           <div className="article-list" role="list" onPointerLeave={onListLeave}>
             <span ref={listHoverRef} className="hover-tracker-pill list-hover-pill" aria-hidden="true" />
             {listPosts.map((post, idx) => (
@@ -287,7 +289,7 @@ export function HomeView({
               </button>
             ))}
           </div>
-        )}
+        ) : null}
       </section>
 
       {/* Four Core Content Pillars Overview */}

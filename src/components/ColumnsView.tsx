@@ -204,30 +204,34 @@ export function ColumnsView({
                   </div>
 
                   <div className="column-posts">
-                    {posts.map((post) => (
-                      <button
-                        key={post.slug}
-                        type="button"
-                        className="compact-post-item"
-                        onPointerEnter={prefetchMarkdownEngine}
-                        onFocus={prefetchMarkdownEngine}
-                        onClick={() => onOpenPost(post.slug)}
-                      >
-                        <div className="meta-line tabular">
-                          <time dateTime={post.date}>{formatDisplayDate(post.date)}</time>
-                          <span className="meta-sep" aria-hidden="true">·</span>
-                          <span>约 {post.readingMinutes} 分钟</span>
-                          {post.keywords.length > 0 && (
-                            <>
-                              <span className="meta-sep" aria-hidden="true">·</span>
-                              <span className="meta-pillar">{post.keywords.join(' / ')}</span>
-                            </>
-                          )}
-                        </div>
-                        <span className="article-row-title">{post.title}</span>
-                        <span className="article-row-summary">{post.summary}</span>
-                      </button>
-                    ))}
+                    {posts.length === 0 ? (
+                      <p className="column-empty">暂未发布文章</p>
+                    ) : (
+                      posts.map((post) => (
+                        <button
+                          key={post.slug}
+                          type="button"
+                          className="compact-post-item"
+                          onPointerEnter={prefetchMarkdownEngine}
+                          onFocus={prefetchMarkdownEngine}
+                          onClick={() => onOpenPost(post.slug)}
+                        >
+                          <div className="meta-line tabular">
+                            <time dateTime={post.date}>{formatDisplayDate(post.date)}</time>
+                            <span className="meta-sep" aria-hidden="true">·</span>
+                            <span>约 {post.readingMinutes} 分钟</span>
+                            {post.keywords.length > 0 && (
+                              <>
+                                <span className="meta-sep" aria-hidden="true">·</span>
+                                <span className="meta-pillar">{post.keywords.join(' / ')}</span>
+                              </>
+                            )}
+                          </div>
+                          <span className="article-row-title">{post.title}</span>
+                          <span className="article-row-summary">{post.summary}</span>
+                        </button>
+                      ))
+                    )}
                   </div>
                 </section>
               );

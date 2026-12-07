@@ -182,6 +182,12 @@
   border-radius: 1px;
 }
 
+.sidebar-empty {
+  padding: 6px 10px;
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+}
+
 .sidebar-diataxis {
   margin-top: 22px;
   padding-top: 18px;

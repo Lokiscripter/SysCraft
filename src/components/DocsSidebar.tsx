@@ -29,7 +29,7 @@ export function DocsSidebar({
   const [openGroups, setOpenGroups] = useState<Record<PillarId, boolean>>(() =>
     PILLARS.reduce(
       (acc, pillar) => {
-        acc[pillar.id] = true;
+        acc[pillar.id] = getPostsByCategory(pillar.id).length > 0;
         return acc;
       },
       {} as Record<PillarId, boolean>,
@@ -83,26 +83,30 @@ export function DocsSidebar({
               <div className="sidebar-group-collapse">
                 <div className="sidebar-group-inner">
                   <ul className="sidebar-post-list">
-                    {posts.map((post) => {
-                      const isActive = activeSlug === post.slug;
-                      return (
-                        <li key={post.slug}>
-                          <button
-                            type="button"
-                            className={`sidebar-post-btn${isActive ? ' is-active' : ''}`}
-                            aria-current={isActive ? 'page' : undefined}
-                            onPointerEnter={prefetchMarkdownEngine}
-                            onFocus={prefetchMarkdownEngine}
-                            onClick={() => {
-                              onOpenPost(post.slug);
-                              if (closeOnSelect) onCloseMobile();
-                            }}
-                          >
-                            {post.title}
-                          </button>
-                        </li>
-                      );
-                    })}
+                    {posts.length === 0 ? (
+                      <li className="sidebar-empty">暂无文章</li>
+                    ) : (
+                      posts.map((post) => {
+                        const isActive = activeSlug === post.slug;
+                        return (
+                          <li key={post.slug}>
+                            <button
+                              type="button"
+                              className={`sidebar-post-btn${isActive ? ' is-active' : ''}`}
+                              aria-current={isActive ? 'page' : undefined}
+                              onPointerEnter={prefetchMarkdownEngine}
+                              onFocus={prefetchMarkdownEngine}
+                              onClick={() => {
+                                onOpenPost(post.slug);
+                                if (closeOnSelect) onCloseMobile();
+                              }}
+                            >
+                              {post.title}
+                            </button>
+                          </li>
+                        );
+                      })
+                    )}
                   </ul>
                 </div>
               </div>

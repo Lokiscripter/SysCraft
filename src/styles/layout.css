@@ -964,6 +964,12 @@
   flex-direction: column;
 }
 
+.column-empty {
+  padding: 14px 0;
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+}
+
 .compact-post-item {
   display: flex;
   flex-direction: column;
