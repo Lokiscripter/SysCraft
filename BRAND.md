@@ -36,7 +36,7 @@
 1. **Pre-Training & MoE**
    - 分布式训练框架（Megatron / FSDP2 / TorchTitan）、并行策略（DP / TP / PP / CP / EP）、集合通信、显存与 MFU 调优。
 2. **Post-Training**
-   - 强化学习算法与推导（PPO / GRPO / DAPO / 策略梯度）、异步 RL 系统架构、训推一致性、Agentic RL 与 Harness。
+   - 有监督微调（SFT）、强化学习算法与系统（PPO / GRPO / DAPO、异步 RL 与训推一致性）、在策略蒸馏（OPD / MOPD）、Agentic RL 与 Harness。
 3. **Inference**
    - 推理引擎（vLLM / SGLang / TensorRT-LLM）、KV Cache 与前缀缓存（PagedAttention / RadixAttention）、PD 分离、投机解码与量化推理调度。
 4. **Hardware & Kernel**
