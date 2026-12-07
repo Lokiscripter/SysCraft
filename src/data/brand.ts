@@ -43,7 +43,7 @@ export const PILLARS: readonly Pillar[] = [
   {
     id: 'rl-infra',
     name: 'Post-Training & RL Infra',
-    shortName: 'RL Infra',
+    shortName: 'Post-Training',
     zhLabel: '强化学习系统与后训练设施',
     layerCaption: 'PPO / GRPO · Async RL · Consistency',
     description:
