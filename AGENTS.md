@@ -46,7 +46,7 @@ SysCraft/
 | `category` / 目录名 | 栏目名称 | 收录边界 |
 | :--- | :--- | :--- |
 | `pre-training` | **Pre-Training & MoE** | 分布式训练框架（Megatron / FSDP2 / TorchTitan）、DP/TP/PP/CP/EP 并行策略、All-to-All 与集合通信、显存与 MFU 建模 |
-| `post-training` | **Post-Training** | 有监督微调（SFT）、PPO / GRPO / DAPO 算法与推导、异步 RL 系统与训推数值一致性、在策略蒸馏（OPD / MOPD）、Agentic RL 与 Harness |
+| `post-training` | **Post-Training** | 有监督微调（SFT）、PPO / GRPO / DAPO 算法与推导、异步 RL 系统与训推数值一致性、策略蒸馏（OPD / MOPD）、Agentic RL 与 Harness |
 | `inference` | **Inference** | 推理引擎（vLLM / SGLang / TensorRT-LLM）、KV Cache 与前缀缓存（PagedAttention / RadixAttention）、PD 分离、Continuous Batching、投机解码与量化服务调度 |
 | `hardware-kernel` | **Hardware & Kernel** | GPU / NPU 微架构与访存层次（HBM / L2 / SRAM）、Roofline 建模、FlashAttention / MLA / 线性注意力算子实现、CUDA / Triton / Ascend 算子开发与剖析 |
 | `craft-notes` | **Craft & Notes** | 线上排查与故障复盘、NCCL / Profiler 性能分析工具链、工程脚本与日常技术总结 |

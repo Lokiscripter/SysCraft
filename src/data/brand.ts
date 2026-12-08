@@ -44,14 +44,14 @@ export const PILLARS: readonly Pillar[] = [
     id: 'post-training',
     name: 'Post-Training',
     shortName: 'Post-Training',
-    zhLabel: 'SFT、RL 与在策略蒸馏系统',
+    zhLabel: 'SFT、RL 与策略蒸馏系统',
     layerCaption: 'SFT · RL (PPO / GRPO) · MOPD',
     description:
-      '有监督微调（SFT）、强化学习（PPO / GRPO / DAPO、异步 RL 与训推一致性）、在策略蒸馏（OPD / MOPD）及 Agentic RL 与 Harness。',
+      '有监督微调（SFT）、强化学习（PPO / GRPO / DAPO、异步 RL 与训推一致性）、策略蒸馏（OPD / MOPD）及 Agentic RL 与 Harness。',
     topics: [
       'SFT 微调与数据/打包工程',
       'RL 算法与异步系统（PPO / GRPO / DAPO）',
-      '在策略蒸馏与多教师融合（OPD / MOPD）',
+      '策略蒸馏与多教师融合（OPD / MOPD）',
       '训推一致性与 Agentic RL / Harness',
     ],
   },

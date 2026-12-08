@@ -23,7 +23,7 @@ description: 在 SysCraft 中新增、整理、迁移或编辑 content/ 下的�
 
 **常见跨界题材判定优先级**：
 - **推理系统 vs 底层算子**：偏 Serving 架构、调度、KV Cache 管理、PD 分离、Batching、推理框架源码（vLLM / SGLang / TRT-LLM）归 `inference`；偏 GPU/NPU 微架构、HBM/SRAM 访存层次、Roofline 建模、CUDA / Triton / Ascend 算子编写与融合实现归 `hardware-kernel`。
-- **预训练 vs 后训练**：偏 Megatron / FSDP2 / TorchTitan、MoE 并行与集合通信归 `pre-training`；偏 SFT、PPO / GRPO / DAPO、在策略蒸馏（OPD / MOPD）、异步 RL 调度、训推一致性与 Agentic RL 归 `post-training`。
+- **预训练 vs 后训练**：偏 Megatron / FSDP2 / TorchTitan、MoE 并行与集合通信归 `pre-training`；偏 SFT、PPO / GRPO / DAPO、策略蒸馏（OPD / MOPD）、异步 RL 调度、训推一致性与 Agentic RL 归 `post-training`。
 - **排障复盘与通用工具**：跨场景的集群故障定位、NCCL Hang 排查、Nsight / PyTorch Profiler 方法论与日常笔记归 `craft-notes`。
 
 ### 1.2 文件名即 Slug
