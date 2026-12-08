@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 636" width="960" height="636" xmlns="http://www.w3.org/2000/svg"
+           role="img" aria-labelledby="ascend-hbm-observability-layers-title ascend-hbm-observability-layers-desc" id="ascend-hbm-observability-layers-root">
+        <title id="ascend-hbm-observability-layers-title">Ascend NPU HBM Hierarchy and Observability Coverage</title>
+        <desc id="ascend-hbm-observability-layers-desc">Nested breakdown of Ascend NPU Device HBM across OS fixed reservation, CANN components, and PyTorch torch_npu allocators, paired with the exact visibility boundaries of npu-smi, Profiler, msMemScope, and Memory Snapshot.</desc>
+        <defs>
+      <style>#ascend-hbm-observability-layers-root { color: #1f1e1c; font-family: 'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif; }
+      #ascend-hbm-observability-layers-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#ascend-hbm-observability-layers-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="ascend-hbm-observability-layers-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/></marker>
+          <marker id="ascend-hbm-observability-layers-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/></marker>
+          <marker id="ascend-hbm-observability-layers-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/></marker>
+        
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="ascend-hbm-observability-layers-g0" d="M55 319Q55 360 72 393T114 444T163 472T205 482Q207 482 213 482T223 483Q262 483 296 468T393 413L443 381Q502 346 553 346Q609 346 649 375T694 454Q694 465 698 474T708 483Q722 483 722 452Q722 386 675 338T555 289Q514 289 468 310T388 357T308 404T224 426Q164 426 125 393T83 318Q81 289 69 289Q55 289 55 319ZM55 85Q55 126 72 159T114 210T163 238T205 248Q207 248 213 248T223 249Q262 249 296 234T393 179L443 147Q502 112 553 112Q609 112 649 141T694 220Q694 249 708 249T722 217Q722 153 675 104T555 55Q514 55 468 76T388 123T308 170T224 192Q164 192 125 159T83 84Q80 55 69 55Q55 55 55 85Z"/>
+          <path id="ascend-hbm-observability-layers-g1" d="M127 463Q100 463 85 480T69 524Q69 579 117 622T233 665Q268 665 277 664Q351 652 390 611T430 522Q430 470 396 421T302 350L299 348Q299 347 308 345T337 336T375 315Q457 262 457 175Q457 96 395 37T238 -22Q158 -22 100 21T42 130Q42 158 60 175T105 193Q133 193 151 175T169 130Q169 119 166 110T159 94T148 82T136 74T126 70T118 67L114 66Q165 21 238 21Q293 21 321 74Q338 107 338 175V195Q338 290 274 322Q259 328 213 329L171 330L168 332Q166 335 166 348Q166 366 174 366Q202 366 232 371Q266 376 294 413T322 525V533Q322 590 287 612Q265 626 240 626Q208 626 181 615T143 592T132 580H135Q138 579 143 578T153 573T165 566T175 555T183 540T186 520Q186 498 172 481T127 463Z"/>
+          <path id="ascend-hbm-observability-layers-g2" d="M56 342Q56 428 89 500T174 615T283 681T391 705Q394 705 400 705T408 704Q499 704 569 636L582 624L612 663Q639 700 643 704Q644 704 647 704T653 705H657Q660 705 666 699V419L660 413H626Q620 419 619 430Q610 512 571 572T476 651Q457 658 426 658Q401 658 376 654T316 633T254 592T205 519T177 411Q173 369 173 335Q173 259 192 201T238 111T302 58T370 31T431 24Q478 24 513 45T559 100Q562 110 562 160V212Q561 213 557 216T551 220T542 223T526 225T502 226T463 227H437V273H449L609 270Q715 270 727 273H735V227H721Q674 227 668 215Q666 211 666 108V6Q660 0 657 0Q653 0 639 10Q617 25 600 42L587 54Q571 27 524 3T406 -22Q317 -22 238 22T108 151T56 342Z"/>
+          <path id="ascend-hbm-observability-layers-g3" d="M69 609Q69 637 87 653T131 669Q154 667 171 652T188 609Q188 579 171 564T129 549Q104 549 87 564T69 609ZM247 0Q232 3 143 3Q132 3 106 3T56 1L34 0H26V46H42Q70 46 91 49Q100 53 102 60T104 102V205V293Q104 345 102 359T88 378Q74 385 41 385H30V408Q30 431 32 431L42 432Q52 433 70 434T106 436Q123 437 142 438T171 441T182 442H185V62Q190 52 197 50T232 46H255V0H247Z"/>
+          <path id="ascend-hbm-observability-layers-g4" d="M131 622Q124 629 120 631T104 634T61 637H28V683H229H267H346Q423 683 459 678T531 651Q574 627 599 590T624 512Q624 461 583 419T476 360L466 357Q539 348 595 302T651 187Q651 119 600 67T469 3Q456 1 242 0H28V46H61Q103 47 112 49T131 61V622ZM511 513Q511 560 485 594T416 636Q415 636 403 636T371 636T333 637Q266 637 251 636T232 628Q229 624 229 499V374H312L396 375L406 377Q410 378 417 380T442 393T474 417T499 456T511 513ZM537 188Q537 239 509 282T430 336L329 337H229V200V116Q229 57 234 52Q240 47 334 47H383Q425 47 443 53Q486 67 511 104T537 188Z"/>
+        </defs>
+
+        <!-- Clean warm-alabaster paper background (opaque for dark-mode readability) -->
+        <rect width="100%" height="100%" rx="8" fill="#faf9f5"/>
+
+        <!-- ==================== LEFT: NESTED HBM CONTAINMENT ==================== -->
+
+        <!-- Level 1: DEVICE HBM (npu-smi visible outer scope) -->
+        <rect x="36" y="36" width="644" height="524" rx="8"
+              fill="#1f1e1c" stroke="#2b4c7e" stroke-width="1.2" fill-opacity="0.015"/>
+        <rect x="52" y="30" width="164" height="12" rx="2" fill="#faf9f5"/>
+        <text x="134" y="39" fill="#2b4c7e" font-size="7.5" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.14em">DEVICE HBM (NPU-SMI)</text>
+
+        <!-- Unused HBM strip -->
+        <rect x="52" y="56" width="612" height="36" rx="6"
+              fill="#1f1e1c" stroke="#6b675e" stroke-width="0.9" stroke-dasharray="4,3" fill-opacity="0.02"/>
+        <text x="272" y="78" fill="#1f1e1c" font-size="11.5" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="end">Unused HBM</text>
+        <text x="288" y="77" fill="#6b675e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="start">· free capacity visible to npu-smi</text>
+
+        <!-- Level 2: Used HBM = CANN + OS -->
+        <rect x="52" y="104" width="612" height="440" rx="8"
+              fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.9" fill-opacity="0.02" stroke-opacity="0.22"/>
+        <rect x="68" y="98" width="184" height="12" rx="2" fill="#faf9f5"/>
+        <text x="160" y="107" fill="#6b675e" font-size="7.5" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.12em">USED = CANN + OS FIXED</text>
+
+        <!-- Right column inside Used: OS Fixed (~3 GiB) -->
+        <rect x="544" y="124" width="108" height="404" rx="6" fill="#faf9f5"/>
+        <rect x="544" y="124" width="108" height="404" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="552" y="132" width="44" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="574" y="141" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.08em">SYSTEM</text>
+        <text x="598" y="308" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">OS Fixed</text>
+        <g transform="translate(579.075,331.586) scale(0.0105,-0.0105)" fill="#4e4b45" stroke="none"><use href="#ascend-hbm-observability-layers-g0"/><g transform="translate(1055.8,0)"><use href="#ascend-hbm-observability-layers-g1"/></g><g transform="translate(1555.8,0)"></g><g data-mjx-texclass="ORD" transform="translate(1833.8,0)"><use href="#ascend-hbm-observability-layers-g2"/><use href="#ascend-hbm-observability-layers-g3" transform="translate(785,0)"/><use href="#ascend-hbm-observability-layers-g4" transform="translate(1063,0)"/></g></g>
+        <text x="598" y="348" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">firmware / sys</text>
+
+        <!-- Level 3: CANN (ACL allocations) -->
+        <rect x="68" y="124" width="464" height="404" rx="8"
+              fill="#1f1e1c" stroke="#1f1e1c" stroke-width="1" fill-opacity="0.015"/>
+        <rect x="84" y="118" width="152" height="12" rx="2" fill="#faf9f5"/>
+        <text x="160" y="127" fill="#1f1e1c" font-size="7.5" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.12em">CANN (ACL INTERFACE)</text>
+
+        <!-- Right column inside CANN: Other CANN Components -->
+        <rect x="396" y="144" width="124" height="368" rx="6" fill="#faf9f5"/>
+        <rect x="396" y="144" width="124" height="368" rx="6" fill="#1f1e1c" stroke="#1f1e1c" stroke-width="1" fill-opacity="0.035" stroke-opacity="0.35"/>
+        <rect x="404" y="152" width="40" height="12" rx="2" fill="none" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.30"/>
+        <text x="424" y="161" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.08em">CANN</text>
+        <text x="458" y="298" fill="#1f1e1c" font-size="11.5" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">Runtime / GE</text>
+        <text x="458" y="316" fill="#1f1e1c" font-size="11.5" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">&amp; HCCL</text>
+        <text x="458" y="338" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">comm buffers</text>
+        <text x="458" y="352" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">graph / runtime</text>
+
+        <!-- Level 4: APP (torch_npu / MindSpore) -->
+        <rect x="84" y="144" width="300" height="368" rx="8" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <rect x="100" y="138" width="160" height="12" rx="2" fill="#faf9f5"/>
+        <text x="180" y="147" fill="#4e4b45" font-size="7.5" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.12em">APP (PYTORCH / TORCH_NPU)</text>
+
+        <!-- Box A (FOCAL #1): NPUCachingAllocator (Reserved) -->
+        <rect x="100" y="164" width="268" height="192" rx="6" fill="#faf9f5"/>
+        <rect x="100" y="164" width="268" height="192" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.06"/>
+        <rect x="108" y="172" width="84" height="12" rx="2" fill="none" stroke="#a64b2c" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="150" y="181" fill="#a64b2c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.08em">SNAPSHOT SCOPE</text>
+        <text x="234" y="202" fill="#1f1e1c" font-size="11.5" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">NPUCachingAllocator (Reserved)</text>
+
+        <!-- Inactive block_pool sub-box -->
+        <rect x="112" y="216" width="112" height="128" rx="4" fill="#faf9f5" stroke="#1f1e1c" stroke-width="0.9" stroke-opacity="0.22"/>
+        <text x="168" y="268" fill="#1f1e1c" font-size="11" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">Inactive</text>
+        <text x="168" y="284" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">block_pool</text>
+        <text x="168" y="298" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">reusable free</text>
+
+        <!-- Active sub-box -->
+        <rect x="232" y="216" width="124" height="128" rx="4" fill="#ffffff" stroke="#a64b2c" stroke-width="0.9" stroke-opacity="0.45"/>
+        <text x="294" y="232" fill="#a64b2c" font-size="10.5" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">Active</text>
+
+        <rect x="240" y="240" width="108" height="44" rx="4" fill="#a64b2c" stroke="#a64b2c" stroke-width="0.8" fill-opacity="0.08" stroke-opacity="0.40"/>
+        <text x="294" y="258" fill="#1f1e1c" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">active_allocated</text>
+        <text x="294" y="272" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">live tensors</text>
+
+        <rect x="240" y="292" width="108" height="44" rx="4" fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.8" stroke-dasharray="3,2" fill-opacity="0.03" stroke-opacity="0.28"/>
+        <text x="294" y="310" fill="#1f1e1c" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">awaiting_free</text>
+        <text x="294" y="324" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">cross-stream</text>
+
+        <!-- Box B: NpuWorkspaceAllocator -->
+        <rect x="100" y="368" width="268" height="64" rx="6" fill="#faf9f5"/>
+        <rect x="100" y="368" width="268" height="64" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.03"/>
+        <rect x="108" y="376" width="44" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.45"/>
+        <text x="130" y="385" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.08em">ASCEND</text>
+        <text x="234" y="402" fill="#1f1e1c" font-size="11.5" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">NpuWorkspaceAllocator</text>
+        <text x="234" y="418" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">TASK_QUEUE_ENABLE=2 · op scratch</text>
+
+        <!-- Box C: Custom Memory Pool -->
+        <rect x="100" y="440" width="268" height="60" rx="6" fill="#faf9f5"/>
+        <rect x="100" y="440" width="268" height="60" rx="6" fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.9" stroke-dasharray="4,3" fill-opacity="0.02" stroke-opacity="0.30"/>
+        <rect x="108" y="448" width="44" height="12" rx="2" fill="none" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.28"/>
+        <text x="130" y="457" fill="#6b675e" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.08em">CUSTOM</text>
+        <text x="234" y="472" fill="#1f1e1c" font-size="11" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">Custom Pool (CaMemAllocator)</text>
+        <text x="234" y="488" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle">vllm-ascend sleep / offload</text>
+
+        <!-- ==================== RIGHT: OBSERVABILITY COVERAGE CARDS ==================== -->
+
+        <text x="708" y="44" fill="#6b675e" font-size="7.5" font-family="'Geist Mono', ui-monospace, monospace"
+              letter-spacing="0.14em">OBSERVABILITY COVERAGE</text>
+
+        <!-- Tool 1: npu-smi info -->
+        <rect x="708" y="56" width="216" height="112" rx="6" fill="#ffffff" stroke="#2b4c7e" stroke-width="1.1"/>
+        <rect x="716" y="64" width="68" height="12" rx="2" fill="none" stroke="#2b4c7e" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="750" y="73" fill="#2b4c7e" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.08em">DEVICE HBM</text>
+        <text x="720" y="96" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif">npu-smi info</text>
+        <text x="720" y="116" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Sees: Used / Total HBM</text>
+        <text x="720" y="132" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Blind: CANN vs PyTorch split</text>
+        <text x="720" y="148" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Use: coarse capacity check</text>
+
+        <!-- Tool 2: Ascend Profiler -->
+        <rect x="708" y="184" width="216" height="116" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <rect x="716" y="192" width="104" height="12" rx="2" fill="none" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="768" y="201" fill="#1f1e1c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.08em">CANN + FRAMEWORK</text>
+        <text x="720" y="224" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif">Ascend Profiler</text>
+        <text x="720" y="244" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Sees: CANN / op mem curves</text>
+        <text x="720" y="260" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Links: timeline + call stack</text>
+        <text x="720" y="276" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Blind: CachingAllocator blocks</text>
+
+        <!-- Tool 3: msMemScope -->
+        <rect x="708" y="316" width="216" height="116" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.03"/>
+        <rect x="716" y="324" width="96" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="764" y="333" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.08em">CANN + PYTORCH</text>
+        <text x="720" y="356" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif">msMemScope (msLeaks)</text>
+        <text x="720" y="376" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Sees: CANN + Tensor events</text>
+        <text x="720" y="392" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Extra: auto breakdown / leaks</text>
+        <text x="720" y="408" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Blind: block-pool snapshot</text>
+
+        <!-- Tool 4 (FOCAL #2): Memory Snapshot -->
+        <rect x="708" y="448" width="216" height="112" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.07"/>
+        <rect x="716" y="456" width="108" height="12" rx="2" fill="none" stroke="#a64b2c" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="770" y="465" fill="#a64b2c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.08em">CACHING ALLOCATOR</text>
+        <text x="720" y="488" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif">Memory Snapshot</text>
+        <text x="720" y="508" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Sees: segments, blocks, stacks</text>
+        <text x="720" y="524" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Sees: alloc/free/OOM traces</text>
+        <text x="720" y="540" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Blind: CANN, OS, workspace</text>
+
+        <!-- ==================== LEGEND STRIP (bottom 60px) ==================== -->
+        <line x1="36" y1="576" x2="924" y2="576" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.12"/>
+        <text x="36" y="592" fill="#4e4b45" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              letter-spacing="0.16em">LEGEND</text>
+
+        <rect x="36" y="604" width="14" height="10" rx="2" fill="none" stroke="#2b4c7e" stroke-width="1.2"/>
+        <text x="56" y="612" fill="#4e4b45" font-size="8.5" font-family="'Geist', 'Inter', system-ui, sans-serif">npu-smi Outer Boundary</text>
+
+        <rect x="200" y="604" width="14" height="10" rx="2" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <text x="220" y="612" fill="#4e4b45" font-size="8.5" font-family="'Geist', 'Inter', system-ui, sans-serif">CANN / Framework Scope</text>
+
+        <rect x="368" y="604" width="14" height="10" rx="2" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+        <text x="388" y="612" fill="#4e4b45" font-size="8.5" font-family="'Geist', 'Inter', system-ui, sans-serif">PyTorch Snapshot Scope</text>
+
+        <rect x="536" y="604" width="14" height="10" rx="2" fill="#1f1e1c" stroke="#4e4b45" stroke-width="0.9" stroke-dasharray="3,2" fill-opacity="0.03"/>
+        <text x="556" y="612" fill="#4e4b45" font-size="8.5" font-family="'Geist', 'Inter', system-ui, sans-serif">Async / Custom / Cross-Layer Tool</text>
+      </svg>
