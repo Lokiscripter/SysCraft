@@ -21,6 +21,8 @@ SGLang 提出的 **RadixAttention** 用**基数树（Radix Tree）**保留并索
 
 如果用普通字典树（Trie）按单个 token 建树，一条 4,096 token 的系统提示词会产生 4,096 个节点对象，指针追踪与元数据开销很高。基数树（压缩前缀树）把连续的、没有分叉的 token 序列压缩到同一条边（即同一个节点）上，树的深度只随**分支点数量**增长，而不随序列长度线性增长。
 
+![Radix Tree 组成结构、动态边分裂扩展与后续请求前缀命中动态演示](./assets/radix-tree-dynamic-walkthrough.gif)
+
 在最新上游 `sglang/srt/mem_cache/radix_cache.py` 中，节点键不再是裸 Python 列表或 GPU 张量，而是用 `__slots__` 封装的轻量对象 **`RadixKey`**：
 
 - **紧凑存储与零拷贝视图**：`token_ids` 采用 Python 标准库 `array('q')` 连续整型数组保存在 CPU 内存，配合可选 `limit` 字段表示前缀截断上界，避免频繁切片拷贝。对于 EAGLE 投机解码，`maybe_to_bigram_view(is_eagle)` 直接切换 `is_bigram` 标记，以 $\mathcal{O}(1)$ 代价把连续 token 解释为 `(t[i], t[i+1])` 二元组视图，无需物化 tuple 列表。

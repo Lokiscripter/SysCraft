@@ -147,6 +147,24 @@ export function renderMarkdown(
     return `@@KATEX_INLINE_${idx}@@`;
   });
 
+  // Step 2.5: Fix CommonMark CJK punctuation flanking edge cases for **...**
+  // (e.g. "用**基数树（Radix Tree）**保留" where punctuation before closing ** followed by CJK fails right-flanking)
+  const isCjkChar = (ch: string | undefined): boolean =>
+    Boolean(ch && /[\u2e80-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(ch));
+  const isPunctOrSym = (ch: string | undefined): boolean =>
+    Boolean(ch && /[\p{P}\p{S}]/u.test(ch));
+
+  working = working.replace(
+    /(?<![\\*])\*\*(?!\s)((?:[^*\n]|(?<!\*)\*(?!\*))+?)(?<!\s)\*\*(?!\*)/g,
+    (full: string, inner: string, offset: number, src: string) => {
+      const prevChar = offset > 0 ? src[offset - 1] : undefined;
+      const nextChar = src[offset + full.length];
+      const leftBroken = isCjkChar(prevChar) && isPunctOrSym(inner[0]);
+      const rightBroken = isCjkChar(nextChar) && isPunctOrSym(inner[inner.length - 1]);
+      return leftBroken || rightBroken ? `<strong>${inner}</strong>` : full;
+    },
+  );
+
   // Step 3: Restore code blocks and inline code before Marked parses
   working = working.replace(/@@CODE_(?:FENCE|INLINE)_(\d+)@@/g, (_, idxStr: string) => {
     return codePlaceholders[Number(idxStr)] ?? '';
