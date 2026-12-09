@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 556" width="960" height="556" role="img" aria-labelledby="chunkloss-bound-title chunkloss-bound-desc" id="rl-chunkloss-float16-cp-boundaries-root">
+  <title id="chunkloss-bound-title">RL ChunkLoss Float16Module and Context Parallel Boundaries</title>
+  <desc id="chunkloss-bound-desc">Two-panel engineering diagram showing the Megatron-Core Float16Module dtype boundary fix and Context Parallel orthogonal chunk slicing with same-parameter repack.</desc>
+  <defs>
+    <marker id="rl-chunkloss-float16-cp-boundaries-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 2 L 8 5 L 1 8 z" fill="#4e4b45"/>
+    </marker>
+    <marker id="rl-chunkloss-float16-cp-boundaries-arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 2 L 8 5 L 1 8 z" fill="#a64b2c"/>
+    </marker>
+    <marker id="rl-chunkloss-float16-cp-boundaries-arrow-link" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 2 L 8 5 L 1 8 z" fill="#2b4c7e"/>
+    </marker>
+    <!-- MATH_DEFS -->
+  
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="rl-chunkloss-float16-cp-boundaries-g0" d="M34 159Q34 268 120 355T306 442Q362 442 394 418T427 355Q427 326 408 306T360 285Q341 285 330 295T319 325T330 359T352 380T366 386H367Q367 388 361 392T340 400T306 404Q276 404 249 390Q228 381 206 359Q162 315 142 235T121 119Q121 73 147 50Q169 26 205 26H209Q321 26 394 111Q403 121 406 121Q410 121 419 112T429 98T420 83T391 55T346 25T282 0T202 -11Q127 -11 81 37T34 159Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g1" d="M26 385Q19 392 19 395Q19 399 22 411T27 425Q29 430 36 430T87 431H140L159 511Q162 522 166 540T173 566T179 586T187 603T197 615T211 624T229 626Q247 625 254 615T261 596Q261 589 252 549T232 470L222 433Q222 431 272 431H323Q330 424 330 420Q330 398 317 385H210L174 240Q135 80 135 68Q135 26 162 26Q197 26 230 60T283 144Q285 150 288 151T303 153H307Q322 153 322 145Q322 142 319 133Q314 117 301 95T267 48T216 6T155 -11Q125 -11 98 4T59 56Q57 64 57 83V101L92 241Q127 382 128 383Q128 385 77 385H26Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g2" d="M84 250Q84 372 166 450T360 539Q361 539 377 539T419 540T469 540H568Q583 532 583 520Q583 511 570 501L466 500Q355 499 329 494Q280 482 242 458T183 409T147 354T129 306T124 272V270H568Q583 262 583 250T568 230H124V228Q124 207 134 177T167 112T231 48T328 7Q355 1 466 0H570Q583 -10 583 -20Q583 -32 568 -40H471Q464 -40 446 -40T417 -41Q262 -41 172 45Q84 127 84 250Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g3" d="M17 665Q17 672 28 683H221Q415 681 439 677Q461 673 481 667T516 654T544 639T566 623T584 607T597 592T607 578T614 565T618 554L621 548Q626 530 626 497Q626 447 613 419Q578 348 473 326L455 321Q462 310 473 292T517 226T578 141T637 72T686 35Q705 30 705 16Q705 7 693 -1H510Q503 6 404 159L306 310H268V183Q270 67 271 59Q274 42 291 38Q295 37 319 35Q344 35 353 28Q362 17 353 3L346 -1H28Q16 5 16 16Q16 35 55 35Q96 38 101 52Q106 60 106 341T101 632Q95 645 55 648Q17 648 17 665ZM241 35Q238 42 237 45T235 78T233 163T233 337V621L237 635L244 648H133Q136 641 137 638T139 603T141 517T141 341Q141 131 140 89T134 37Q133 36 133 35H241ZM457 496Q457 540 449 570T425 615T400 634T377 643Q374 643 339 648Q300 648 281 635Q271 628 270 610T268 481V346H284Q327 346 375 352Q421 364 439 392T457 496ZM492 537T492 496T488 427T478 389T469 371T464 361Q464 360 465 360Q469 360 497 370Q593 400 593 495Q593 592 477 630L457 637L461 626Q474 611 488 561Q492 537 492 496ZM464 243Q411 317 410 317Q404 317 401 315Q384 315 370 312H346L526 35H619L606 50Q553 109 464 243Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g4" d="M73 647Q73 657 77 670T89 683Q90 683 161 688T234 694Q246 694 246 685T212 542Q204 508 195 472T180 418L176 399Q176 396 182 402Q231 442 283 442Q345 442 383 396T422 280Q422 169 343 79T173 -11Q123 -11 82 27T40 150V159Q40 180 48 217T97 414Q147 611 147 623T109 637Q104 637 101 637H96Q86 637 83 637T76 640T73 647ZM336 325V331Q336 405 275 405Q258 405 240 397T207 376T181 352T163 330L157 322L136 236Q114 150 114 114Q114 66 138 42Q154 26 178 26Q211 26 245 58Q270 81 285 114T318 219Q336 291 336 325Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g5" d="M630 29Q630 9 609 9Q604 9 587 25T493 118L389 222L284 117Q178 13 175 11Q171 9 168 9Q160 9 154 15T147 29Q147 36 161 51T255 146L359 250L255 354Q174 435 161 449T147 471Q147 480 153 485T168 490Q173 490 175 489Q178 487 284 383L389 278L493 382Q570 459 587 475T609 491Q630 491 630 471Q630 464 620 453T522 355L418 250L522 145Q606 61 618 48T630 29Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g6" d="M131 289Q131 321 147 354T203 415T300 442Q362 442 390 415T419 355Q419 323 402 308T364 292Q351 292 340 300T328 326Q328 342 337 354T354 372T367 378Q368 378 368 379Q368 382 361 388T336 399T297 405Q249 405 227 379T204 326Q204 301 223 291T278 274T330 259Q396 230 396 163Q396 135 385 107T352 51T289 7T195 -10Q118 -10 86 19T53 87Q53 126 74 143T118 160Q133 160 146 151T160 120Q160 94 142 76T111 58Q109 57 108 57T107 55Q108 52 115 47T146 34T201 27Q237 27 263 38T301 66T318 97T323 122Q323 150 302 164T254 181T195 196T148 231Q131 256 131 289Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g7" d="M118 -250V750H255V710H158V-210H255V-250H118Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g8" d="M213 578L200 573Q186 568 160 563T102 556H83V602H102Q149 604 189 617T245 641T273 663Q275 666 285 666Q294 666 302 660V361L303 61Q310 54 315 52T339 48T401 46H427V0H416Q395 3 257 3Q121 3 100 0H88V46H114Q136 46 152 46T177 47T193 50T201 52T207 57T213 61V578Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g9" d="M78 35T78 60T94 103T137 121Q165 121 187 96T210 8Q210 -27 201 -60T180 -117T154 -158T130 -185T117 -194Q113 -194 104 -185T95 -172Q95 -168 106 -156T131 -126T157 -76T173 -3V9L172 8Q170 7 167 6T161 3T152 1T140 0Q113 0 96 17Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g10" d="M370 305T349 305T313 320T297 358Q297 381 312 396Q317 401 317 402T307 404Q281 408 258 408Q209 408 178 376Q131 329 131 219Q131 137 162 90Q203 29 272 29Q313 29 338 55T374 117Q376 125 379 127T395 129H409Q415 123 415 120Q415 116 411 104T395 71T366 33T318 2T249 -11Q163 -11 99 53T34 214Q34 318 99 383T250 448T370 421T404 357Q404 334 387 320Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g11" d="M36 -148H50Q89 -148 97 -134V-126Q97 -119 97 -107T97 -77T98 -38T98 6T98 55T98 106Q98 140 98 177T98 243T98 296T97 335T97 351Q94 370 83 376T38 385H20V408Q20 431 22 431L32 432Q42 433 61 434T98 436Q115 437 135 438T165 441T176 442H179V416L180 390L188 397Q247 441 326 441Q407 441 464 377T522 216Q522 115 457 52T310 -11Q242 -11 190 33L182 40V-45V-101Q182 -128 184 -134T195 -145Q216 -148 244 -148H260V-194H252L228 -193Q205 -192 178 -192T140 -191Q37 -191 28 -194H20V-148H36ZM424 218Q424 292 390 347T305 402Q234 402 182 337V98Q222 26 294 26Q345 26 384 80T424 218Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g12" d="M22 710V750H159V-250H22V-210H119V710H22Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g13" d="M423 750Q432 750 438 744T444 730Q444 725 271 248T92 -240Q85 -250 75 -250Q68 -250 62 -245T56 -231Q56 -221 230 257T407 740Q411 750 423 750Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g14" d="M234 637Q231 637 226 637Q201 637 196 638T191 649Q191 676 202 682Q204 683 299 683Q376 683 387 683T401 677Q612 181 616 168L670 381Q723 592 723 606Q723 633 659 637Q635 637 635 648Q635 650 637 660Q641 676 643 679T653 683Q656 683 684 682T767 680Q817 680 843 681T873 682Q888 682 888 672Q888 650 880 642Q878 637 858 637Q787 633 769 597L620 7Q618 0 599 0Q585 0 582 2Q579 5 453 305L326 604L261 344Q196 88 196 79Q201 46 268 46H278Q284 41 284 38T282 19Q278 6 272 0H259Q228 2 151 2Q123 2 100 2T63 2T46 1Q31 1 31 10Q31 14 34 26T39 40Q41 46 62 46Q130 49 150 85Q154 91 221 362L289 634Q287 635 234 637Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g15" d="M28 218Q28 273 48 318T98 391T163 433T229 448Q282 448 320 430T378 380T406 316T415 245Q415 238 408 231H126V216Q126 68 226 36Q246 30 270 30Q312 30 342 62Q359 79 369 104L379 128Q382 131 395 131H398Q415 131 415 121Q415 117 412 108Q393 53 349 21T250 -11Q155 -11 92 58T28 218ZM333 275Q322 403 238 411H236Q228 411 220 410T195 402T166 381T143 340T127 274V267H333V275Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g16" d="M36 46H50Q89 46 97 60V68Q97 77 97 91T98 122T98 161T98 203Q98 234 98 269T98 328L97 351Q94 370 83 376T38 385H20V408Q20 431 22 431L32 432Q42 433 60 434T96 436Q112 437 131 438T160 441T171 442H174V373Q213 441 271 441H277Q322 441 343 419T364 373Q364 352 351 337T313 322Q288 322 276 338T263 372Q263 381 265 388T270 400T273 405Q271 407 250 401Q234 393 226 386Q179 341 179 207V154Q179 141 179 127T179 101T180 81T180 66V61Q181 59 183 57T188 54T193 51T200 49T207 48T216 47T225 47T235 46T245 46H276V0H267Q249 3 140 3Q37 3 28 0H20V46H36Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g17" d="M41 46H55Q94 46 102 60V68Q102 77 102 91T102 124T102 167T103 217T103 272T103 329Q103 366 103 407T103 482T102 542T102 586T102 603Q99 622 88 628T43 637H25V660Q25 683 27 683L37 684Q47 685 66 686T103 688Q120 689 140 690T170 693T181 694H184V367Q244 442 328 442Q451 442 463 329Q464 322 464 190V104Q464 66 466 59T477 49Q498 46 526 46H542V0H534L510 1Q487 2 460 2T422 3Q319 3 310 0H302V46H318Q379 46 379 62Q380 64 380 200Q379 335 378 343Q372 371 358 385T334 402T308 404Q263 404 229 370Q202 343 195 315T187 232V168V108Q187 78 188 68T191 55T200 49Q221 46 249 46H265V0H257L234 1Q210 2 183 2T145 3Q42 3 33 0H25V46H41Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g18" d="M383 58Q327 -10 256 -10H249Q124 -10 105 89Q104 96 103 226Q102 335 102 348T96 369Q86 385 36 385H25V408Q25 431 27 431L38 432Q48 433 67 434T105 436Q122 437 142 438T172 441T184 442H187V261Q188 77 190 64Q193 49 204 40Q224 26 264 26Q290 26 311 35T343 58T363 90T375 120T379 144Q379 145 379 161T380 201T380 248V315Q380 361 370 372T320 385H302V431Q304 431 378 436T457 442H464V264Q464 84 465 81Q468 61 479 55T524 46H542V0Q540 0 467 -5T390 -11H383V58Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g19" d="M41 46H55Q94 46 102 60V68Q102 77 102 91T102 122T103 161T103 203Q103 234 103 269T102 328V351Q99 370 88 376T43 385H25V408Q25 431 27 431L37 432Q47 433 65 434T102 436Q119 437 138 438T167 441T178 442H181V402Q181 364 182 364T187 369T199 384T218 402T247 421T285 437Q305 442 336 442Q450 438 463 329Q464 322 464 190V104Q464 66 466 59T477 49Q498 46 526 46H542V0H534L510 1Q487 2 460 2T422 3Q319 3 310 0H302V46H318Q379 46 379 62Q380 64 380 200Q379 335 378 343Q372 371 358 385T334 402T308 404Q263 404 229 370Q202 343 195 315T187 232V168V108Q187 78 188 68T191 55T200 49Q221 46 249 46H265V0H257L234 1Q210 2 183 2T145 3Q42 3 33 0H25V46H41Z"/>
+          <path id="rl-chunkloss-float16-cp-boundaries-g20" d="M36 46H50Q89 46 97 60V68Q97 77 97 91T97 124T98 167T98 217T98 272T98 329Q98 366 98 407T98 482T98 542T97 586T97 603Q94 622 83 628T38 637H20V660Q20 683 22 683L32 684Q42 685 61 686T98 688Q115 689 135 690T165 693T176 694H179V463L180 233L240 287Q300 341 304 347Q310 356 310 364Q310 383 289 385H284V431H293Q308 428 412 428Q475 428 484 431H489V385H476Q407 380 360 341Q286 278 286 274Q286 273 349 181T420 79Q434 60 451 53T500 46H511V0H505Q496 3 418 3Q322 3 307 0H299V46H306Q330 48 330 65Q330 72 326 79Q323 84 276 153T228 222L176 176V120V84Q176 65 178 59T189 49Q210 46 238 46H254V0H246Q231 3 137 3T28 0H20V46H36Z"/>
+        </defs>
+
+  <!-- Opaque warm-alabaster paper background -->
+  <rect x="0" y="0" width="960" height="556" rx="12" fill="#faf9f5"/>
+
+  <!-- Header -->
+  <text x="28" y="34" fill="#1f1e1c" font-size="18" font-weight="600" font-family="'Instrument Serif', 'Noto Serif SC', 'PingFang SC', Georgia, serif">两条核心工程边界：Float16Module 精度契约与 Context Parallel 布局映射</text>
+  <text x="28" y="54" fill="#4e4b45" font-size="11" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif">外移 LM Head 必过 Float16Module 输出转换边界；CP 场景下仅聚合小张量 logp，并通过同参 repack 零通信回流系数</text>
+
+  <!-- ==================== ZONE A: FLOAT16MODULE DTYPE BOUNDARY ==================== -->
+  <rect x="24" y="72" width="912" height="208" rx="8" fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.9" fill-opacity="0.025" stroke-opacity="0.14"/>
+  <rect x="36" y="76" width="336" height="14" rx="2" fill="#faf9f5"/>
+  <text x="204" y="86" fill="#6b675e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">BOUNDARY 1 · FLOAT16MODULE DTYPE CONTRACT (MEGATRON-CORE)</text>
+
+  <!-- Row labels inside Zone A -->
+  <text x="40" y="138" fill="#a64b2c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">TRAP</text>
+  <text x="40" y="152" fill="#6b675e" font-size="8.5" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif">未补边界</text>
+
+  <text x="40" y="222" fill="#2b4c7e" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">FIX</text>
+  <text x="40" y="236" fill="#6b675e" font-size="8.5" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif">对称修复</text>
+
+  <!-- Arrows Zone A Row 1 (Trap) -->
+  <line x1="276" y1="136" x2="322" y2="136" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#rl-chunkloss-float16-cp-boundaries-arrow)"/>
+  <line x1="504" y1="136" x2="554" y2="136" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#rl-chunkloss-float16-cp-boundaries-arrow-accent)"/>
+
+  <!-- Arrows Zone A Row 2 (Fix) -->
+  <line x1="276" y1="224" x2="310" y2="224" stroke="#2b4c7e" stroke-width="1.2" marker-end="url(#rl-chunkloss-float16-cp-boundaries-arrow-link)"/>
+  <line x1="484" y1="224" x2="518" y2="224" stroke="#2b4c7e" stroke-width="1.2" marker-end="url(#rl-chunkloss-float16-cp-boundaries-arrow-link)"/>
+  <line x1="696" y1="224" x2="730" y2="224" stroke="#2b4c7e" stroke-width="1.2" marker-end="url(#rl-chunkloss-float16-cp-boundaries-arrow-link)"/>
+
+  <!-- Arrow labels Zone A -->
+  <rect x="280" y="114" width="38" height="14" rx="2" fill="#faf9f5"/>
+  <text x="299" y="124" fill="#4e4b45" font-size="7.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">BF16</text>
+
+  <rect x="510" y="114" width="38" height="14" rx="2" fill="#faf9f5"/>
+  <text x="529" y="124" fill="#a64b2c" font-size="7.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">FP32!</text>
+
+  <!-- Nodes Zone A Row 1 (Trap) -->
+  <rect x="108" y="104" width="168" height="64" rx="6" fill="#faf9f5"/>
+  <rect x="108" y="104" width="168" height="64" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <text x="192" y="128" fill="#1f1e1c" font-size="11.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">GPTModel (No Head)</text>
+  <text x="192" y="148" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">returns BF16 hidden</text>
+
+  <rect x="324" y="104" width="180" height="64" rx="6" fill="#faf9f5"/>
+  <rect x="324" y="104" width="180" height="64" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.05"/>
+  <text x="414" y="128" fill="#1f1e1c" font-size="11.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">Float16Module.forward</text>
+  <text x="414" y="148" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">float16_to_fp32(outputs)</text>
+
+  <rect x="556" y="104" width="360" height="64" rx="6" fill="#faf9f5"/>
+  <rect x="556" y="104" width="360" height="64" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+  <text x="736" y="126" fill="#a64b2c" font-size="11.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">External LM Head (FP32 H × BF16 W)</text>
+  <text x="736" y="148" fill="#4e4b45" font-size="9.5" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">CUDA F.linear 直接报错，或混合算子静默升 FP32 破坏训推一致</text>
+
+  <!-- Nodes Zone A Row 2 (Fix) -->
+  <rect x="108" y="192" width="168" height="64" rx="6" fill="#faf9f5"/>
+  <rect x="108" y="192" width="168" height="64" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.05"/>
+  <text x="192" y="216" fill="#1f1e1c" font-size="11.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">FP32 Hidden Output</text>
+  <text x="192" y="236" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">from Float16Module</text>
+
+  <rect x="312" y="192" width="172" height="64" rx="6" fill="#faf9f5"/>
+  <rect x="312" y="192" width="172" height="64" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1.1" fill-opacity="0.06"/>
+  <text x="398" y="216" fill="#2b4c7e" font-size="11.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">① Restore params_dtype</text>
+  <text x="398" y="236" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">FP32 → BF16 (lossless)</text>
+
+  <rect x="520" y="192" width="176" height="64" rx="6" fill="#faf9f5"/>
+  <rect x="520" y="192" width="176" height="64" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <text x="608" y="216" fill="#1f1e1c" font-size="11.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">LM Head GEMM</text>
+  <text x="608" y="236" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">BF16 × BF16 → BF16</text>
+
+  <rect x="732" y="192" width="184" height="64" rx="6" fill="#faf9f5"/>
+  <rect x="732" y="192" width="184" height="64" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1.1" fill-opacity="0.06"/>
+  <text x="824" y="216" fill="#2b4c7e" font-size="11.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">② Explicit .float()</text>
+  <text x="824" y="236" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">FP32 logits → CE / bitwise</text>
+
+  <!-- ==================== ZONE B: CONTEXT PARALLEL + CHUNK ==================== -->
+  <rect x="24" y="304" width="912" height="228" rx="8" fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.9" fill-opacity="0.025" stroke-opacity="0.14"/>
+  <rect x="36" y="308" width="408" height="14" rx="2" fill="#faf9f5"/>
+  <text x="240" y="318" fill="#6b675e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">BOUNDARY 2 · CONTEXT PARALLEL (CP) × CHUNK ORTHOGONAL SLICING (VERL)</text>
+
+  <!-- Connectors Zone B -->
+  <!-- B1 -> B2 -->
+  <line x1="216" y1="384" x2="254" y2="384" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#rl-chunkloss-float16-cp-boundaries-arrow)"/>
+  <!-- B2 -> B3 -->
+  <line x1="452" y1="384" x2="494" y2="384" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#rl-chunkloss-float16-cp-boundaries-arrow)"/>
+  <!-- B3 -> B4 -->
+  <line x1="692" y1="384" x2="730" y2="384" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#rl-chunkloss-float16-cp-boundaries-arrow)"/>
+  <!-- B4 -> B5 (Repack return loop) -->
+  <path d="M 824,424 V 476 Q 824,484 816,484 H 678" fill="none" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#rl-chunkloss-float16-cp-boundaries-arrow-accent)"/>
+  <!-- B5 -> B2 (Local coeff back into Pass B chunks) -->
+  <path d="M 432,484 H 362 Q 354,484 354,476 V 426" fill="none" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#rl-chunkloss-float16-cp-boundaries-arrow-accent)"/>
+
+  <!-- Arrow labels Zone B -->
+  <rect x="456" y="362" width="36" height="14" rx="2" fill="#faf9f5"/>
+  <text x="474" y="372" fill="#4e4b45" font-size="7.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">LOGP</text>
+
+  <rect x="698" y="464" width="108" height="14" rx="2" fill="#faf9f5"/>
+  <g transform="translate(733.076,474.306) scale(0.0095,-0.0095)" fill="#a64b2c" stroke="none"><use href="#rl-chunkloss-float16-cp-boundaries-g0"/><g transform="translate(466,-150) scale(0.707)"><use href="#rl-chunkloss-float16-cp-boundaries-g1"/></g><g transform="translate(1049,0)"><use href="#rl-chunkloss-float16-cp-boundaries-g2"/></g><g transform="translate(1993.8,0)"><g data-mjx-texclass="ORD"><use href="#rl-chunkloss-float16-cp-boundaries-g3"/></g><g transform="translate(755,363) scale(0.707)" data-mjx-texclass="ORD"><use href="#rl-chunkloss-float16-cp-boundaries-g4"/><g transform="translate(429,0)"><use href="#rl-chunkloss-float16-cp-boundaries-g5"/></g><g transform="translate(1207,0)"><use href="#rl-chunkloss-float16-cp-boundaries-g6"/></g></g></g></g>
+
+  <rect x="364" y="464" width="60" height="14" rx="2" fill="#faf9f5"/>
+  <text x="394" y="474" fill="#a64b2c" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">0 COMM</text>
+
+  <!-- Nodes Zone B Top Row (y=344..424) -->
+  <rect x="44" y="344" width="172" height="80" rx="6" fill="#faf9f5"/>
+  <rect x="44" y="344" width="172" height="80" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <text x="130" y="368" fill="#1f1e1c" font-size="11.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">Local CP Packed Seq</text>
+  <g transform="translate(114.052,390.43) scale(0.0105,-0.0105)" fill="#1f1e1c" stroke="none"><use href="#rl-chunkloss-float16-cp-boundaries-g7"/><g transform="translate(278,0)"><use href="#rl-chunkloss-float16-cp-boundaries-g8"/></g><g transform="translate(778,0)"><use href="#rl-chunkloss-float16-cp-boundaries-g9"/></g><g transform="translate(1056,0)"></g><g transform="translate(1500.7,0)"><use href="#rl-chunkloss-float16-cp-boundaries-g6"/><g transform="translate(502,-150) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#rl-chunkloss-float16-cp-boundaries-g10"/><use href="#rl-chunkloss-float16-cp-boundaries-g11" transform="translate(444,0)"/></g></g></g><g transform="translate(2759.8,0)"><use href="#rl-chunkloss-float16-cp-boundaries-g12"/></g></g>
+  <text x="130" y="410" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">zigzag or contiguous</text>
+
+  <rect x="256" y="344" width="196" height="80" rx="6" fill="#faf9f5"/>
+  <rect x="256" y="344" width="196" height="80" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <text x="354" y="368" fill="#1f1e1c" font-size="11.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">N Local Chunks (Head)</text>
+  <g transform="translate(317.965,390.314) scale(0.01,-0.01)" fill="#1f1e1c" stroke="none"><use href="#rl-chunkloss-float16-cp-boundaries-g6"/><g transform="translate(502,-150) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#rl-chunkloss-float16-cp-boundaries-g10"/><use href="#rl-chunkloss-float16-cp-boundaries-g11" transform="translate(444,0)"/></g></g><g data-mjx-texclass="ORD" transform="translate(1259.1,0)"><use href="#rl-chunkloss-float16-cp-boundaries-g13"/></g><g transform="translate(1759.1,0)"><use href="#rl-chunkloss-float16-cp-boundaries-g14"/></g><g transform="translate(2647.1,0)"></g><g transform="translate(2925.1,0)"><use href="#rl-chunkloss-float16-cp-boundaries-g11"/><use href="#rl-chunkloss-float16-cp-boundaries-g15" transform="translate(556,0)"/><use href="#rl-chunkloss-float16-cp-boundaries-g16" transform="translate(1000,0)"/><use href="#MJX-3-TEX-N-20" transform="translate(1392,0)"/><use href="#rl-chunkloss-float16-cp-boundaries-g10" transform="translate(1642,0)"/><use href="#rl-chunkloss-float16-cp-boundaries-g17" transform="translate(2086,0)"/><use href="#rl-chunkloss-float16-cp-boundaries-g18" transform="translate(2642,0)"/><use href="#rl-chunkloss-float16-cp-boundaries-g19" transform="translate(3198,0)"/><use href="#rl-chunkloss-float16-cp-boundaries-g20" transform="translate(3754,0)"/></g></g>
+  <text x="354" y="410" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">logits never CP-gathered</text>
+
+  <rect x="496" y="344" width="196" height="80" rx="6" fill="#faf9f5"/>
+  <rect x="496" y="344" width="196" height="80" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.06"/>
+  <text x="594" y="368" fill="#1f1e1c" font-size="11.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">CP All-Gather LogP</text>
+  <text x="594" y="388" fill="#2b4c7e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">postprocess_packed_seqs</text>
+  <text x="594" y="408" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">~1 MB · remote detached</text>
+
+  <rect x="732" y="344" width="184" height="80" rx="6" fill="#faf9f5"/>
+  <rect x="732" y="344" width="184" height="80" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <text x="824" y="368" fill="#1f1e1c" font-size="11.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">Full-Seq ppo_loss</text>
+  <text x="824" y="388" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">all CP ranks same value</text>
+  <text x="824" y="408" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">cross-token stats exact</text>
+
+  <!-- Node B5: Same-Param Repack (Focal 2) -->
+  <rect x="432" y="452" width="244" height="64" rx="6" fill="#faf9f5"/>
+  <rect x="432" y="452" width="244" height="64" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+  <text x="554" y="476" fill="#a64b2c" font-size="11.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">Same-Param Repack (No Hand Slicing)</text>
+  <text x="554" y="496" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">preprocess_packed_seqs / thd_engine</text>
+</svg>

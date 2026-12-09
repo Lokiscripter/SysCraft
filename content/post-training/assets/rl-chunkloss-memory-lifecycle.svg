@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" role="img" aria-labelledby="chunkloss-mem-title chunkloss-mem-desc" id="rl-chunkloss-memory-lifecycle-root">
+  <title id="chunkloss-mem-title">RL ChunkLoss Peak Memory Comparison</title>
+  <desc id="chunkloss-mem-desc">Stacked bar chart comparing last pipeline stage per-rank peak LM Head memory across Baseline, Level 1 chunked forward, and Level 2 early backward under three RL workloads.</desc>
+  <defs>
+    <!-- MATH_DEFS -->
+  
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="rl-chunkloss-memory-lifecycle-g0" d="M131 289Q131 321 147 354T203 415T300 442Q362 442 390 415T419 355Q419 323 402 308T364 292Q351 292 340 300T328 326Q328 342 337 354T354 372T367 378Q368 378 368 379Q368 382 361 388T336 399T297 405Q249 405 227 379T204 326Q204 301 223 291T278 274T330 259Q396 230 396 163Q396 135 385 107T352 51T289 7T195 -10Q118 -10 86 19T53 87Q53 126 74 143T118 160Q133 160 146 151T160 120Q160 94 142 76T111 58Q109 57 108 57T107 55Q108 52 115 47T146 34T201 27Q237 27 263 38T301 66T318 97T323 122Q323 150 302 164T254 181T195 196T148 231Q131 256 131 289Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g1" d="M370 305T349 305T313 320T297 358Q297 381 312 396Q317 401 317 402T307 404Q281 408 258 408Q209 408 178 376Q131 329 131 219Q131 137 162 90Q203 29 272 29Q313 29 338 55T374 117Q376 125 379 127T395 129H409Q415 123 415 120Q415 116 411 104T395 71T366 33T318 2T249 -11Q163 -11 99 53T34 214Q34 318 99 383T250 448T370 421T404 357Q404 334 387 320Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g2" d="M36 -148H50Q89 -148 97 -134V-126Q97 -119 97 -107T97 -77T98 -38T98 6T98 55T98 106Q98 140 98 177T98 243T98 296T97 335T97 351Q94 370 83 376T38 385H20V408Q20 431 22 431L32 432Q42 433 61 434T98 436Q115 437 135 438T165 441T176 442H179V416L180 390L188 397Q247 441 326 441Q407 441 464 377T522 216Q522 115 457 52T310 -11Q242 -11 190 33L182 40V-45V-101Q182 -128 184 -134T195 -145Q216 -148 244 -148H260V-194H252L228 -193Q205 -192 178 -192T140 -191Q37 -191 28 -194H20V-148H36ZM424 218Q424 292 390 347T305 402Q234 402 182 337V98Q222 26 294 26Q345 26 384 80T424 218Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g3" d="M56 347Q56 360 70 367H707Q722 359 722 347Q722 336 708 328L390 327H72Q56 332 56 347ZM56 153Q56 168 72 173H708Q722 163 722 153Q722 140 707 133H70Q56 140 56 153Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g4" d="M213 578L200 573Q186 568 160 563T102 556H83V602H102Q149 604 189 617T245 641T273 663Q275 666 285 666Q294 666 302 660V361L303 61Q310 54 315 52T339 48T401 46H427V0H416Q395 3 257 3Q121 3 100 0H88V46H114Q136 46 152 46T177 47T193 50T201 52T207 57T213 61V578Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g5" d="M42 313Q42 476 123 571T303 666Q372 666 402 630T432 550Q432 525 418 510T379 495Q356 495 341 509T326 548Q326 592 373 601Q351 623 311 626Q240 626 194 566Q147 500 147 364L148 360Q153 366 156 373Q197 433 263 433H267Q313 433 348 414Q372 400 396 374T435 317Q456 268 456 210V192Q456 169 451 149Q440 90 387 34T253 -22Q225 -22 199 -14T143 16T92 75T56 172T42 313ZM257 397Q227 397 205 380T171 335T154 278T148 216Q148 133 160 97T198 39Q222 21 251 21Q302 21 329 59Q342 77 347 104T352 209Q352 289 347 316T329 361Q302 397 257 397Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g6" d="M127 463Q100 463 85 480T69 524Q69 579 117 622T233 665Q268 665 277 664Q351 652 390 611T430 522Q430 470 396 421T302 350L299 348Q299 347 308 345T337 336T375 315Q457 262 457 175Q457 96 395 37T238 -22Q158 -22 100 21T42 130Q42 158 60 175T105 193Q133 193 151 175T169 130Q169 119 166 110T159 94T148 82T136 74T126 70T118 67L114 66Q165 21 238 21Q293 21 321 74Q338 107 338 175V195Q338 290 274 322Q259 328 213 329L171 330L168 332Q166 335 166 348Q166 366 174 366Q202 366 232 371Q266 376 294 413T322 525V533Q322 590 287 612Q265 626 240 626Q208 626 181 615T143 592T132 580H135Q138 579 143 578T153 573T165 566T175 555T183 540T186 520Q186 498 172 481T127 463Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g7" d="M70 417T70 494T124 618T248 666Q319 666 374 624T429 515Q429 485 418 459T392 417T361 389T335 371T324 363L338 354Q352 344 366 334T382 323Q457 264 457 174Q457 95 399 37T249 -22Q159 -22 101 29T43 155Q43 263 172 335L154 348Q133 361 127 368Q70 417 70 494ZM286 386L292 390Q298 394 301 396T311 403T323 413T334 425T345 438T355 454T364 471T369 491T371 513Q371 556 342 586T275 624Q268 625 242 625Q201 625 165 599T128 534Q128 511 141 492T167 463T217 431Q224 426 228 424L286 386ZM250 21Q308 21 350 55T392 137Q392 154 387 169T375 194T353 216T330 234T301 253T274 270Q260 279 244 289T218 306L210 311Q204 311 181 294T133 239T107 157Q107 98 150 60T250 21Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g8" d="M462 0Q444 3 333 3Q217 3 199 0H190V46H221Q241 46 248 46T265 48T279 53T286 61Q287 63 287 115V165H28V211L179 442Q332 674 334 675Q336 677 355 677H373L379 671V211H471V165H379V114Q379 73 379 66T385 54Q393 47 442 46H471V0H462ZM293 211V545L74 212L183 211H293Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g9" d="M78 35T78 60T94 103T137 121Q165 121 187 96T210 8Q210 -27 201 -60T180 -117T154 -158T130 -185T117 -194Q113 -194 104 -185T95 -172Q95 -168 106 -156T131 -126T157 -76T173 -3V9L172 8Q170 7 167 6T161 3T152 1T140 0Q113 0 96 17Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g10" d="M52 648Q52 670 65 683H76Q118 680 181 680Q299 680 320 683H330Q336 677 336 674T334 656Q329 641 325 637H304Q282 635 274 635Q245 630 242 620Q242 618 271 369T301 118L374 235Q447 352 520 471T595 594Q599 601 599 609Q599 633 555 637Q537 637 537 648Q537 649 539 661Q542 675 545 679T558 683Q560 683 570 683T604 682T668 681Q737 681 755 683H762Q769 676 769 672Q769 655 760 640Q757 637 743 637Q730 636 719 635T698 630T682 623T670 615T660 608T652 599T645 592L452 282Q272 -9 266 -16Q263 -18 259 -21L241 -22H234Q216 -22 216 -15Q213 -9 177 305Q139 623 138 626Q133 637 76 637H59Q52 642 52 648Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g11" d="M423 750Q432 750 438 744T444 730Q444 725 271 248T92 -240Q85 -250 75 -250Q68 -250 62 -245T56 -231Q56 -221 230 257T407 740Q411 750 423 750Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g12" d="M36 443Q37 448 46 558T55 671V677H666V671Q667 666 676 556T685 443V437H645V443Q645 445 642 478T631 544T610 593Q593 614 555 625Q534 630 478 630H451H443Q417 630 414 618Q413 616 413 339V63Q420 53 439 50T528 46H558V0H545L361 3Q186 1 177 0H164V46H194Q264 46 283 49T309 63V339V550Q309 620 304 625T271 630H244H224Q154 630 119 601Q101 585 93 554T81 486T76 443V437H36V443Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g13" d="M130 622Q123 629 119 631T103 634T60 637H27V683H214Q237 683 276 683T331 684Q419 684 471 671T567 616Q624 563 624 489Q624 421 573 372T451 307Q429 302 328 301H234V181Q234 62 237 58Q245 47 304 46H337V0H326Q305 3 182 3Q47 3 38 0H27V46H60Q102 47 111 49T130 61V622ZM507 488Q507 514 506 528T500 564T483 597T450 620T397 635Q385 637 307 637H286Q237 637 234 628Q231 624 231 483V342H302H339Q390 342 423 349T481 382Q507 411 507 488Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g14" d="M55 458Q56 460 72 567L88 674Q88 676 108 676H128V672Q128 662 143 655T195 646T364 644H485V605L417 512Q408 500 387 472T360 435T339 403T319 367T305 330T292 284T284 230T278 162T275 80Q275 66 275 52T274 28V19Q270 2 255 -10T221 -22Q210 -22 200 -19T179 0T168 40Q168 198 265 368Q285 400 349 489L395 552H302Q128 552 119 546Q113 543 108 522T98 479L95 458V455H55V458Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g15" d="M352 287Q304 211 232 211Q154 211 104 270T44 396Q42 412 42 436V444Q42 537 111 606Q171 666 243 666Q245 666 249 666T257 665H261Q273 665 286 663T323 651T370 619T413 560Q456 472 456 334Q456 194 396 97Q361 41 312 10T208 -22Q147 -22 108 7T68 93T121 149Q143 149 158 135T173 96Q173 78 164 65T148 49T135 44L131 43Q131 41 138 37T164 27T206 22H212Q272 22 313 86Q352 142 352 280V287ZM244 248Q292 248 321 297T351 430Q351 508 343 542Q341 552 337 562T323 588T293 615T246 625Q208 625 181 598Q160 576 154 546T147 441Q147 358 152 329T172 282Q197 248 244 248Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g16" d="M137 683Q138 683 209 688T282 694Q294 694 294 685Q294 674 258 534Q220 386 220 383Q220 381 227 388Q288 442 357 442Q411 442 444 415T478 336Q478 285 440 178T402 50Q403 36 407 31T422 26Q450 26 474 56T513 138Q516 149 519 151T535 153Q555 153 555 145Q555 144 551 130Q535 71 500 33Q466 -10 419 -10H414Q367 -10 346 17T325 74Q325 90 361 192T398 345Q398 404 354 404H349Q266 404 205 306L198 293L164 158Q132 28 127 16Q114 -11 83 -11Q69 -11 59 -2T48 16Q48 30 121 320L195 616Q195 629 188 632T149 637H128Q122 643 122 645T124 664Q129 683 137 683Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g17" d="M164 157Q164 133 148 117T109 101H102Q148 22 224 22Q294 22 326 82Q345 115 345 210Q345 313 318 349Q292 382 260 382H254Q176 382 136 314Q132 307 129 306T114 304Q97 304 95 310Q93 314 93 485V614Q93 664 98 664Q100 666 102 666Q103 666 123 658T178 642T253 634Q324 634 389 662Q397 666 402 666Q410 666 410 648V635Q328 538 205 538Q174 538 149 544L139 546V374Q158 388 169 396T205 412T256 420Q337 420 393 355T449 201Q449 109 385 44T229 -22Q148 -22 99 32T50 154Q50 178 61 192T84 210T107 214Q132 214 148 197T164 157Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g18" d="M109 429Q82 429 66 447T50 491Q50 562 103 614T235 666Q326 666 387 610T449 465Q449 422 429 383T381 315T301 241Q265 210 201 149L142 93L218 92Q375 92 385 97Q392 99 409 186V189H449V186Q448 183 436 95T421 3V0H50V19V31Q50 38 56 46T86 81Q115 113 136 137Q145 147 170 174T204 211T233 244T261 278T284 308T305 340T320 369T333 401T340 431T343 464Q343 527 309 573T212 619Q179 619 154 602T119 569T109 550Q109 549 114 549Q132 549 151 535T170 489Q170 464 154 447T109 429Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g19" d="M96 585Q152 666 249 666Q297 666 345 640T423 548Q460 465 460 320Q460 165 417 83Q397 41 362 16T301 -15T250 -22Q224 -22 198 -16T137 16T82 83Q39 165 39 320Q39 494 96 585ZM321 597Q291 629 250 629Q208 629 178 597Q153 571 145 525T137 333Q137 175 145 125T181 46Q209 16 250 16Q290 16 318 46Q347 76 354 130T362 333Q362 478 354 524T321 597Z"/>
+          <path id="rl-chunkloss-memory-lifecycle-g20" d="M234 637Q231 637 226 637Q201 637 196 638T191 649Q191 676 202 682Q204 683 299 683Q376 683 387 683T401 677Q612 181 616 168L670 381Q723 592 723 606Q723 633 659 637Q635 637 635 648Q635 650 637 660Q641 676 643 679T653 683Q656 683 684 682T767 680Q817 680 843 681T873 682Q888 682 888 672Q888 650 880 642Q878 637 858 637Q787 633 769 597L620 7Q618 0 599 0Q585 0 582 2Q579 5 453 305L326 604L261 344Q196 88 196 79Q201 46 268 46H278Q284 41 284 38T282 19Q278 6 272 0H259Q228 2 151 2Q123 2 100 2T63 2T46 1Q31 1 31 10Q31 14 34 26T39 40Q41 46 62 46Q130 49 150 85Q154 91 221 362L289 634Q287 635 234 637Z"/>
+        </defs>
+
+  <!-- Opaque warm-alabaster paper background -->
+  <rect x="0" y="0" width="960" height="520" rx="12" fill="#faf9f5"/>
+
+  <!-- Header -->
+  <text x="28" y="34" fill="#1f1e1c" font-size="18" font-weight="600" font-family="'Instrument Serif', 'Noto Serif SC', 'PingFang SC', Georgia, serif">尾 PP Stage 单卡 LM Head 峰值显存对比（Level 0 vs Level 1 vs Level 2）</text>
+  <text x="28" y="54" fill="#4e4b45" font-size="10.5" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif">公开大词表长序列基线（词表/隐藏维 7.4× 杠杆，BF16）：</text>
+  <g transform="translate(292,52.43) scale(0.0105,-0.0105)" fill="#4e4b45" stroke="none"><use href="#rl-chunkloss-memory-lifecycle-g0"/><g transform="translate(502,-150) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#rl-chunkloss-memory-lifecycle-g1"/><use href="#rl-chunkloss-memory-lifecycle-g2" transform="translate(444,0)"/></g></g><g transform="translate(1536.9,0)"><use href="#rl-chunkloss-memory-lifecycle-g3"/></g><g transform="translate(2592.7,0)"><use href="#rl-chunkloss-memory-lifecycle-g4"/><use href="#rl-chunkloss-memory-lifecycle-g5" transform="translate(500,0)"/><use href="#rl-chunkloss-memory-lifecycle-g6" transform="translate(1000,0)"/><use href="#rl-chunkloss-memory-lifecycle-g7" transform="translate(1500,0)"/><use href="#rl-chunkloss-memory-lifecycle-g8" transform="translate(2000,0)"/></g><g transform="translate(5092.7,0)"><use href="#rl-chunkloss-memory-lifecycle-g9"/></g><g transform="translate(5370.7,0)"></g><g transform="translate(5815.3,0)"><use href="#rl-chunkloss-memory-lifecycle-g10"/></g><g data-mjx-texclass="ORD" transform="translate(6584.3,0)"><use href="#rl-chunkloss-memory-lifecycle-g11"/></g><g data-mjx-texclass="ORD" transform="translate(7084.3,0)"><use href="#rl-chunkloss-memory-lifecycle-g12"/><use href="#rl-chunkloss-memory-lifecycle-g13" transform="translate(722,0)"/></g><g transform="translate(8765.1,0)"><use href="#rl-chunkloss-memory-lifecycle-g3"/></g><g transform="translate(9820.9,0)"><use href="#rl-chunkloss-memory-lifecycle-g6"/><use href="#rl-chunkloss-memory-lifecycle-g14" transform="translate(500,0)"/><use href="#rl-chunkloss-memory-lifecycle-g15" transform="translate(1000,0)"/><use href="#rl-chunkloss-memory-lifecycle-g7" transform="translate(1500,0)"/><use href="#rl-chunkloss-memory-lifecycle-g8" transform="translate(2000,0)"/></g><g transform="translate(12320.9,0)"><use href="#rl-chunkloss-memory-lifecycle-g9"/></g><g transform="translate(12598.9,0)"></g><g transform="translate(13043.6,0)"><use href="#rl-chunkloss-memory-lifecycle-g16"/></g><g transform="translate(13897.3,0)"><use href="#rl-chunkloss-memory-lifecycle-g3"/></g><g transform="translate(14953.1,0)"><use href="#rl-chunkloss-memory-lifecycle-g17"/><use href="#rl-chunkloss-memory-lifecycle-g4" transform="translate(500,0)"/><use href="#rl-chunkloss-memory-lifecycle-g18" transform="translate(1000,0)"/><use href="#rl-chunkloss-memory-lifecycle-g19" transform="translate(1500,0)"/></g><g transform="translate(16953.1,0)"><use href="#rl-chunkloss-memory-lifecycle-g9"/></g><g transform="translate(17231.1,0)"></g><g transform="translate(17675.8,0)"><use href="#rl-chunkloss-memory-lifecycle-g20"/></g><g transform="translate(18841.6,0)"><use href="#rl-chunkloss-memory-lifecycle-g3"/></g><g transform="translate(19897.3,0)"><use href="#rl-chunkloss-memory-lifecycle-g7"/></g></g>
+
+  <!-- Plot Area: x=80..920 (w=840), y=88..392 (h=304 -> 8 GiB => 38 px/GiB) -->
+  <!-- Y-axis gridlines (0, 2, 4, 6, 8 GiB) -->
+  <line x1="80" y1="88" x2="920" y2="88" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.08"/>
+  <line x1="80" y1="164" x2="920" y2="164" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.08"/>
+  <line x1="80" y1="240" x2="920" y2="240" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.08"/>
+  <line x1="80" y1="316" x2="920" y2="316" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.08"/>
+
+  <!-- Y-axis & X-axis lines -->
+  <line x1="80" y1="84" x2="80" y2="392" stroke="#1f1e1c" stroke-width="1" stroke-opacity="0.28"/>
+  <line x1="80" y1="392" x2="920" y2="392" stroke="#1f1e1c" stroke-width="1" stroke-opacity="0.32"/>
+
+  <!-- Y-axis tick labels -->
+  <text x="72" y="92" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">8 GiB</text>
+  <text x="72" y="168" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">6 GiB</text>
+  <text x="72" y="244" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">4 GiB</text>
+  <text x="72" y="320" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">2 GiB</text>
+  <text x="72" y="396" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">0</text>
+
+  <!-- Vertical cluster dividers -->
+  <line x1="360" y1="88" x2="360" y2="432" stroke="#1f1e1c" stroke-width="0.8" stroke-dasharray="3,3" stroke-opacity="0.10"/>
+  <line x1="640" y1="88" x2="640" y2="432" stroke="#1f1e1c" stroke-width="0.8" stroke-dasharray="3,3" stroke-opacity="0.10"/>
+
+  <!-- ================= CLUSTER 1: m=1, Entropy=Off (x=112..328) ================= -->
+  <!-- Bar 1: Baseline = 3.48 GiB (FP32 CE saved 2.32 = 88px [304..392], BF16 logits peak 1.16 = 44px [260..304]) -->
+  <rect x="112" y="304" width="60" height="88" fill="#4e4b45" stroke="#4e4b45" stroke-width="1" fill-opacity="0.16"/>
+  <rect x="112" y="260" width="60" height="44" fill="#5e7a9b" stroke="#5e7a9b" stroke-width="1" fill-opacity="0.22"/>
+  <text x="142" y="252" fill="#4e4b45" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">3.48</text>
+  <text x="142" y="408" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Base</text>
+
+  <!-- Bar 2: Level 1 = 2.46 GiB (FP32 CE saved 2.32 = 88px [304..392], chunk BF16 0.14 = 5px [299..304]) -->
+  <rect x="192" y="304" width="60" height="88" fill="#4e4b45" stroke="#4e4b45" stroke-width="1" fill-opacity="0.16"/>
+  <rect x="192" y="298" width="60" height="6" fill="#5e7a9b" stroke="#5e7a9b" stroke-width="1" fill-opacity="0.28"/>
+  <text x="222" y="290" fill="#4e4b45" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">2.46</text>
+  <text x="222" y="408" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">L1</text>
+
+  <!-- Bar 3: Level 2 = 0.75 GiB (GradAcc 0.31 = 12px [380..392], chunk FP32 0.29 = 11px [369..380], chunk BF16 0.15 = 6px [363..369]) -->
+  <rect x="272" y="380" width="60" height="12" fill="#b8915a" stroke="#b8915a" stroke-width="1" fill-opacity="0.28"/>
+  <rect x="272" y="369" width="60" height="11" fill="#a64b2c" stroke="#a64b2c" stroke-width="1" fill-opacity="0.14"/>
+  <rect x="272" y="363" width="60" height="6" fill="#5e7a9b" stroke="#5e7a9b" stroke-width="1" fill-opacity="0.28"/>
+  <text x="302" y="355" fill="#a64b2c" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">0.75</text>
+  <text x="302" y="341" fill="#a64b2c" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">−78%</text>
+  <text x="302" y="408" fill="#a64b2c" font-size="9" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">L2</text>
+
+  <text x="222" y="432" fill="#1f1e1c" font-size="11.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">单流 · 无熵正则 (m=1)</text>
+  <text x="222" y="448" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">L1 消瞬态峰值 · L2 消 CE saved</text>
+
+  <!-- ================= CLUSTER 2: m=1, Entropy Coeff > 0 (x=392..608) ================= -->
+  <!-- Bar 4: Baseline = 6.96 GiB (3x FP32 saved = 264px [128..392]) -->
+  <rect x="392" y="128" width="60" height="264" fill="#4e4b45" stroke="#4e4b45" stroke-width="1" fill-opacity="0.16"/>
+  <text x="422" y="120" fill="#4e4b45" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">6.96</text>
+  <text x="422" y="256" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">3× FP32</text>
+  <text x="422" y="270" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">saved</text>
+  <text x="422" y="408" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Base</text>
+
+  <!-- Bar 5: Level 1 = 7.10 GiB (3x FP32 saved intact 264px [128..392] + chunk BF16 6px [122..128]) -->
+  <rect x="472" y="128" width="60" height="264" fill="#4e4b45" stroke="#4e4b45" stroke-width="1" fill-opacity="0.16"/>
+  <rect x="472" y="122" width="60" height="6" fill="#5e7a9b" stroke="#5e7a9b" stroke-width="1" fill-opacity="0.28"/>
+  <text x="502" y="114" fill="#4e4b45" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">7.10</text>
+  <text x="502" y="408" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">L1</text>
+
+  <!-- Bar 6: Level 2 = 1.33 GiB (GradAcc 12px [380..392], chunk 3xFP32 33px [347..380], chunk BF16 6px [341..347]) -->
+  <rect x="552" y="380" width="60" height="12" fill="#b8915a" stroke="#b8915a" stroke-width="1" fill-opacity="0.28"/>
+  <rect x="552" y="347" width="60" height="33" fill="#a64b2c" stroke="#a64b2c" stroke-width="1" fill-opacity="0.14"/>
+  <rect x="552" y="341" width="60" height="6" fill="#5e7a9b" stroke="#5e7a9b" stroke-width="1" fill-opacity="0.28"/>
+  <text x="582" y="333" fill="#a64b2c" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">1.33</text>
+  <text x="582" y="319" fill="#a64b2c" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">−81%</text>
+  <text x="582" y="408" fill="#a64b2c" font-size="9" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">L2</text>
+
+  <text x="502" y="432" fill="#1f1e1c" font-size="11.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">单流 · 可微熵正则 (coeff&gt;0)</text>
+  <text x="502" y="448" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">L1 无法减省 · 必须 L2 释放</text>
+
+  <!-- ================= CLUSTER 3: m=4 MTP, Main Stream (x=672..888) ================= -->
+  <!-- Bar 7: Baseline = 6.96 GiB (FP32 CE saved 2.32 = 88px [304..392], 4-stream BF16 view 4.64 = 176px [128..304]) -->
+  <rect x="672" y="304" width="60" height="88" fill="#4e4b45" stroke="#4e4b45" stroke-width="1" fill-opacity="0.16"/>
+  <rect x="672" y="128" width="60" height="176" fill="#5e7a9b" stroke="#5e7a9b" stroke-width="1" fill-opacity="0.22"/>
+  <text x="702" y="120" fill="#4e4b45" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">6.96</text>
+  <text x="702" y="212" fill="#2b4c7e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">4-stream</text>
+  <text x="702" y="226" fill="#2b4c7e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">view held</text>
+  <text x="702" y="408" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Base</text>
+
+  <!-- Bar 8: Level 1 = 2.62 GiB (main hidden 0.16 = 6px [386..392], FP32 CE saved 2.32 = 88px [298..386], chunk BF16 0.14 = 6px [292..298]) -->
+  <rect x="752" y="386" width="60" height="6" fill="#b8915a" stroke="#b8915a" stroke-width="1" fill-opacity="0.28"/>
+  <rect x="752" y="298" width="60" height="88" fill="#4e4b45" stroke="#4e4b45" stroke-width="1" fill-opacity="0.16"/>
+  <rect x="752" y="292" width="60" height="6" fill="#5e7a9b" stroke="#5e7a9b" stroke-width="1" fill-opacity="0.28"/>
+  <text x="782" y="284" fill="#4e4b45" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">2.62</text>
+  <text x="782" y="270" fill="#2b4c7e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">−62% · −75% FLOPs</text>
+  <text x="782" y="408" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">L1</text>
+
+  <!-- Bar 9: Level 2 = 0.90 GiB (GradAcc+hidden 0.47 = 18px [374..392], chunk FP32 0.29 = 11px [363..374], chunk BF16 0.14 = 5px [358..363]) -->
+  <rect x="832" y="374" width="60" height="18" fill="#b8915a" stroke="#b8915a" stroke-width="1" fill-opacity="0.28"/>
+  <rect x="832" y="363" width="60" height="11" fill="#a64b2c" stroke="#a64b2c" stroke-width="1" fill-opacity="0.14"/>
+  <rect x="832" y="358" width="60" height="5" fill="#5e7a9b" stroke="#5e7a9b" stroke-width="1" fill-opacity="0.28"/>
+  <text x="862" y="350" fill="#a64b2c" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">0.90</text>
+  <text x="862" y="336" fill="#a64b2c" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">−87%</text>
+  <text x="862" y="408" fill="#a64b2c" font-size="9" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">L2</text>
+
+  <text x="782" y="432" fill="#1f1e1c" font-size="11.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">多流 MTP 仅训主流 (m=4)</text>
+  <text x="782" y="448" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">head 前切主流即拿 4.34 GiB</text>
+
+  <!-- Legend Strip -->
+  <line x1="28" y1="472" x2="932" y2="472" stroke="#d4cfc4" stroke-width="0.9"/>
+
+  <rect x="28" y="486" width="12" height="12" fill="#5e7a9b" stroke="#5e7a9b" stroke-width="1" fill-opacity="0.22"/>
+  <text x="46" y="496" fill="#4e4b45" font-size="9.5" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif">BF16 Logits（含多流 view 驻留）</text>
+
+  <rect x="236" y="486" width="12" height="12" fill="#4e4b45" stroke="#4e4b45" stroke-width="1" fill-opacity="0.16"/>
+  <text x="254" y="496" fill="#4e4b45" font-size="9.5" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif">FP32 Saved（CE / Entropy 全序列驻留）</text>
+
+  <rect x="480" y="486" width="12" height="12" fill="#a64b2c" stroke="#a64b2c" stroke-width="1" fill-opacity="0.14"/>
+  <text x="498" y="496" fill="#4e4b45" font-size="9.5" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif">L2 逐块瞬态 FP32 Saved（1/N）</text>
+
+  <rect x="684" y="486" width="12" height="12" fill="#b8915a" stroke="#b8915a" stroke-width="1" fill-opacity="0.28"/>
+  <text x="702" y="496" fill="#4e4b45" font-size="9.5" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif">GradAccumulator + 主流拷贝（hidden 维常驻）</text>
+</svg>
