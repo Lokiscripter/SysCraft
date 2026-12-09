@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 496" width="960" height="496" xmlns="http://www.w3.org/2000/svg"
+           role="img" aria-labelledby="radix-tree-prefix-split-title radix-tree-prefix-split-desc" id="radix-tree-prefix-split-root">
+        <title id="radix-tree-prefix-split-title">SGLang RadixCache Prefix Match and _split_node</title>
+        <desc id="radix-tree-prefix-split-desc">Before-and-after tree comparison showing an incoming RadixKey [1, 2, 5, 6] partially matching TreeNode [1, 2, 3, 4], calling _split_node into shared prefix [1, 2] and suffix [3, 4] without copying GPU KV data, and inserting new leaf [5, 6].</desc>
+        <defs>
+      <style>#radix-tree-prefix-split-root { --color-paper:   #faf9f5;
+      --color-ink:     #1f1e1c;
+      --color-muted:   #4e4b45;
+      --color-accent:  #a64b2c;
+      --font-sans:     'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif SC', serif;
+      --font-mono:     'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      #radix-tree-prefix-split-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #radix-tree-prefix-split-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#radix-tree-prefix-split-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="radix-tree-prefix-split-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+          </marker>
+          <marker id="radix-tree-prefix-split-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+          </marker>
+          <marker id="radix-tree-prefix-split-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+          </marker>
+        </defs>
+
+        <!-- Opaque warm-alabaster paper background for dark-mode readability -->
+        <rect width="100%" height="100%" rx="8" fill="#faf9f5"/>
+
+        <!-- Zone 1: Before -->
+        <rect x="32" y="28" width="324" height="388" rx="8"
+              fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.12"/>
+        <rect x="48" y="32" width="236" height="16" rx="2" fill="#faf9f5"/>
+        <text x="166" y="43" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.14em">BEFORE · INITIAL RADIXCACHE</text>
+
+        <!-- Zone 2: After -->
+        <rect x="472" y="28" width="456" height="388" rx="8"
+              fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.12"/>
+        <rect x="488" y="32" width="256" height="16" rx="2" fill="#faf9f5"/>
+        <text x="616" y="43" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.14em">AFTER · _SPLIT_NODE + INSERT</text>
+
+        <!-- ==================== CONNECTORS (drawn before nodes) ==================== -->
+
+        <!-- Left Zone: root_L -> N1 -->
+        <line x1="194" y1="124" x2="194" y2="184" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#radix-tree-prefix-split-arrow)"/>
+        <rect x="204" y="148" width="96" height="16" rx="2" fill="#faf9f5"/>
+        <text x="252" y="159" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">CHILD_KEY = 1</text>
+
+        <!-- Left Zone: REQ_B -> N1 (compare) -->
+        <line x1="194" y1="324" x2="194" y2="264" stroke="#2b4c7e" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#radix-tree-prefix-split-arrow-link)"/>
+        <rect x="204" y="284" width="112" height="16" rx="2" fill="#faf9f5"/>
+        <text x="260" y="295" fill="#2b4c7e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">PREFIX_LEN = 2</text>
+
+        <!-- Center Transition: Zone 1 -> Zone 2 -->
+        <line x1="364" y1="224" x2="464" y2="224" stroke="#a64b2c" stroke-width="1.5" marker-end="url(#radix-tree-prefix-split-arrow-accent)"/>
+        <rect x="364" y="200" width="100" height="16" rx="2" fill="#faf9f5"/>
+        <text x="414" y="211" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">_SPLIT_NODE(2)</text>
+        <rect x="368" y="232" width="92" height="16" rx="2" fill="#faf9f5"/>
+        <text x="414" y="243" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">+ INSERT</text>
+
+        <!-- Right Zone: root_R -> N1a -->
+        <line x1="700" y1="124" x2="700" y2="184" stroke="#a64b2c" stroke-width="1.2" marker-end="url(#radix-tree-prefix-split-arrow-accent)"/>
+        <rect x="710" y="148" width="96" height="16" rx="2" fill="#faf9f5"/>
+        <text x="758" y="159" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">CHILD_KEY = 1</text>
+
+        <!-- Right Zone: N1a -> N1b (left fan attach x=656) -->
+        <path d="M 656,260 V 284 Q 656,292 648,292 H 598 Q 590,292 590,300 V 320"
+              fill="none" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#radix-tree-prefix-split-arrow)"/>
+        <rect x="484" y="300" width="96" height="16" rx="2" fill="#faf9f5"/>
+        <text x="532" y="311" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">CHILD_KEY = 3</text>
+
+        <!-- Right Zone: N1a -> N2 (right fan attach x=744) -->
+        <path d="M 744,260 V 284 Q 744,292 752,292 H 802 Q 810,292 810,300 V 320"
+              fill="none" stroke="#2b4c7e" stroke-width="1.2" marker-end="url(#radix-tree-prefix-split-arrow-link)"/>
+        <rect x="820" y="300" width="96" height="16" rx="2" fill="#faf9f5"/>
+        <text x="868" y="311" fill="#2b4c7e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">CHILD_KEY = 5</text>
+
+        <!-- ==================== NODES ==================== -->
+
+        <!-- Left root_L -->
+        <rect x="116" y="68" width="156" height="56" rx="6" fill="#faf9f5"/>
+        <rect x="116" y="68" width="156" height="56" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <rect x="124" y="74" width="36" height="12" rx="2" fill="none" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="142" y="83" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ROOT</text>
+        <text x="194" y="102" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" text-anchor="middle">root_node</text>
+        <text x="194" y="116" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">lock_ref=1 (pinned)</text>
+
+        <!-- Left N1 -->
+        <rect x="72" y="188" width="244" height="72" rx="6" fill="#faf9f5"/>
+        <rect x="72" y="188" width="244" height="72" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="80" y="194" width="68" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.45"/>
+        <text x="114" y="203" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">TREENODE N1</text>
+        <text x="194" y="226" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" text-anchor="middle">key: [1, 2, 3, 4]</text>
+        <text x="194" y="246" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">val:[p0..p3] · lock_ref=0</text>
+
+        <!-- Left Input REQ_B -->
+        <rect x="72" y="324" width="244" height="72" rx="6" fill="#faf9f5"/>
+        <rect x="72" y="324" width="244" height="72" rx="6" fill="#4e4b45" stroke="#6b675e" stroke-width="1" fill-opacity="0.08"/>
+        <rect x="80" y="330" width="52" height="12" rx="2" fill="none" stroke="#6b675e" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="106" y="339" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">RADIXKEY</text>
+        <text x="194" y="362" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" text-anchor="middle">新请求 B: [1, 2, 5, 6]</text>
+        <text x="194" y="382" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">key.match(page_size=1) → 2 &lt; 4</text>
+
+        <!-- Right root_R -->
+        <rect x="620" y="68" width="160" height="56" rx="6" fill="#faf9f5"/>
+        <rect x="620" y="68" width="160" height="56" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <rect x="628" y="74" width="36" height="12" rx="2" fill="none" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="646" y="83" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ROOT</text>
+        <text x="700" y="102" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" text-anchor="middle">root_node</text>
+        <text x="700" y="116" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">lock_ref=1 (pinned)</text>
+
+        <!-- Right N1a (Focal split prefix) -->
+        <rect x="572" y="188" width="256" height="72" rx="6" fill="#faf9f5"/>
+        <rect x="572" y="188" width="256" height="72" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+        <rect x="580" y="194" width="88" height="12" rx="2" fill="none" stroke="#a64b2c" stroke-width="0.8" stroke-opacity="0.55"/>
+        <text x="624" y="203" fill="#a64b2c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SHARED · SPLIT</text>
+        <text x="700" y="226" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" text-anchor="middle">新父节点 N1a: [1, 2]</text>
+        <text x="700" y="246" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">val:[p0,p1] · lock_ref=0 · hit+1</text>
+
+        <!-- Right N1b (Original suffix) -->
+        <rect x="488" y="324" width="204" height="72" rx="6" fill="#faf9f5"/>
+        <rect x="488" y="324" width="204" height="72" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="496" y="330" width="48" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.45"/>
+        <text x="520" y="339" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SUFFIX</text>
+        <text x="590" y="362" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" text-anchor="middle">原节点 N1b: [3, 4]</text>
+        <text x="590" y="382" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">val:[p2,p3] · lock_ref=0</text>
+
+        <!-- Right N2 (New branch) -->
+        <rect x="708" y="324" width="204" height="72" rx="6" fill="#faf9f5"/>
+        <rect x="708" y="324" width="204" height="72" rx="6" fill="#ffffff" stroke="#2b4c7e" stroke-width="1"/>
+        <rect x="716" y="330" width="56" height="12" rx="2" fill="none" stroke="#2b4c7e" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="744" y="339" fill="#2b4c7e" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">NEW LEAF</text>
+        <text x="810" y="362" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" text-anchor="middle">新分支 N2: [5, 6]</text>
+        <text x="810" y="382" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">val:[p4,p5] · lock_ref=0</text>
+
+        <!-- ==================== LEGEND ==================== -->
+        <line x1="32" y1="440" x2="928" y2="440" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.12"/>
+        <text x="32" y="470" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <rect x="108" y="458" width="12" height="12" rx="2" fill="#a64b2c" stroke="#a64b2c" stroke-width="1" fill-opacity="0.08"/>
+        <text x="128" y="469" fill="#4e4b45" font-size="12" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif">共享前缀分裂节点（KV 数据零拷贝）</text>
+
+        <rect x="356" y="458" width="12" height="12" rx="2" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.05"/>
+        <text x="376" y="469" fill="#4e4b45" font-size="12" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif">保留的原后缀子节点</text>
+
+        <rect x="524" y="458" width="12" height="12" rx="2" fill="#ffffff" stroke="#2b4c7e" stroke-width="1"/>
+        <text x="544" y="469" fill="#4e4b45" font-size="12" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif">新插入分支节点</text>
+
+        <rect x="668" y="458" width="12" height="12" rx="2" fill="#4e4b45" stroke="#6b675e" stroke-width="1" fill-opacity="0.08"/>
+        <text x="688" y="469" fill="#4e4b45" font-size="12" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif">待匹配 RadixKey 输入</text>
+      </svg>
