@@ -109,7 +109,7 @@ blockquote {
   width: 100%;
   max-width: var(--docs-container-max);
   margin: 0 auto;
-  padding-inline: clamp(20px, 3vw, 36px);
+  padding-inline: clamp(18px, 2.4vw, 32px);
 }
 
 .app-shell {

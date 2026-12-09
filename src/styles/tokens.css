@@ -10,10 +10,10 @@
 
   /* Layout geometry */
   --container-max: 1180px;
-  --docs-container-max: 1440px;
-  --sidebar-width: 268px;
-  --toc-width: 216px;
-  --prose-max: 840px;
+  --docs-container-max: 1620px;
+  --sidebar-width: clamp(256px, 19.5vw, 300px);
+  --toc-width: var(--sidebar-width);
+  --prose-max: 860px;
   --header-height: 62px;
   --radius-sm: 6px;
   --radius-md: 10px;

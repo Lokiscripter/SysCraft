@@ -242,19 +242,78 @@ export function renderMarkdown(
         rows: Array<Array<{ tokens: unknown[]; align: string | null }>>;
       },
     ) {
+      const headHtmls = header.map((cell) => this.parser.parseInline(cell.tokens));
+      const bodyHtmls = rows.map((row) =>
+        row.map((cell) => this.parser.parseInline(cell.tokens)),
+      );
+
+      const measureVisualLen = (cellHtml: string): number => {
+        const text = cellHtml
+          .replace(/@@KATEX_INLINE_(\d+)@@/g, (_, i: string) => mathInlineRaw[Number(i)] ?? '')
+          .replace(/<[^>]+>/g, '')
+          .replace(/&[a-z#0-9]+;/gi, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        let len = 0;
+        for (const ch of text) {
+          const code = ch.codePointAt(0) ?? 0;
+          const isWide =
+            (code >= 0x2e80 && code <= 0x9fff) ||
+            (code >= 0xf900 && code <= 0xfaff) ||
+            (code >= 0xff00 && code <= 0xffef) ||
+            '（），。；：、—《》「」'.includes(ch);
+          len += isWide ? 1.8 : 1;
+        }
+        return len;
+      };
+
+      const polishCellHtml = (cellHtml: string, isHeader: boolean): string => {
+        // Insert clean break hints after '_' or '.' in long unbroken code identifiers (zero clipboard pollution)
+        const withCodeBreaks = cellHtml.replace(
+          /<code>([^<\s]{20,})<\/code>/g,
+          (_, inner: string) => `<code>${inner.replace(/([_.])/g, '$1<wbr>')}</code>`,
+        );
+
+        if (isHeader) return withCodeBreaks;
+
+        // Keep short inline annotations like （省 `1.01`） and （无收益） intact so they never split mid-phrase
+        return withCodeBreaks.replace(/（[^（）]+）/g, (match) => {
+          const openTags = (match.match(/<[a-z][^/>]*>/gi) ?? []).length;
+          const closeTags = (match.match(/<\/[a-z]+>/gi) ?? []).length;
+          if (openTags !== closeTags) return match;
+          return measureVisualLen(match) <= 11.5
+            ? `<span class="cell-nowrap">${match}</span>`
+            : match;
+        });
+      };
+
+      const colClasses = header.map((_, colIdx) => {
+        const headLen = measureVisualLen(headHtmls[colIdx] ?? '');
+        let maxBodyLen = 0;
+        for (const rowHtml of bodyHtmls) {
+          const cellLen = measureVisualLen(rowHtml[colIdx] ?? '');
+          if (cellLen > maxBodyLen) maxBodyLen = cellLen;
+        }
+        if (maxBodyLen >= 56) return 'col-wide';
+        if (maxBodyLen >= 24) return 'col-medium';
+        if (maxBodyLen >= 13 || headLen >= 18) return 'col-compact';
+        return 'col-xs';
+      });
+
       const headCells = header
-        .map((cell) => {
+        .map((cell, colIdx) => {
           const alignAttr = cell.align ? ` style="text-align:${cell.align}"` : '';
-          return `<th${alignAttr}>${this.parser.parseInline(cell.tokens)}</th>`;
+          return `<th class="${colClasses[colIdx]}"${alignAttr}>${polishCellHtml(headHtmls[colIdx] ?? '', true)}</th>`;
         })
         .join('');
 
       const bodyRows = rows
-        .map((row) => {
+        .map((row, rowIdx) => {
           const cells = row
-            .map((cell) => {
+            .map((cell, colIdx) => {
               const alignAttr = cell.align ? ` style="text-align:${cell.align}"` : '';
-              return `<td${alignAttr}>${this.parser.parseInline(cell.tokens)}</td>`;
+              const colClass = colClasses[colIdx] ?? 'col-xs';
+              return `<td class="${colClass}"${alignAttr}>${polishCellHtml(bodyHtmls[rowIdx]?.[colIdx] ?? '', false)}</td>`;
             })
             .join('');
           return `<tr>${cells}</tr>`;
