@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 568" width="960" height="568" xmlns="http://www.w3.org/2000/svg"
+         role="img" aria-labelledby="mtp-vs-block-diffusion-drafting-title mtp-vs-block-diffusion-drafting-desc" id="mtp-vs-block-diffusion-drafting-root">
+      <title id="mtp-vs-block-diffusion-drafting-title">DeepSeek MTP vs DFlash and DSpark Speculative Drafting</title>
+      <desc id="mtp-vs-block-diffusion-drafting-desc">Architecture comparison between DeepSeek MTP built-in sequential chained drafting across K steps and DFlash/DSpark single-pass block diffusion drafting with target KV injection, lightweight sequential correction, and confidence-scheduled verification.</desc>
+      <defs>
+      <style>#mtp-vs-block-diffusion-drafting-root { --color-paper: #faf9f5;
+      --color-paper-2: #f2efe7;
+      --color-ink: #1f1e1c;
+      --color-muted: #4e4b45;
+      --color-soft: #6b675e;
+      --color-accent: #a64b2c;
+      --color-accent-tint: rgba(166, 75, 44, 0.08);
+      --color-link: #2b4c7e;
+      --font-sans: 'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', 'Noto Serif SC', Georgia, serif;
+      --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      #mtp-vs-block-diffusion-drafting-root { color: var(--color-ink); font-family: var(--font-sans); }
+      #mtp-vs-block-diffusion-drafting-root .diagram-container { width: 100%;
+      overflow-x: auto; }
+      @media print {
+#mtp-vs-block-diffusion-drafting-root .diagram-container { overflow-x: visible; }
+}</style>
+        <marker id="mtp-vs-block-diffusion-drafting-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+        </marker>
+        <marker id="mtp-vs-block-diffusion-drafting-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+        </marker>
+        <marker id="mtp-vs-block-diffusion-drafting-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+        </marker>
+      
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="mtp-vs-block-diffusion-drafting-g0" d="M40 686L131 690Q222 694 223 694H229V533L230 372L238 381Q248 394 264 407T317 435T398 450Q428 450 448 447T491 434T529 402T551 346Q553 335 554 198V62H623V0H614Q596 3 489 3Q374 3 365 0H356V62H425V194V275Q425 348 416 373T371 399Q326 399 288 370T238 290Q236 281 235 171V62H304V0H295Q277 3 171 3Q64 3 46 0H37V62H106V332Q106 387 106 453T107 534Q107 593 105 605T91 620Q77 624 50 624H37V686H40Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g1" d="M96 585Q152 666 249 666Q297 666 345 640T423 548Q460 465 460 320Q460 165 417 83Q397 41 362 16T301 -15T250 -22Q224 -22 198 -16T137 16T82 83Q39 165 39 320Q39 494 96 585ZM321 597Q291 629 250 629Q208 629 178 597Q153 571 145 525T137 333Q137 175 145 125T181 46Q209 16 250 16Q290 16 318 46Q347 76 354 130T362 333Q362 478 354 524T321 597Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g2" d="M184 600Q184 624 203 642T247 661Q265 661 277 649T290 619Q290 596 270 577T226 557Q211 557 198 567T184 600ZM21 287Q21 295 30 318T54 369T98 420T158 442Q197 442 223 419T250 357Q250 340 236 301T196 196T154 83Q149 61 149 51Q149 26 166 26Q175 26 185 29T208 43T235 78T260 137Q263 149 265 151T282 153Q302 153 302 143Q302 135 293 112T268 61T223 11T161 -11Q129 -11 102 10T74 74Q74 91 79 106T122 220Q160 321 166 341T173 380Q173 404 156 404H154Q124 404 99 371T61 287Q60 286 59 284T58 281T56 279T53 278T49 278T41 278H27Q21 284 21 287Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g3" d="M78 35T78 60T94 103T137 121Q165 121 187 96T210 8Q210 -27 201 -60T180 -117T154 -158T130 -185T117 -194Q113 -194 104 -185T95 -172Q95 -168 106 -156T131 -126T157 -76T173 -3V9L172 8Q170 7 167 6T161 3T152 1T140 0Q113 0 96 17Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g4" d="M26 385Q19 392 19 395Q19 399 22 411T27 425Q29 430 36 430T87 431H140L159 511Q162 522 166 540T173 566T179 586T187 603T197 615T211 624T229 626Q247 625 254 615T261 596Q261 589 252 549T232 470L222 433Q222 431 272 431H323Q330 424 330 420Q330 398 317 385H210L174 240Q135 80 135 68Q135 26 162 26Q197 26 230 60T283 144Q285 150 288 151T303 153H307Q322 153 322 145Q322 142 319 133Q314 117 301 95T267 48T216 6T155 -11Q125 -11 98 4T59 56Q57 64 57 83V101L92 241Q127 382 128 383Q128 385 77 385H26Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g5" d="M56 237T56 250T70 270H369V420L370 570Q380 583 389 583Q402 583 409 568V270H707Q722 262 722 250T707 230H409V-68Q401 -82 391 -82H389H387Q375 -82 369 -68V230H70Q56 237 56 250Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g6" d="M213 578L200 573Q186 568 160 563T102 556H83V602H102Q149 604 189 617T245 641T273 663Q275 666 285 666Q294 666 302 660V361L303 61Q310 54 315 52T339 48T401 46H427V0H416Q395 3 257 3Q121 3 100 0H88V46H114Q136 46 152 46T177 47T193 50T201 52T207 57T213 61V578Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g7" d="M400 0Q376 3 226 3Q75 3 51 0H39V62H147V624H39V686H51Q75 683 226 683Q376 683 400 686H412V624H304V388H595V624H487V686H499Q523 683 673 683Q824 683 848 686H860V624H752V62H860V0H848Q824 3 674 3Q523 3 499 0H487V62H595V326H304V62H412V0H400Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g8" d="M78 370Q78 394 95 412T138 430Q162 430 180 414T199 371Q199 346 182 328T139 310T96 327T78 370ZM78 60Q78 84 95 102T138 120Q162 120 180 104T199 61Q199 36 182 18T139 0T96 17T78 60Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g9" d="M31 249Q11 249 11 258Q11 275 26 304T66 365T129 418T206 441Q233 441 239 440Q287 429 318 386T371 255Q385 195 385 170Q385 166 386 166L398 193Q418 244 443 300T486 391T508 430Q510 431 524 431H537Q543 425 543 422Q543 418 522 378T463 251T391 71Q385 55 378 6T357 -100Q341 -165 330 -190T303 -216Q286 -216 286 -188Q286 -138 340 32L346 51L347 69Q348 79 348 100Q348 257 291 317Q251 355 196 355Q148 355 108 329T51 260Q49 251 47 251Q45 249 31 249Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g10" d="M94 250Q94 319 104 381T127 488T164 576T202 643T244 695T277 729T302 750H315H319Q333 750 333 741Q333 738 316 720T275 667T226 581T184 443T167 250T184 58T225 -81T274 -167T316 -220T333 -241Q333 -250 318 -250H315H302L274 -226Q180 -141 137 -14T94 250Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g11" d="M21 287Q21 301 36 335T84 406T158 442Q199 442 224 419T250 355Q248 336 247 334Q247 331 231 288T198 191T182 105Q182 62 196 45T238 27Q261 27 281 38T312 61T339 94Q339 95 344 114T358 173T377 247Q415 397 419 404Q432 431 462 431Q475 431 483 424T494 412T496 403Q496 390 447 193T391 -23Q363 -106 294 -155T156 -205Q111 -205 77 -183T43 -117Q43 -95 50 -80T69 -58T89 -48T106 -45Q150 -45 150 -87Q150 -107 138 -122T115 -142T102 -147L99 -148Q101 -153 118 -160T152 -167H160Q177 -167 186 -165Q219 -156 247 -127T290 -65T313 -9T321 21L315 17Q309 13 296 6T270 -6Q250 -11 231 -11Q185 -11 150 11T104 82Q103 89 103 113Q103 170 138 262T173 379Q173 380 173 381Q173 390 173 393T169 400T158 404H154Q131 404 112 385T82 344T65 302T57 280Q55 278 41 278H27Q21 284 21 287Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g12" d="M112 560L249 694L257 686Q387 562 387 560L361 531Q359 532 303 581L250 627L195 580Q182 569 169 557T148 538L140 532Q138 530 125 546L112 560Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g13" d="M34 159Q34 268 120 355T306 442Q362 442 394 418T427 355Q427 326 408 306T360 285Q341 285 330 295T319 325T330 359T352 380T366 386H367Q367 388 361 392T340 400T306 404Q276 404 249 390Q228 381 206 359Q162 315 142 235T121 119Q121 73 147 50Q169 26 205 26H209Q321 26 394 111Q403 121 406 121Q410 121 419 112T429 98T420 83T391 55T346 25T282 0T202 -11Q127 -11 81 37T34 159Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g14" d="M60 749L64 750Q69 750 74 750H86L114 726Q208 641 251 514T294 250Q294 182 284 119T261 12T224 -76T186 -143T145 -194T113 -227T90 -246Q87 -249 86 -250H74Q66 -250 63 -250T58 -247T55 -238Q56 -237 66 -225Q221 -64 221 250T66 725Q56 737 55 738Q55 746 60 749Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g15" d="M56 237T56 250T70 270H835Q719 357 692 493Q692 494 692 496T691 499Q691 511 708 511H711Q720 511 723 510T729 506T732 497T735 481T743 456Q765 389 816 336T935 261Q944 258 944 250Q944 244 939 241T915 231T877 212Q836 186 806 152T761 85T740 35T732 4Q730 -6 727 -8T711 -11Q691 -11 691 0Q691 7 696 25Q728 151 835 230H70Q56 237 56 250Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g16" d="M287 628Q287 635 230 637Q206 637 199 638T192 648Q192 649 194 659Q200 679 203 681T397 683Q587 682 600 680Q664 669 707 631T751 530Q751 453 685 389Q616 321 507 303Q500 302 402 301H307L277 182Q247 66 247 59Q247 55 248 54T255 50T272 48T305 46H336Q342 37 342 35Q342 19 335 5Q330 0 319 0Q316 0 282 1T182 2Q120 2 87 2T51 1Q33 1 33 11Q33 13 36 25Q40 41 44 43T67 46Q94 46 127 49Q141 52 146 61Q149 65 218 339T287 628ZM645 554Q645 567 643 575T634 597T609 619T560 635Q553 636 480 637Q463 637 445 637T416 636T404 636Q391 635 386 627Q384 621 367 550T332 412T314 344Q314 342 395 342H407H430Q542 342 590 392Q617 419 631 471T645 554Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g17" d="M289 629Q289 635 232 637Q208 637 201 638T194 648Q194 649 196 659Q197 662 198 666T199 671T201 676T203 679T207 681T212 683T220 683T232 684Q238 684 262 684T307 683Q386 683 398 683T414 678Q415 674 451 396L487 117L510 154Q534 190 574 254T662 394Q837 673 839 675Q840 676 842 678T846 681L852 683H948Q965 683 988 683T1017 684Q1051 684 1051 673Q1051 668 1048 656T1045 643Q1041 637 1008 637Q968 636 957 634T939 623Q936 618 867 340T797 59Q797 55 798 54T805 50T822 48T855 46H886Q892 37 892 35Q892 19 885 5Q880 0 869 0Q864 0 828 1T736 2Q675 2 644 2T609 1Q592 1 592 11Q592 13 594 25Q598 41 602 43T625 46Q652 46 685 49Q699 52 704 61Q706 65 742 207T813 490T848 631L654 322Q458 10 453 5Q451 4 449 3Q444 0 433 0Q418 0 415 7Q413 11 374 317L335 624L267 354Q200 88 200 79Q206 46 272 46H282Q288 41 289 37T286 19Q282 3 278 1Q274 0 267 0Q265 0 255 0T221 1T157 2Q127 2 95 1T58 0Q43 0 39 2T35 11Q35 13 38 25T43 40Q45 46 65 46Q135 46 154 86Q158 92 223 354T289 629Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g18" d="M118 -250V750H255V710H158V-210H255V-250H118Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g19" d="M78 370Q78 394 95 412T138 430Q162 430 180 414T199 371Q199 346 182 328T139 310T96 327T78 370ZM78 60Q78 85 94 103T137 121Q202 121 202 8Q202 -44 183 -94T144 -169T118 -194Q115 -194 106 -186T95 -174Q94 -171 107 -155T137 -107T160 -38Q161 -32 162 -22T165 -4T165 4Q165 5 161 4T142 0Q110 0 94 18T78 60Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g20" d="M128 619Q121 626 117 628T101 631T58 634H25V680H597V676Q599 670 611 560T625 444V440H585V444Q584 447 582 465Q578 500 570 526T553 571T528 601T498 619T457 629T411 633T353 634Q266 634 251 633T233 622Q233 622 233 621Q232 619 232 497V376H286Q359 378 377 385Q413 401 416 469Q416 471 416 473V493H456V213H416V233Q415 268 408 288T383 317T349 328T297 330Q290 330 286 330H232V196V114Q232 57 237 52Q243 47 289 47H340H391Q428 47 452 50T505 62T552 92T584 146Q594 172 599 200T607 247T612 270V273H652V270Q651 267 632 137T610 3V0H25V46H58Q100 47 109 49T128 61V619Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g21" d="M41 46H55Q94 46 102 60V68Q102 77 102 91T102 122T103 161T103 203Q103 234 103 269T102 328V351Q99 370 88 376T43 385H25V408Q25 431 27 431L37 432Q47 433 65 434T102 436Q119 437 138 438T167 441T178 442H181V402Q181 364 182 364T187 369T199 384T218 402T247 421T285 437Q305 442 336 442Q351 442 364 440T387 434T406 426T421 417T432 406T441 395T448 384T452 374T455 366L457 361L460 365Q463 369 466 373T475 384T488 397T503 410T523 422T546 432T572 439T603 442Q729 442 740 329Q741 322 741 190V104Q741 66 743 59T754 49Q775 46 803 46H819V0H811L788 1Q764 2 737 2T699 3Q596 3 587 0H579V46H595Q656 46 656 62Q657 64 657 200Q656 335 655 343Q649 371 635 385T611 402T585 404Q540 404 506 370Q479 343 472 315T464 232V168V108Q464 78 465 68T468 55T477 49Q498 46 526 46H542V0H534L510 1Q487 2 460 2T422 3Q319 3 310 0H302V46H318Q379 46 379 62Q380 64 380 200Q379 335 378 343Q372 371 358 385T334 402T308 404Q263 404 229 370Q202 343 195 315T187 232V168V108Q187 78 188 68T191 55T200 49Q221 46 249 46H265V0H257L234 1Q210 2 183 2T145 3Q42 3 33 0H25V46H41Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g22" d="M307 -11Q234 -11 168 55L158 37Q156 34 153 28T147 17T143 10L138 1L118 0H98V298Q98 599 97 603Q94 622 83 628T38 637H20V660Q20 683 22 683L32 684Q42 685 61 686T98 688Q115 689 135 690T165 693T176 694H179V543Q179 391 180 391L183 394Q186 397 192 401T207 411T228 421T254 431T286 439T323 442Q401 442 461 379T522 216Q522 115 458 52T307 -11ZM182 98Q182 97 187 90T196 79T206 67T218 55T233 44T250 35T271 29T295 26Q330 26 363 46T412 113Q424 148 424 212Q424 287 412 323Q385 405 300 405Q270 405 239 390T188 347L182 339V98Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g23" d="M22 710V750H159V-250H22V-210H119V710H22Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g24" d="M109 429Q82 429 66 447T50 491Q50 562 103 614T235 666Q326 666 387 610T449 465Q449 422 429 383T381 315T301 241Q265 210 201 149L142 93L218 92Q375 92 385 97Q392 99 409 186V189H449V186Q448 183 436 95T421 3V0H50V19V31Q50 38 56 46T86 81Q115 113 136 137Q145 147 170 174T204 211T233 244T261 278T284 308T305 340T320 369T333 401T340 431T343 464Q343 527 309 573T212 619Q179 619 154 602T119 569T109 550Q109 549 114 549Q132 549 151 535T170 489Q170 464 154 447T109 429Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g25" d="M78 250Q78 274 95 292T138 310Q162 310 180 294T199 251Q199 226 182 208T139 190T96 207T78 250ZM525 250Q525 274 542 292T585 310Q609 310 627 294T646 251Q646 226 629 208T586 190T543 207T525 250ZM972 250Q972 274 989 292T1032 310Q1056 310 1074 294T1093 251Q1093 226 1076 208T1033 190T990 207T972 250Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g26" d="M285 628Q285 635 228 637Q205 637 198 638T191 647Q191 649 193 661Q199 681 203 682Q205 683 214 683H219Q260 681 355 681Q389 681 418 681T463 682T483 682Q500 682 500 674Q500 669 497 660Q496 658 496 654T495 648T493 644T490 641T486 639T479 638T470 637T456 637Q416 636 405 634T387 623L306 305Q307 305 490 449T678 597Q692 611 692 620Q692 635 667 637Q651 637 651 648Q651 650 654 662T659 677Q662 682 676 682Q680 682 711 681T791 680Q814 680 839 681T869 682Q889 682 889 672Q889 650 881 642Q878 637 862 637Q787 632 726 586Q710 576 656 534T556 455L509 418L518 396Q527 374 546 329T581 244Q656 67 661 61Q663 59 666 57Q680 47 717 46H738Q744 38 744 37T741 19Q737 6 731 0H720Q680 3 625 3Q503 3 488 0H478Q472 6 472 9T474 27Q478 40 480 43T491 46H494Q544 46 544 71Q544 75 517 141T485 216L427 354L359 301L291 248L268 155Q245 63 245 58Q245 51 253 49T303 46H334Q340 37 340 35Q340 19 333 5Q328 0 317 0Q314 0 280 1T180 2Q118 2 85 2T49 1Q31 1 31 11Q31 13 34 25Q38 41 42 43T65 46Q92 46 125 49Q139 52 144 61Q147 65 216 339T285 628Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g27" d="M130 622Q123 629 119 631T103 634T60 637H27V683H214Q237 683 276 683T331 684Q419 684 471 671T567 616Q624 563 624 489Q624 421 573 372T451 307Q429 302 328 301H234V181Q234 62 237 58Q245 47 304 46H337V0H326Q305 3 182 3Q47 3 38 0H27V46H60Q102 47 111 49T130 61V622ZM507 488Q507 514 506 528T500 564T483 597T450 620T397 635Q385 637 307 637H286Q237 637 234 628Q231 624 231 483V342H302H339Q390 342 423 349T481 382Q507 411 507 488Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g28" d="M137 305T115 305T78 320T63 359Q63 394 97 421T218 448Q291 448 336 416T396 340Q401 326 401 309T402 194V124Q402 76 407 58T428 40Q443 40 448 56T453 109V145H493V106Q492 66 490 59Q481 29 455 12T400 -6T353 12T329 54V58L327 55Q325 52 322 49T314 40T302 29T287 17T269 6T247 -2T221 -8T190 -11Q130 -11 82 20T34 107Q34 128 41 147T68 188T116 225T194 253T304 268H318V290Q318 324 312 340Q290 411 215 411Q197 411 181 410T156 406T148 403Q170 388 170 359Q170 334 154 320ZM126 106Q126 75 150 51T209 26Q247 26 276 49T315 109Q317 116 318 175Q318 233 317 233Q309 233 296 232T251 223T193 203T147 166T126 106Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g29" d="M295 316Q295 356 268 385T190 414Q154 414 128 401Q98 382 98 349Q97 344 98 336T114 312T157 287Q175 282 201 278T245 269T277 256Q294 248 310 236T342 195T359 133Q359 71 321 31T198 -10H190Q138 -10 94 26L86 19L77 10Q71 4 65 -1L54 -11H46H42Q39 -11 33 -5V74V132Q33 153 35 157T45 162H54Q66 162 70 158T75 146T82 119T101 77Q136 26 198 26Q295 26 295 104Q295 133 277 151Q257 175 194 187T111 210Q75 227 54 256T33 318Q33 357 50 384T93 424T143 442T187 447H198Q238 447 268 432L283 424L292 431Q302 440 314 448H322H326Q329 448 335 442V310L329 304H301Q295 310 295 316Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g30" d="M370 305T349 305T313 320T297 358Q297 381 312 396Q317 401 317 402T307 404Q281 408 258 408Q209 408 178 376Q131 329 131 219Q131 137 162 90Q203 29 272 29Q313 29 338 55T374 117Q376 125 379 127T395 129H409Q415 123 415 120Q415 116 411 104T395 71T366 33T318 2T249 -11Q163 -11 99 53T34 214Q34 318 99 383T250 448T370 421T404 357Q404 334 387 320Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g31" d="M27 422Q80 426 109 478T141 600V615H181V431H316V385H181V241Q182 116 182 100T189 68Q203 29 238 29Q282 29 292 100Q293 108 293 146V181H333V146V134Q333 57 291 17Q264 -10 221 -10Q187 -10 162 2T124 33T105 68T98 100Q97 107 97 248V385H18V422H27Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g32" d="M201 0Q189 3 102 3Q26 3 17 0H11V46H25Q48 47 67 52T96 61T121 78T139 96T160 122T180 150L226 210L168 288Q159 301 149 315T133 336T122 351T113 363T107 370T100 376T94 379T88 381T80 383Q74 383 44 385H16V431H23Q59 429 126 429Q219 429 229 431H237V385Q201 381 201 369Q201 367 211 353T239 315T268 274L272 270L297 304Q329 345 329 358Q329 364 327 369T322 376T317 380T310 384L307 385H302V431H309Q324 428 408 428Q487 428 493 431H499V385H492Q443 385 411 368Q394 360 377 341T312 257L296 236L358 151Q424 61 429 57T446 50Q464 46 499 46H516V0H510H502Q494 1 482 1T457 2T432 2T414 3Q403 3 377 3T327 1L304 0H295V46H298Q309 46 320 51T331 63Q331 65 291 120L250 175Q249 174 219 133T185 88Q181 83 181 74Q181 63 188 55T206 46Q208 46 208 23V0H201Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g33" d="M52 648Q52 670 65 683H76Q118 680 181 680Q299 680 320 683H330Q336 677 336 674T334 656Q329 641 325 637H304Q282 635 274 635Q245 630 242 620Q242 618 271 369T301 118L374 235Q447 352 520 471T595 594Q599 601 599 609Q599 633 555 637Q537 637 537 648Q537 649 539 661Q542 675 545 679T558 683Q560 683 570 683T604 682T668 681Q737 681 755 683H762Q769 676 769 672Q769 655 760 640Q757 637 743 637Q730 636 719 635T698 630T682 623T670 615T660 608T652 599T645 592L452 282Q272 -9 266 -16Q263 -18 259 -21L241 -22H234Q216 -22 216 -15Q213 -9 177 305Q139 623 138 626Q133 637 76 637H59Q52 642 52 648Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g34" d="M297 596Q297 627 318 644T361 661Q378 661 389 651T403 623Q403 595 384 576T340 557Q322 557 310 567T297 596ZM288 376Q288 405 262 405Q240 405 220 393T185 362T161 325T144 293L137 279Q135 278 121 278H107Q101 284 101 286T105 299Q126 348 164 391T252 441Q253 441 260 441T272 442Q296 441 316 432Q341 418 354 401T367 348V332L318 133Q267 -67 264 -75Q246 -125 194 -164T75 -204Q25 -204 7 -183T-12 -137Q-12 -110 7 -91T53 -71Q70 -71 82 -81T95 -112Q95 -148 63 -167Q69 -168 77 -168Q111 -168 139 -140T182 -74L193 -32Q204 11 219 72T251 197T278 308T289 365Q289 372 288 376Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g35" d="M55 166Q55 241 101 304T222 367Q260 367 296 349T362 304T421 252T484 208T554 189Q616 189 655 236T694 338Q694 350 698 358T708 367Q722 367 722 334Q722 260 677 197T562 134H554Q517 134 481 152T414 196T355 248T292 293T223 311Q179 311 145 286Q109 257 96 218T80 156T69 133Q55 133 55 166Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g36" d="M33 157Q33 258 109 349T280 441Q340 441 372 389Q373 390 377 395T388 406T404 418Q438 442 450 442Q454 442 457 439T460 434Q460 425 391 149Q320 -135 320 -139Q320 -147 365 -148H390Q396 -156 396 -157T393 -175Q389 -188 383 -194H370Q339 -192 262 -192Q234 -192 211 -192T174 -192T157 -193Q143 -193 143 -185Q143 -182 145 -170Q149 -154 152 -151T172 -148Q220 -148 230 -141Q238 -136 258 -53T279 32Q279 33 272 29Q224 -10 172 -10Q117 -10 75 30T33 157ZM352 326Q329 405 277 405Q242 405 210 374T160 293Q131 214 119 129Q119 126 119 118T118 106Q118 61 136 44T179 26Q233 26 290 98L298 109L352 326Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g37" d="M78 250Q78 274 95 292T138 310Q162 310 180 294T199 251Q199 226 182 208T139 190T96 207T78 250Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g38" d="M139 -249H137Q125 -249 119 -235V251L120 737Q130 750 139 750Q152 750 159 735V-235Q151 -249 141 -249H139Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g39" d="M694 -11T694 -19T688 -33T678 -40Q671 -40 524 29T234 166L90 235Q83 240 83 250Q83 261 91 266Q664 540 678 540Q681 540 687 534T694 519T687 505Q686 504 417 376L151 250L417 124Q686 -4 687 -5Q694 -11 694 -19Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g40" d="M33 157Q33 258 109 349T280 441Q331 441 370 392Q386 422 416 422Q429 422 439 414T449 394Q449 381 412 234T374 68Q374 43 381 35T402 26Q411 27 422 35Q443 55 463 131Q469 151 473 152Q475 153 483 153H487Q506 153 506 144Q506 138 501 117T481 63T449 13Q436 0 417 -8Q409 -10 393 -10Q359 -10 336 5T306 36L300 51Q299 52 296 50Q294 48 292 46Q233 -10 172 -10Q117 -10 75 30T33 157ZM351 328Q351 334 346 350T323 385T277 405Q242 405 210 374T160 293Q131 214 119 129Q119 126 119 118T118 106Q118 61 136 44T179 26Q217 26 254 59T298 110Q300 114 325 217T351 328Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g41" d="M56 347Q56 360 70 367H707Q722 359 722 347Q722 336 708 328L390 327H72Q56 332 56 347ZM56 153Q56 168 72 173H708Q722 163 722 153Q722 140 707 133H70Q56 140 56 153Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g42" d="M158 656Q147 684 131 694Q110 707 69 710H55V750H888V710H874Q840 708 820 698T795 678T786 656V-155Q798 -206 874 -210H888V-250H570V-210H584Q618 -208 638 -197T663 -178T673 -155V710H270V277L271 -155Q283 -206 359 -210H373V-250H55V-210H69Q103 -208 123 -197T148 -178T158 -155V656Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g43" d="M674 636Q682 636 688 630T694 615T687 601Q686 600 417 472L151 346L399 228Q687 92 691 87Q694 81 694 76Q694 58 676 56H670L382 192Q92 329 90 331Q83 336 83 348Q84 359 96 365Q104 369 382 500T665 634Q669 636 674 636ZM84 -118Q84 -108 99 -98H678Q694 -104 694 -118Q694 -130 679 -138H98Q84 -131 84 -118Z"/>
+          <path id="mtp-vs-block-diffusion-drafting-g44" d="M52 289Q59 331 106 386T222 442Q257 442 286 424T329 379Q371 442 430 442Q467 442 494 420T522 361Q522 332 508 314T481 292T458 288Q439 288 427 299T415 328Q415 374 465 391Q454 404 425 404Q412 404 406 402Q368 386 350 336Q290 115 290 78Q290 50 306 38T341 26Q378 26 414 59T463 140Q466 150 469 151T485 153H489Q504 153 504 145Q504 144 502 134Q486 77 440 33T333 -11Q263 -11 227 52Q186 -10 133 -10H127Q78 -10 57 16T35 71Q35 103 54 123T99 143Q142 143 142 101Q142 81 130 66T107 46T94 41L91 40Q91 39 97 36T113 29T132 26Q168 26 194 71Q203 87 217 139T245 247T261 313Q266 340 266 352Q266 380 251 392T217 404Q177 404 142 372T93 290Q91 281 88 280T72 278H58Q52 284 52 289Z"/>
+        </defs>
+
+      <!-- Opaque warm-alabaster paper background for light and dark mode readability -->
+      <rect width="100%" height="100%" rx="8" fill="#faf9f5"/>
+
+      <!-- Zone 1: DeepSeek MTP -->
+      <rect x="24" y="20" width="912" height="216" rx="8"
+            fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.12"/>
+      <rect x="40" y="24" width="332" height="16" rx="2" fill="#faf9f5"/>
+      <text x="206" y="35" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle" letter-spacing="0.14em">DEEPSEEK MTP · BUILT-IN SEQUENTIAL DRAFTING</text>
+
+      <!-- Zone 2: DFlash / DSpark -->
+      <rect x="24" y="252" width="912" height="244" rx="8"
+            fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.12"/>
+      <rect x="40" y="256" width="388" height="16" rx="2" fill="#faf9f5"/>
+      <text x="234" y="267" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle" letter-spacing="0.14em">DFLASH / DSPARK · BLOCK DIFFUSION + SEMI-AR DRAFTING</text>
+
+      <!-- ==================== ARROWS (drawn before boxes) ==================== -->
+
+      <!-- Top Zone Connectors (y=124) -->
+      <line x1="212" y1="124" x2="276" y2="124" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#mtp-vs-block-diffusion-drafting-arrow)"/>
+      <rect x="223.606" y="100.292" width="40.789" height="15.417" rx="2" fill="#faf9f5"/>
+        <g transform="translate(227.606,110.693) scale(0.01,-0.01)" fill="#4e4b45" stroke="none"><g data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g0"/></g><g transform="translate(672,369.2) scale(0.707)"><use href="#mtp-vs-block-diffusion-drafting-g1"/></g><g transform="translate(672,-293.8) scale(0.707)"><use href="#mtp-vs-block-diffusion-drafting-g2"/></g><g transform="translate(1075.6,0)"><use href="#mtp-vs-block-diffusion-drafting-g3"/></g><g transform="translate(1353.6,0)"></g><g transform="translate(1687.2,0)"><use href="#mtp-vs-block-diffusion-drafting-g4"/><g transform="translate(394,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g2"/><g transform="translate(345,0)"><use href="#mtp-vs-block-diffusion-drafting-g5"/></g><g transform="translate(1123,0)"><use href="#mtp-vs-block-diffusion-drafting-g6"/></g></g></g></g>
+
+      <line x1="468" y1="124" x2="532" y2="124" stroke="#4e4b45" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#mtp-vs-block-diffusion-drafting-arrow)"/>
+      <rect x="476" y="100" width="48" height="14" rx="2" fill="#faf9f5"/>
+      <text x="500" y="110" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle" letter-spacing="0.06em">STEP 2..K</text>
+
+      <line x1="708" y1="124" x2="772" y2="124" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#mtp-vs-block-diffusion-drafting-arrow)"/>
+      <rect x="716" y="100" width="48" height="14" rx="2" fill="#faf9f5"/>
+      <text x="740" y="110" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle" letter-spacing="0.06em">K DRAFTS</text>
+
+      <!-- Bottom Zone Connectors (y=360) -->
+      <line x1="212" y1="360" x2="276" y2="360" stroke="#2b4c7e" stroke-width="1.2" marker-end="url(#mtp-vs-block-diffusion-drafting-arrow-link)"/>
+      <rect x="216" y="336" width="56" height="14" rx="2" fill="#faf9f5"/>
+      <text x="244" y="346" fill="#2b4c7e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle" letter-spacing="0.06em">KV INJECT</text>
+
+      <line x1="484" y1="360" x2="548" y2="360" stroke="#a64b2c" stroke-width="1.2" marker-end="url(#mtp-vs-block-diffusion-drafting-arrow-accent)"/>
+      <rect x="501.935" y="336.809" width="28.13" height="14.381" rx="2" fill="#faf9f5"/>
+        <g transform="translate(505.935,346.012) scale(0.0105,-0.0105)" fill="#a64b2c" stroke="none"><g data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g7"/></g><g transform="translate(933,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g6"/><g transform="translate(500,0)"><use href="#mtp-vs-block-diffusion-drafting-g8"/></g><g transform="translate(778,0)"><use href="#mtp-vs-block-diffusion-drafting-g9"/></g></g></g>
+
+      <line x1="720" y1="360" x2="776" y2="360" stroke="#a64b2c" stroke-width="1.2" marker-end="url(#mtp-vs-block-diffusion-drafting-arrow-accent)"/>
+      <rect x="734.272" y="336.7" width="27.457" height="14.6" rx="2" fill="#faf9f5"/>
+        <g transform="translate(737.272,346.8) scale(0.01,-0.01)" fill="#a64b2c" stroke="none"><use href="#mtp-vs-block-diffusion-drafting-g10"/><g data-mjx-texclass="ORD" transform="translate(389,0)"><use href="#mtp-vs-block-diffusion-drafting-g11"/><g transform="translate(300.6,16) translate(-250 0)"><use href="#mtp-vs-block-diffusion-drafting-g12"/></g></g><g transform="translate(879,0)"><use href="#mtp-vs-block-diffusion-drafting-g3"/></g><g transform="translate(1323.7,0)"><use href="#mtp-vs-block-diffusion-drafting-g13"/></g><g transform="translate(1756.7,0)"><use href="#mtp-vs-block-diffusion-drafting-g14"/></g></g>
+
+      <!-- ==================== TOP ZONE NODES ==================== -->
+
+      <!-- Node T1: Main Model -->
+      <rect x="44" y="68" width="168" height="112" rx="6" fill="#faf9f5"/>
+      <rect x="44" y="68" width="168" height="112" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="52" y="76" width="48" height="14" rx="2" fill="none" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.35"/>
+      <text x="76" y="86" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle" letter-spacing="0.08em">TARGET</text>
+      <text x="128" y="114" fill="#1f1e1c" font-size="12" font-weight="600"
+            font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">主干模型</text>
+      <text x="128" y="134" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle">Shared Emb + OutHead</text>
+      <g transform="translate(104.356,162.545) scale(0.0105,-0.0105)" fill="#1f1e1c" stroke="none"><g data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g0"/></g><g transform="translate(672,369.2) scale(0.707)"><use href="#mtp-vs-block-diffusion-drafting-g1"/></g><g transform="translate(672,-293.8) scale(0.707)"><use href="#mtp-vs-block-diffusion-drafting-g2"/></g><g transform="translate(1353.3,0)"><use href="#mtp-vs-block-diffusion-drafting-g15"/></g><g transform="translate(2631.1,0)"><use href="#mtp-vs-block-diffusion-drafting-g16"/><g transform="translate(839.5,369.2) scale(0.707)"><use href="#mtp-vs-block-diffusion-drafting-g1"/></g><g transform="translate(675,-297.3) scale(0.707)" data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g2"/><g transform="translate(345,0)"><use href="#mtp-vs-block-diffusion-drafting-g5"/></g><g transform="translate(1123,0)"><use href="#mtp-vs-block-diffusion-drafting-g6"/></g></g></g></g>
+
+      <!-- Node T2: MTP Module 1 -->
+      <rect x="276" y="68" width="192" height="112" rx="6" fill="#faf9f5"/>
+      <rect x="276" y="68" width="192" height="112" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.05"/>
+      <rect x="284" y="76" width="52" height="14" rx="2" fill="none" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.45"/>
+      <text x="310" y="86" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle" letter-spacing="0.08em">MTP-1</text>
+      <text x="372" y="114" fill="#1f1e1c" font-size="12" font-weight="600"
+            font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">内置 MTP 预测模块</text>
+      <text x="372" y="134" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle">RMSNorm + Proj + 1x TRM</text>
+      <g transform="translate(331.553,162.693) scale(0.01,-0.01)" fill="#1f1e1c" stroke="none"><use href="#mtp-vs-block-diffusion-drafting-g17"/><g transform="translate(1003,-150) scale(0.707)"><use href="#mtp-vs-block-diffusion-drafting-g6"/></g><g transform="translate(1406.6,0)"><use href="#mtp-vs-block-diffusion-drafting-g18"/></g><g transform="translate(1684.6,0)"><g data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g0"/></g><g transform="translate(672,369.2) scale(0.707)"><use href="#mtp-vs-block-diffusion-drafting-g1"/></g><g transform="translate(672,-293.8) scale(0.707)"><use href="#mtp-vs-block-diffusion-drafting-g2"/></g></g><g transform="translate(2760.1,0)"><use href="#mtp-vs-block-diffusion-drafting-g19"/></g><g transform="translate(3038.1,0)"></g><g data-mjx-texclass="ORD" transform="translate(3371.8,0)"><use href="#mtp-vs-block-diffusion-drafting-g20"/><use href="#mtp-vs-block-diffusion-drafting-g21" transform="translate(681,0)"/><use href="#mtp-vs-block-diffusion-drafting-g22" transform="translate(1514,0)"/></g><g transform="translate(5441.8,0)"><use href="#mtp-vs-block-diffusion-drafting-g10"/></g><g transform="translate(5830.8,0)"><use href="#mtp-vs-block-diffusion-drafting-g4"/><g transform="translate(394,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g2"/><g transform="translate(345,0)"><use href="#mtp-vs-block-diffusion-drafting-g5"/></g><g transform="translate(1123,0)"><use href="#mtp-vs-block-diffusion-drafting-g6"/></g></g></g><g transform="translate(7422.4,0)"><use href="#mtp-vs-block-diffusion-drafting-g14"/></g><g transform="translate(7811.4,0)"><use href="#mtp-vs-block-diffusion-drafting-g23"/></g></g>
+
+      <!-- Node T3: Chained K Steps -->
+      <rect x="532" y="68" width="176" height="112" rx="6" fill="#faf9f5"/>
+      <rect x="532" y="68" width="176" height="112" rx="6" fill="#1f1e1c" stroke="#1f1e1c" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.02" stroke-opacity="0.35"/>
+      <rect x="540" y="76" width="60" height="14" rx="2" fill="none" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.40"/>
+      <text x="570" y="86" fill="#6b675e" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle" letter-spacing="0.08em">SERIAL</text>
+      <text x="620" y="114" fill="#1f1e1c" font-size="12" font-weight="600"
+            font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">链式串行展开</text>
+      <text x="620" y="134" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle">Latency scales as O(K)</text>
+      <g transform="translate(581.293,163.93) scale(0.01,-0.01)" fill="#4e4b45" stroke="none"><g data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g4"/><g transform="translate(263.8,200) translate(-250 0)"><use href="#mtp-vs-block-diffusion-drafting-g12"/></g></g><g transform="translate(394,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g2"/><g transform="translate(345,0)"><use href="#mtp-vs-block-diffusion-drafting-g5"/></g><g transform="translate(1123,0)"><use href="#mtp-vs-block-diffusion-drafting-g24"/></g></g><g transform="translate(1869.4,0)"><use href="#mtp-vs-block-diffusion-drafting-g15"/></g><g transform="translate(3147.2,0)"><use href="#mtp-vs-block-diffusion-drafting-g25"/></g><g transform="translate(4597,0)"><use href="#mtp-vs-block-diffusion-drafting-g15"/></g><g transform="translate(5874.7,0)"><g data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g4"/><g transform="translate(263.8,200) translate(-250 0)"><use href="#mtp-vs-block-diffusion-drafting-g12"/></g></g><g transform="translate(394,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g2"/><g transform="translate(345,0)"><use href="#mtp-vs-block-diffusion-drafting-g5"/></g><g transform="translate(1123,0)"><use href="#mtp-vs-block-diffusion-drafting-g26"/></g></g></g></g>
+
+      <!-- Node T4: Target Verify -->
+      <rect x="772" y="68" width="144" height="112" rx="6" fill="#faf9f5"/>
+      <rect x="772" y="68" width="144" height="112" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="780" y="76" width="52" height="14" rx="2" fill="none" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.35"/>
+      <text x="806" y="86" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle" letter-spacing="0.08em">VERIFY</text>
+      <text x="844" y="114" fill="#1f1e1c" font-size="12" font-weight="600"
+            font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">主干并行验证</text>
+      <text x="844" y="134" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle">Fixed Window K+1</text>
+      <g transform="translate(809.43,163.005) scale(0.01,-0.01)" fill="#1f1e1c" stroke="none"><use href="#mtp-vs-block-diffusion-drafting-g6"/><g transform="translate(500,0)"></g><g transform="translate(778,0)"><use href="#mtp-vs-block-diffusion-drafting-g27"/><use href="#mtp-vs-block-diffusion-drafting-g28" transform="translate(681,0)"/><use href="#mtp-vs-block-diffusion-drafting-g29" transform="translate(1181,0)"/><use href="#mtp-vs-block-diffusion-drafting-g29" transform="translate(1575,0)"/></g><g transform="translate(3024.8,0)"><use href="#mtp-vs-block-diffusion-drafting-g15"/></g><g transform="translate(4302.6,0)"><use href="#mtp-vs-block-diffusion-drafting-g26"/></g><g transform="translate(5413.8,0)"><use href="#mtp-vs-block-diffusion-drafting-g5"/></g><g transform="translate(6414,0)"><use href="#mtp-vs-block-diffusion-drafting-g6"/></g></g>
+
+      <!-- Top Zone Footer Note -->
+      <text x="48" y="216" fill="#4e4b45" font-size="12"
+            font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">特点：随主干联合训练，无需独立草稿权重与跨模型 KV 注入；但草稿阶段仍为因果串行，步数加长时起草延迟线性放大。</text>
+
+      <!-- ==================== BOTTOM ZONE NODES ==================== -->
+
+      <!-- Node B1: Target Context KV -->
+      <rect x="44" y="304" width="168" height="112" rx="6" fill="#faf9f5"/>
+      <rect x="44" y="304" width="168" height="112" rx="6" fill="#1f1e1c" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.05"/>
+      <rect x="52" y="312" width="60" height="14" rx="2" fill="none" stroke="#2b4c7e" stroke-width="0.8" stroke-opacity="0.45"/>
+      <text x="82" y="322" fill="#2b4c7e" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle" letter-spacing="0.08em">CONTEXT</text>
+      <text x="128" y="350" fill="#1f1e1c" font-size="12" font-weight="600"
+            font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">目标多层隐藏态</text>
+      <text x="128" y="370" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle">Target Layers + FC + Norm</text>
+      <g transform="translate(106.294,398.567) scale(0.0105,-0.0105)" fill="#2b4c7e" stroke="none"><use href="#mtp-vs-block-diffusion-drafting-g26"/><g transform="translate(882,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g30"/><use href="#mtp-vs-block-diffusion-drafting-g31" transform="translate(444,0)"/><use href="#mtp-vs-block-diffusion-drafting-g32" transform="translate(833,0)"/></g><g transform="translate(1894.4,0)"><use href="#mtp-vs-block-diffusion-drafting-g3"/></g><g transform="translate(2172.4,0)"></g><g transform="translate(2506,0)"><use href="#mtp-vs-block-diffusion-drafting-g33"/><g transform="translate(616,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g30"/><use href="#mtp-vs-block-diffusion-drafting-g31" transform="translate(444,0)"/><use href="#mtp-vs-block-diffusion-drafting-g32" transform="translate(833,0)"/></g></g></g>
+
+      <!-- Node B2: Block Diffusion Backbone (FOCAL 1) -->
+      <rect x="276" y="304" width="208" height="112" rx="6" fill="#faf9f5"/>
+      <rect x="276" y="304" width="208" height="112" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+      <rect x="284" y="312" width="84" height="14" rx="2" fill="none" stroke="#a64b2c" stroke-width="0.8" stroke-opacity="0.50"/>
+      <text x="326" y="322" fill="#a64b2c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle" letter-spacing="0.08em">DFLASH · O(1)</text>
+      <text x="380" y="350" fill="#1f1e1c" font-size="12" font-weight="600"
+            font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">块扩散并行主干</text>
+      <text x="380" y="370" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle">Anchor + (B-1) [MASK] Bidir</text>
+      <g transform="translate(347.347,398.012) scale(0.0105,-0.0105)" fill="#a64b2c" stroke="none"><use href="#mtp-vs-block-diffusion-drafting-g6"/><g transform="translate(500,0)"></g><g transform="translate(778,0)"><use href="#mtp-vs-block-diffusion-drafting-g27"/><use href="#mtp-vs-block-diffusion-drafting-g28" transform="translate(681,0)"/><use href="#mtp-vs-block-diffusion-drafting-g29" transform="translate(1181,0)"/><use href="#mtp-vs-block-diffusion-drafting-g29" transform="translate(1575,0)"/></g><g transform="translate(3024.8,0)"><use href="#mtp-vs-block-diffusion-drafting-g15"/></g><g transform="translate(4302.6,0)"><g data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g7"/></g><g transform="translate(933,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g6"/><g transform="translate(500,0)"><use href="#mtp-vs-block-diffusion-drafting-g8"/></g><g transform="translate(778,0)"><use href="#mtp-vs-block-diffusion-drafting-g9"/></g></g></g></g>
+
+      <!-- Node B3: Lightweight Sequential Head (FOCAL 2) -->
+      <rect x="548" y="304" width="172" height="112" rx="6" fill="#faf9f5"/>
+      <rect x="548" y="304" width="172" height="112" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+      <rect x="556" y="312" width="60" height="14" rx="2" fill="none" stroke="#a64b2c" stroke-width="0.8" stroke-opacity="0.50"/>
+      <text x="586" y="322" fill="#a64b2c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle" letter-spacing="0.08em">SEMI-AR</text>
+      <text x="634" y="350" fill="#1f1e1c" font-size="12" font-weight="600"
+            font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">轻量顺序修正头</text>
+      <text x="634" y="370" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle">Markov / Gated / RNN Head</text>
+      <g transform="translate(597.516,398.45) scale(0.0095,-0.0095)" fill="#a64b2c" stroke="none"><g data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g11"/><g transform="translate(300.6,16) translate(-250 0)"><use href="#mtp-vs-block-diffusion-drafting-g12"/></g></g><g transform="translate(523,-150) scale(0.707)"><use href="#mtp-vs-block-diffusion-drafting-g34"/></g><g transform="translate(1142.1,0)"><use href="#mtp-vs-block-diffusion-drafting-g35"/></g><g transform="translate(2197.9,0)"><use href="#mtp-vs-block-diffusion-drafting-g36"/></g><g transform="translate(2657.9,0)"><use href="#mtp-vs-block-diffusion-drafting-g10"/></g><g transform="translate(3046.9,0)"><use href="#mtp-vs-block-diffusion-drafting-g37"/></g><g transform="translate(3602.7,0)"><use href="#mtp-vs-block-diffusion-drafting-g38"/></g><g transform="translate(4158.4,0)"><g data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g7"/></g><g transform="translate(933,-150) scale(0.707)"><use href="#mtp-vs-block-diffusion-drafting-g34"/></g></g><g transform="translate(5432.8,0)"><use href="#mtp-vs-block-diffusion-drafting-g3"/></g><g transform="translate(5877.4,0)"><g data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g11"/><g transform="translate(300.6,16) translate(-250 0)"><use href="#mtp-vs-block-diffusion-drafting-g12"/></g></g><g transform="translate(523,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g39"/><g transform="translate(778,0)"><use href="#mtp-vs-block-diffusion-drafting-g34"/></g></g></g><g transform="translate(7291.9,0)"><use href="#mtp-vs-block-diffusion-drafting-g14"/></g></g>
+
+      <!-- Node B4: Confidence & Ragged Verify -->
+      <rect x="776" y="304" width="140" height="112" rx="6" fill="#faf9f5"/>
+      <rect x="776" y="304" width="140" height="112" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="784" y="312" width="68" height="14" rx="2" fill="none" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.35"/>
+      <text x="818" y="322" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle" letter-spacing="0.08em">CONFIDENCE</text>
+      <text x="846" y="350" fill="#1f1e1c" font-size="12" font-weight="600"
+            font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">置信度动态裁剪</text>
+      <text x="846" y="370" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle">Ragged Verify + SPS</text>
+      <g transform="translate(818.302,397.682) scale(0.0105,-0.0105)" fill="#1f1e1c" stroke="none"><use href="#mtp-vs-block-diffusion-drafting-g40"/><g transform="translate(562,-150) scale(0.707)"><use href="#mtp-vs-block-diffusion-drafting-g34"/></g><g transform="translate(1181.1,0)"><use href="#mtp-vs-block-diffusion-drafting-g41"/></g><g transform="translate(2236.9,0)"><use href="#mtp-vs-block-diffusion-drafting-g42"/><g transform="translate(977,-285.4) scale(0.707)" data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g2"/><g transform="translate(345,0)"><use href="#mtp-vs-block-diffusion-drafting-g43"/></g><g transform="translate(1123,0)"><use href="#mtp-vs-block-diffusion-drafting-g34"/></g></g></g><g transform="translate(4516,0)"><use href="#mtp-vs-block-diffusion-drafting-g13"/><g transform="translate(466,-150) scale(0.707)"><use href="#mtp-vs-block-diffusion-drafting-g2"/></g></g></g>
+
+      <!-- Bottom Zone Annotation Strip -->
+      <text x="48" y="452" fill="#4e4b45" font-size="12"
+            font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">DFlash 纯并行采样隐含条件独立假设：</text>
+      <g transform="translate(268,449.977) scale(0.0105,-0.0105)" fill="#4e4b45" stroke="none"><use href="#mtp-vs-block-diffusion-drafting-g36"/><g transform="translate(460,0)"><use href="#mtp-vs-block-diffusion-drafting-g10"/></g><g transform="translate(849,0)"><use href="#mtp-vs-block-diffusion-drafting-g11"/><g transform="translate(523,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g6"/><g transform="translate(500,0)"><use href="#mtp-vs-block-diffusion-drafting-g8"/></g><g transform="translate(778,0)"><use href="#mtp-vs-block-diffusion-drafting-g9"/></g></g></g><g transform="translate(2633.9,0)"><use href="#mtp-vs-block-diffusion-drafting-g38"/></g><g transform="translate(3189.6,0)"><use href="#mtp-vs-block-diffusion-drafting-g44"/></g><g transform="translate(3761.6,0)"><use href="#mtp-vs-block-diffusion-drafting-g14"/></g><g transform="translate(4428.4,0)"><use href="#mtp-vs-block-diffusion-drafting-g41"/></g><g transform="translate(5484.2,0)"><use href="#mtp-vs-block-diffusion-drafting-g42"/><g transform="translate(977,506.3) scale(0.707)" data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g9"/></g><g transform="translate(977,-297.3) scale(0.707)" data-mjx-texclass="ORD"><use href="#mtp-vs-block-diffusion-drafting-g34"/><g transform="translate(412,0)"><use href="#mtp-vs-block-diffusion-drafting-g41"/></g><g transform="translate(1190,0)"><use href="#mtp-vs-block-diffusion-drafting-g6"/></g></g></g><g transform="translate(7872.9,0)"><use href="#mtp-vs-block-diffusion-drafting-g36"/><g transform="translate(479,-150) scale(0.707)"><use href="#mtp-vs-block-diffusion-drafting-g34"/></g></g><g transform="translate(8693.2,0)"><use href="#mtp-vs-block-diffusion-drafting-g10"/></g><g transform="translate(9082.2,0)"><use href="#mtp-vs-block-diffusion-drafting-g11"/><g transform="translate(523,-150) scale(0.707)"><use href="#mtp-vs-block-diffusion-drafting-g34"/></g></g><g transform="translate(10224.3,0)"><use href="#mtp-vs-block-diffusion-drafting-g38"/></g><g transform="translate(10780.1,0)"><use href="#mtp-vs-block-diffusion-drafting-g44"/></g><g transform="translate(11352.1,0)"><use href="#mtp-vs-block-diffusion-drafting-g14"/></g></g>
+      <text x="48" y="476" fill="#4e4b45" font-size="12"
+            font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">DSpark 保留单次前向块扩散主干，叠加轻量顺序修正头补齐块内依赖，并按前缀存活率动态裁剪低收益后缀。</text>
+
+      <!-- ==================== LEGEND STRIP ==================== -->
+      <line x1="24" y1="516" x2="936" y2="516" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.12"/>
+      <text x="24" y="540" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+            letter-spacing="0.14em">LEGEND</text>
+
+      <rect x="96" y="528" width="16" height="16" rx="3" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+      <text x="120" y="540" fill="#4e4b45" font-size="12"
+            font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">块扩散 / 半自回归核心</text>
+
+      <rect x="296" y="528" width="16" height="16" rx="3" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <text x="320" y="540" fill="#4e4b45" font-size="12"
+            font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">目标模型 / 验证调度</text>
+
+      <rect x="492" y="528" width="16" height="16" rx="3" fill="#1f1e1c" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.05"/>
+      <text x="516" y="540" fill="#4e4b45" font-size="12"
+            font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">目标特征 KV 注入</text>
+
+      <rect x="676" y="528" width="16" height="16" rx="3" fill="#1f1e1c" stroke="#1f1e1c" stroke-width="1" stroke-dasharray="3,2" fill-opacity="0.02" stroke-opacity="0.35"/>
+      <text x="700" y="540" fill="#4e4b45" font-size="12"
+            font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">串行展开步骤</text>
+    </svg>
