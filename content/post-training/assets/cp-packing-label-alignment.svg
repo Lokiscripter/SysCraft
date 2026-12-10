@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 624" width="960" height="624" role="img" aria-labelledby="cp-align-title cp-align-desc" id="cp-packing-label-alignment-root">
+  <title id="cp-align-title">CP + Sequence Packing 因果移位、布局切分与标量聚合链路</title>
+  <desc id="cp-align-desc">展示变长序列打包、切分前因果移位与边界隔离、Ulysses 连续切分与 Megatron Zigzag 切分对比、本地 LogP 消除词表维以及轻量标量 CP All-Gather 与 Unpad 还原全链路。</desc>
+  <defs>
+      <style>#cp-packing-label-alignment-root { color: #1f1e1c; font-family: 'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif; }
+      #cp-packing-label-alignment-root .diagram-wrap { width: 100%;
+    overflow-x: auto; }</style>
+    <marker id="cp-packing-label-alignment-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 2 L 8 5 L 1 8 z" fill="#4e4b45"/>
+    </marker>
+    <marker id="cp-packing-label-alignment-arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 2 L 8 5 L 1 8 z" fill="#a64b2c"/>
+    </marker>
+    <marker id="cp-packing-label-alignment-arrow-link" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 2 L 8 5 L 1 8 z" fill="#2b4c7e"/>
+    </marker>
+    <!-- MATH_DEFS -->
+  
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="cp-packing-label-alignment-g0" d="M56 342Q56 428 89 500T174 615T283 681T391 705Q394 705 400 705T408 704Q499 704 569 636L582 624L612 663Q639 700 643 704Q644 704 647 704T653 705H657Q660 705 666 699V419L660 413H626Q620 419 619 430Q610 512 571 572T476 651Q457 658 426 658Q322 658 252 588Q173 509 173 342Q173 221 211 151Q232 111 263 84T328 45T384 29T428 24Q517 24 571 93T626 244Q626 251 632 257H660L666 251V236Q661 133 590 56T403 -21Q262 -21 159 83T56 342Z"/>
+          <path id="cp-packing-label-alignment-g1" d="M28 214Q28 309 93 378T250 448Q340 448 405 380T471 215Q471 120 407 55T250 -10Q153 -10 91 57T28 214ZM250 30Q372 30 372 193V225V250Q372 272 371 288T364 326T348 362T317 390T268 410Q263 411 252 411Q222 411 195 399Q152 377 139 338T126 246V226Q126 130 145 91Q177 30 250 30Z"/>
+          <path id="cp-packing-label-alignment-g2" d="M41 46H55Q94 46 102 60V68Q102 77 102 91T102 122T103 161T103 203Q103 234 103 269T102 328V351Q99 370 88 376T43 385H25V408Q25 431 27 431L37 432Q47 433 65 434T102 436Q119 437 138 438T167 441T178 442H181V402Q181 364 182 364T187 369T199 384T218 402T247 421T285 437Q305 442 336 442Q450 438 463 329Q464 322 464 190V104Q464 66 466 59T477 49Q498 46 526 46H542V0H534L510 1Q487 2 460 2T422 3Q319 3 310 0H302V46H318Q379 46 379 62Q380 64 380 200Q379 335 378 343Q372 371 358 385T334 402T308 404Q263 404 229 370Q202 343 195 315T187 232V168V108Q187 78 188 68T191 55T200 49Q221 46 249 46H265V0H257L234 1Q210 2 183 2T145 3Q42 3 33 0H25V46H41Z"/>
+          <path id="cp-packing-label-alignment-g3" d="M27 422Q80 426 109 478T141 600V615H181V431H316V385H181V241Q182 116 182 100T189 68Q203 29 238 29Q282 29 292 100Q293 108 293 146V181H333V146V134Q333 57 291 17Q264 -10 221 -10Q187 -10 162 2T124 33T105 68T98 100Q97 107 97 248V385H18V422H27Z"/>
+          <path id="cp-packing-label-alignment-g4" d="M69 609Q69 637 87 653T131 669Q154 667 171 652T188 609Q188 579 171 564T129 549Q104 549 87 564T69 609ZM247 0Q232 3 143 3Q132 3 106 3T56 1L34 0H26V46H42Q70 46 91 49Q100 53 102 60T104 102V205V293Q104 345 102 359T88 378Q74 385 41 385H30V408Q30 431 32 431L42 432Q52 433 70 434T106 436Q123 437 142 438T171 441T182 442H185V62Q190 52 197 50T232 46H255V0H247Z"/>
+          <path id="cp-packing-label-alignment-g5" d="M329 409Q373 453 429 453Q459 453 472 434T485 396Q485 382 476 371T449 360Q416 360 412 390Q410 404 415 411Q415 412 416 414V415Q388 412 363 393Q355 388 355 386Q355 385 359 381T368 369T379 351T388 325T392 292Q392 230 343 187T222 143Q172 143 123 171Q112 153 112 133Q112 98 138 81Q147 75 155 75T227 73Q311 72 335 67Q396 58 431 26Q470 -13 470 -72Q470 -139 392 -175Q332 -206 250 -206Q167 -206 107 -175Q29 -140 29 -75Q29 -39 50 -15T92 18L103 24Q67 55 67 108Q67 155 96 193Q52 237 52 292Q52 355 102 398T223 442Q274 442 318 416L329 409ZM299 343Q294 371 273 387T221 404Q192 404 171 388T145 343Q142 326 142 292Q142 248 149 227T179 192Q196 182 222 182Q244 182 260 189T283 207T294 227T299 242Q302 258 302 292T299 343ZM403 -75Q403 -50 389 -34T348 -11T299 -2T245 0H218Q151 0 138 -6Q118 -15 107 -34T95 -74Q95 -84 101 -97T122 -127T170 -155T250 -167Q319 -167 361 -139T403 -75Z"/>
+          <path id="cp-packing-label-alignment-g6" d="M78 370Q78 394 95 412T138 430Q162 430 180 414T199 371Q199 346 182 328T139 310T96 327T78 370ZM78 60Q78 84 95 102T138 120Q162 120 180 104T199 61Q199 36 182 18T139 0T96 17T78 60Z"/>
+          <path id="cp-packing-label-alignment-g7" d="M36 443Q37 448 46 558T55 671V677H666V671Q667 666 676 556T685 443V437H645V443Q645 445 642 478T631 544T610 593Q593 614 555 625Q534 630 478 630H451H443Q417 630 414 618Q413 616 413 339V63Q420 53 439 50T528 46H558V0H545L361 3Q186 1 177 0H164V46H194Q264 46 283 49T309 63V339V550Q309 620 304 625T271 630H244H224Q154 630 119 601Q101 585 93 554T81 486T76 443V437H36V443Z"/>
+          <path id="cp-packing-label-alignment-g8" d="M130 622Q123 629 119 631T103 634T60 637H27V683H214Q237 683 276 683T331 684Q419 684 471 671T567 616Q624 563 624 489Q624 421 573 372T451 307Q429 302 328 301H234V181Q234 62 237 58Q245 47 304 46H337V0H326Q305 3 182 3Q47 3 38 0H27V46H60Q102 47 111 49T130 61V622ZM507 488Q507 514 506 528T500 564T483 597T450 620T397 635Q385 637 307 637H286Q237 637 234 628Q231 624 231 483V342H302H339Q390 342 423 349T481 382Q507 411 507 488Z"/>
+          <path id="cp-packing-label-alignment-g9" d="M78 250Q78 274 95 292T138 310Q162 310 180 294T199 251Q199 226 182 208T139 190T96 207T78 250Z"/>
+          <path id="cp-packing-label-alignment-g10" d="M139 -249H137Q125 -249 119 -235V251L120 737Q130 750 139 750Q152 750 159 735V-235Q151 -249 141 -249H139Z"/>
+          <path id="cp-packing-label-alignment-g11" d="M69 443Q69 452 74 554T80 683H549Q555 677 555 664Q555 649 554 648Q552 645 366 348T179 50T192 49T263 49H275H302Q333 49 353 50T401 59T447 78T482 115T507 173Q513 200 520 273V282H560V274Q560 272 552 143T543 8V0H302L61 1L58 3Q55 8 55 21V35Q59 43 153 193T340 489T432 637H343Q259 637 214 625T141 573Q109 523 109 445Q109 443 89 443H69Z"/>
+          <path id="cp-packing-label-alignment-g12" d="M42 263Q44 270 48 345T53 423V431H393Q399 425 399 415Q399 403 398 402L381 378Q364 355 331 309T265 220L134 41L182 40H206Q254 40 283 46T331 77Q352 105 359 185L361 201Q361 202 381 202H401V196Q401 195 393 103T384 6V0H209L34 1L31 3Q28 8 28 17Q28 30 29 31T160 210T294 394H236Q169 393 152 388Q127 382 113 367Q89 344 82 264V255H42V263Z"/>
+          <path id="cp-packing-label-alignment-g13" d="M137 305T115 305T78 320T63 359Q63 394 97 421T218 448Q291 448 336 416T396 340Q401 326 401 309T402 194V124Q402 76 407 58T428 40Q443 40 448 56T453 109V145H493V106Q492 66 490 59Q481 29 455 12T400 -6T353 12T329 54V58L327 55Q325 52 322 49T314 40T302 29T287 17T269 6T247 -2T221 -8T190 -11Q130 -11 82 20T34 107Q34 128 41 147T68 188T116 225T194 253T304 268H318V290Q318 324 312 340Q290 411 215 411Q197 411 181 410T156 406T148 403Q170 388 170 359Q170 334 154 320ZM126 106Q126 75 150 51T209 26Q247 26 276 49T315 109Q317 116 318 175Q318 233 317 233Q309 233 296 232T251 223T193 203T147 166T126 106Z"/>
+          <path id="cp-packing-label-alignment-g14" d="M109 429Q82 429 66 447T50 491Q50 562 103 614T235 666Q326 666 387 610T449 465Q449 422 429 383T381 315T301 241Q265 210 201 149L142 93L218 92Q375 92 385 97Q392 99 409 186V189H449V186Q448 183 436 95T421 3V0H50V19V31Q50 38 56 46T86 81Q115 113 136 137Q145 147 170 174T204 211T233 244T261 278T284 308T305 340T320 369T333 401T340 431T343 464Q343 527 309 573T212 619Q179 619 154 602T119 569T109 550Q109 549 114 549Q132 549 151 535T170 489Q170 464 154 447T109 429Z"/>
+          <path id="cp-packing-label-alignment-g15" d="M118 -250V750H255V710H158V-210H255V-250H118Z"/>
+          <path id="cp-packing-label-alignment-g16" d="M308 24Q367 24 416 76T466 197Q466 260 414 284Q308 311 278 321T236 341Q176 383 176 462Q176 523 208 573T273 648Q302 673 343 688T407 704H418H425Q521 704 564 640Q565 640 577 653T603 682T623 704Q624 704 627 704T632 705Q645 705 645 698T617 577T585 459T569 456Q549 456 549 465Q549 471 550 475Q550 478 551 494T553 520Q553 554 544 579T526 616T501 641Q465 662 419 662Q362 662 313 616T263 510Q263 480 278 458T319 427Q323 425 389 408T456 390Q490 379 522 342T554 242Q554 216 546 186Q541 164 528 137T492 78T426 18T332 -20Q320 -22 298 -22Q199 -22 144 33L134 44L106 13Q83 -14 78 -18T65 -22Q52 -22 52 -14Q52 -11 110 221Q112 227 130 227H143Q149 221 149 216Q149 214 148 207T144 186T142 153Q144 114 160 87T203 47T255 29T308 24Z"/>
+          <path id="cp-packing-label-alignment-g17" d="M423 750Q432 750 438 744T444 730Q444 725 271 248T92 -240Q85 -250 75 -250Q68 -250 62 -245T56 -231Q56 -221 230 257T407 740Q411 750 423 750Z"/>
+          <path id="cp-packing-label-alignment-g18" d="M78 35T78 60T94 103T137 121Q165 121 187 96T210 8Q210 -27 201 -60T180 -117T154 -158T130 -185T117 -194Q113 -194 104 -185T95 -172Q95 -168 106 -156T131 -126T157 -76T173 -3V9L172 8Q170 7 167 6T161 3T152 1T140 0Q113 0 96 17Z"/>
+          <path id="cp-packing-label-alignment-g19" d="M52 648Q52 670 65 683H76Q118 680 181 680Q299 680 320 683H330Q336 677 336 674T334 656Q329 641 325 637H304Q282 635 274 635Q245 630 242 620Q242 618 271 369T301 118L374 235Q447 352 520 471T595 594Q599 601 599 609Q599 633 555 637Q537 637 537 648Q537 649 539 661Q542 675 545 679T558 683Q560 683 570 683T604 682T668 681Q737 681 755 683H762Q769 676 769 672Q769 655 760 640Q757 637 743 637Q730 636 719 635T698 630T682 623T670 615T660 608T652 599T645 592L452 282Q272 -9 266 -16Q263 -18 259 -21L241 -22H234Q216 -22 216 -15Q213 -9 177 305Q139 623 138 626Q133 637 76 637H59Q52 642 52 648Z"/>
+          <path id="cp-packing-label-alignment-g20" d="M22 710V750H159V-250H22V-210H119V710H22Z"/>
+          <path id="cp-packing-label-alignment-g21" d="M56 237T56 250T70 270H835Q719 357 692 493Q692 494 692 496T691 499Q691 511 708 511H711Q720 511 723 510T729 506T732 497T735 481T743 456Q765 389 816 336T935 261Q944 258 944 250Q944 244 939 241T915 231T877 212Q836 186 806 152T761 85T740 35T732 4Q730 -6 727 -8T711 -11Q691 -11 691 0Q691 7 696 25Q728 151 835 230H70Q56 237 56 250Z"/>
+          <path id="cp-packing-label-alignment-g22" d="M84 237T84 250T98 270H679Q694 262 694 250T679 230H98Q84 237 84 250Z"/>
+          <path id="cp-packing-label-alignment-g23" d="M36 46H50Q89 46 97 60V68Q97 77 97 91T98 122T98 161T98 203Q98 234 98 269T98 328L97 351Q94 370 83 376T38 385H20V408Q20 431 22 431L32 432Q42 433 60 434T96 436Q112 437 131 438T160 441T171 442H174V373Q213 441 271 441H277Q322 441 343 419T364 373Q364 352 351 337T313 322Q288 322 276 338T263 372Q263 381 265 388T270 400T273 405Q271 407 250 401Q234 393 226 386Q179 341 179 207V154Q179 141 179 127T179 101T180 81T180 66V61Q181 59 183 57T188 54T193 51T200 49T207 48T216 47T225 47T235 46T245 46H276V0H267Q249 3 140 3Q37 3 28 0H20V46H36Z"/>
+          <path id="cp-packing-label-alignment-g24" d="M28 218Q28 273 48 318T98 391T163 433T229 448Q282 448 320 430T378 380T406 316T415 245Q415 238 408 231H126V216Q126 68 226 36Q246 30 270 30Q312 30 342 62Q359 79 369 104L379 128Q382 131 395 131H398Q415 131 415 121Q415 117 412 108Q393 53 349 21T250 -11Q155 -11 92 58T28 218ZM333 275Q322 403 238 411H236Q228 411 220 410T195 402T166 381T143 340T127 274V267H333V275Z"/>
+          <path id="cp-packing-label-alignment-g25" d="M376 495Q376 511 376 535T377 568Q377 613 367 624T316 637H298V660Q298 683 300 683L310 684Q320 685 339 686T376 688Q393 689 413 690T443 693T454 694H457V390Q457 84 458 81Q461 61 472 55T517 46H535V0Q533 0 459 -5T380 -11H373V44L365 37Q307 -11 235 -11Q158 -11 96 50T34 215Q34 315 97 378T244 442Q319 442 376 393V495ZM373 342Q328 405 260 405Q211 405 173 369Q146 341 139 305T131 211Q131 155 138 120T173 59Q203 26 251 26Q322 26 373 103V342Z"/>
+          <path id="cp-packing-label-alignment-g26" d="M383 58Q327 -10 256 -10H249Q124 -10 105 89Q104 96 103 226Q102 335 102 348T96 369Q86 385 36 385H25V408Q25 431 27 431L38 432Q48 433 67 434T105 436Q122 437 142 438T172 441T184 442H187V261Q188 77 190 64Q193 49 204 40Q224 26 264 26Q290 26 311 35T343 58T363 90T375 120T379 144Q379 145 379 161T380 201T380 248V315Q380 361 370 372T320 385H302V431Q304 431 378 436T457 442H464V264Q464 84 465 81Q468 61 479 55T524 46H542V0Q540 0 467 -5T390 -11H383V58Z"/>
+          <path id="cp-packing-label-alignment-g27" d="M370 305T349 305T313 320T297 358Q297 381 312 396Q317 401 317 402T307 404Q281 408 258 408Q209 408 178 376Q131 329 131 219Q131 137 162 90Q203 29 272 29Q313 29 338 55T374 117Q376 125 379 127T395 129H409Q415 123 415 120Q415 116 411 104T395 71T366 33T318 2T249 -11Q163 -11 99 53T34 214Q34 318 99 383T250 448T370 421T404 357Q404 334 387 320Z"/>
+        </defs>
+
+  <!-- Opaque warm-alabaster background for light & dark mode readability -->
+  <rect x="0" y="0" width="960" height="624" rx="12" fill="#faf9f5"/>
+
+  <!-- Header -->
+  <text x="28" y="34" fill="#1f1e1c" font-size="18" font-weight="600" font-family="'Instrument Serif', 'Noto Serif SC', 'PingFang SC', Georgia, serif">变长 Sequence Packing × CP 对齐链路：因果移位、布局切分与标量聚合</text>
+  <text x="28" y="54" fill="#4e4b45" font-size="11" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif">先完成全局因果移位与对齐填充，再按 CP 布局切分；各卡本地算完标量 logp 消除词表维后，再执行轻量 CP All-Gather</text>
+
+  <!-- ==================== ZONES (painted first) ==================== -->
+  <!-- Zone 1: Packing & Pre-shard Causal Shift -->
+  <rect x="24" y="68" width="912" height="116" rx="8" fill="#1f1e1c" fill-opacity="0.024" stroke="#1f1e1c" stroke-opacity="0.14" stroke-width="0.9"/>
+  <rect x="36" y="72" width="328" height="16" rx="2" fill="#faf9f5"/>
+  <text x="200" y="83" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.12em">STAGE 1 · PACKING, CAUSAL SHIFT &amp; ALIGNMENT</text>
+
+  <!-- Zone 2: Dual CP Sharding Layouts -->
+  <rect x="24" y="208" width="912" height="184" rx="8" fill="#1f1e1c" fill-opacity="0.024" stroke="#1f1e1c" stroke-opacity="0.14" stroke-width="0.9"/>
+  <rect x="36" y="212" width="212" height="16" rx="2" fill="#faf9f5"/>
+  <text x="142" y="223" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.12em">STAGE 2 · CP SHARDING (CP = 2)</text>
+
+  <!-- Zone 3: Local LogP -> Scalar Gather & Unpad -->
+  <rect x="24" y="424" width="912" height="128" rx="8" fill="#1f1e1c" fill-opacity="0.024" stroke="#1f1e1c" stroke-opacity="0.14" stroke-width="0.9"/>
+  <rect x="400" y="428" width="368" height="16" rx="2" fill="#faf9f5"/>
+  <text x="584" y="439" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.12em">STAGE 3 · LOCAL LOGP REDUCTION &amp; SCALAR CP GATHER</text>
+
+  <!-- ==================== CONNECTORS (drawn before all boxes) ==================== -->
+  <!-- Stage 1 horizontal arrows -->
+  <line x1="256" y1="132" x2="320" y2="132" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#cp-packing-label-alignment-arrow-accent)"/>
+  <line x1="628" y1="132" x2="692" y2="132" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#cp-packing-label-alignment-arrow)"/>
+
+  <!-- Stage 1 -> Stage 2 branched orthogonal routing in open gutter y=196 -->
+  <!-- Branch to Path A (left panel top x=284, y=240, cleanly right of Zone 2 eyebrow) from Node 3 bottom x=764, y=168 -->
+  <path d="M 764 168 L 764 188 Q 764 196 756 196 L 292 196 Q 284 196 284 204 L 284 238" fill="none" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#cp-packing-label-alignment-arrow)"/>
+  <!-- Branch to Path B (right panel top x=840, y=240) straight down from Node 3 bottom x=840, y=168 -->
+  <line x1="840" y1="168" x2="840" y2="238" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#cp-packing-label-alignment-arrow)"/>
+
+  <!-- Stage 2 -> Stage 3 converged orthogonal routing in open gutter y=408 -->
+  <!-- From Path A bottom (x=140, y=380) straight down into Node 4 top (x=140, y=456) -->
+  <line x1="140" y1="380" x2="140" y2="454" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#cp-packing-label-alignment-arrow-accent)"/>
+  <!-- From Path B bottom (x=708, y=380) left along gutter y=408 to Node 4 top (x=236, y=456) -->
+  <path d="M 708 380 L 708 400 Q 708 408 700 408 L 244 408 Q 236 408 236 416 L 236 454" fill="none" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#cp-packing-label-alignment-arrow-accent)"/>
+
+  <!-- Stage 3 horizontal arrows -->
+  <line x1="336" y1="496" x2="404" y2="496" stroke="#2b4c7e" stroke-width="1.4" marker-end="url(#cp-packing-label-alignment-arrow-link)"/>
+  <line x1="644" y1="496" x2="712" y2="496" stroke="#2b4c7e" stroke-width="1.4" marker-end="url(#cp-packing-label-alignment-arrow-link)"/>
+
+  <!-- ==================== ARROW LABELS (opaque paper mask, 6-10px gap) ==================== -->
+  <!-- Label for Node 1 -> Node 2 (arrow at y=132, mask y=108..124, gap=8px) -->
+  <rect x="260" y="108" width="56" height="16" rx="2" fill="#faf9f5"/>
+  <text x="288" y="119" fill="#a64b2c" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SHIFT</text>
+
+  <!-- Label for Node 2 -> Node 3 -->
+  <rect x="632" y="108" width="56" height="16" rx="2" fill="#faf9f5"/>
+  <text x="660" y="119" fill="#4e4b45" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ALIGN</text>
+
+  <!-- Label for Node 4 -> Node 5 (arrow at y=496, mask y=472..488, gap=8px) -->
+  <rect x="340" y="472" width="60" height="16" rx="2" fill="#faf9f5"/>
+  <text x="370" y="483" fill="#2b4c7e" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SCALAR</text>
+
+  <!-- Label for Node 5 -> Node 6 -->
+  <rect x="648" y="472" width="60" height="16" rx="2" fill="#faf9f5"/>
+  <text x="678" y="483" fill="#2b4c7e" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">UNPAD</text>
+
+  <!-- ==================== STAGE 1 NODES ==================== -->
+  <!-- Node 1: Packed THD Input -->
+  <rect x="40" y="96" width="216" height="72" rx="6" fill="#faf9f5"/>
+  <rect x="40" y="96" width="216" height="72" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <rect x="48" y="102" width="44" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="70" y="111" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">INPUT</text>
+  <text x="148" y="132" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">变长多序列打包（THD）</text>
+  <text x="148" y="152" fill="#6b675e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Seq A + Seq B · cu_seqlens</text>
+
+  <!-- Node 2 (FOCAL #1): Causal Shift & Sequence Isolation -->
+  <rect x="324" y="96" width="304" height="72" rx="6" fill="#faf9f5"/>
+  <rect x="324" y="96" width="304" height="72" rx="6" fill="#a64b2c" fill-opacity="0.08" stroke="#a64b2c" stroke-width="1.3"/>
+  <rect x="332" y="102" width="60" height="12" rx="2" fill="none" stroke="#a64b2c" stroke-opacity="0.55" stroke-width="0.8"/>
+  <text x="362" y="111" fill="#a64b2c" font-size="7" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">BOUNDARY</text>
+  <text x="476" y="130" fill="#a64b2c" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">切分前因果移位与跨序列隔离</text>
+  <text x="476" y="150" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">per-seq roll(-1) · tail mask 隔离跨样本</text>
+
+  <!-- Node 3: CP/TP Alignment Padding -->
+  <rect x="696" y="96" width="224" height="72" rx="6" fill="#faf9f5"/>
+  <rect x="696" y="96" width="224" height="72" rx="6" fill="#1f1e1c" fill-opacity="0.045" stroke="#4e4b45" stroke-width="1"/>
+  <rect x="704" y="102" width="44" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="726" y="111" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ALIGN</text>
+  <text x="808" y="130" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">并行对齐填充（Padding）</text>
+  <g transform="translate(727.781,154.625) scale(0.0105,-0.0105)" fill="#4e4b45" stroke="none"><use href="#cp-packing-label-alignment-g0"/><use href="#cp-packing-label-alignment-g1" transform="translate(722,0)"/><use href="#cp-packing-label-alignment-g2" transform="translate(1222,0)"/><use href="#cp-packing-label-alignment-g3" transform="translate(1778,0)"/><use href="#cp-packing-label-alignment-g4" transform="translate(2167,0)"/><use href="#cp-packing-label-alignment-g5" transform="translate(2445,0)"/><use href="#cp-packing-label-alignment-g6" transform="translate(2945,0)"/><use href="#MJX-1-TEX-N-A0" transform="translate(3223,0)"/><g data-mjx-texclass="ORD" transform="translate(3473,0)"><use href="#cp-packing-label-alignment-g7"/><use href="#cp-packing-label-alignment-g8" transform="translate(722,0)"/></g><g transform="translate(4876,0)"></g><g transform="translate(4931.2,0)"><use href="#cp-packing-label-alignment-g9"/></g><g transform="translate(5209.2,0)"></g><g data-mjx-texclass="ORD" transform="translate(5264.4,0)"><use href="#cp-packing-label-alignment-g0"/><use href="#cp-packing-label-alignment-g8" transform="translate(722,0)"/></g><g transform="translate(6667.4,0)"></g><g transform="translate(6945.4,0)"></g><g transform="translate(7223.4,0) translate(0 -0.5)"><use href="#cp-packing-label-alignment-g10"/></g><g transform="translate(7501.4,0)"></g><g transform="translate(7779.4,0)"></g><g transform="translate(8057.4,0)"><use href="#cp-packing-label-alignment-g11"/><use href="#cp-packing-label-alignment-g4" transform="translate(611,0)"/><use href="#cp-packing-label-alignment-g5" transform="translate(889,0)"/><use href="#cp-packing-label-alignment-g12" transform="translate(1389,0)"/><use href="#cp-packing-label-alignment-g13" transform="translate(1833,0)"/><use href="#cp-packing-label-alignment-g5" transform="translate(2333,0)"/><use href="#cp-packing-label-alignment-g6" transform="translate(2833,0)"/><use href="#MJX-1-TEX-N-A0" transform="translate(3111,0)"/></g><g transform="translate(11418.4,0)"><use href="#cp-packing-label-alignment-g14"/></g><g transform="translate(11918.4,0)"></g><g data-mjx-texclass="ORD" transform="translate(12085.4,0)"><use href="#cp-packing-label-alignment-g7"/><use href="#cp-packing-label-alignment-g8" transform="translate(722,0)"/></g><g transform="translate(13488.4,0)"></g><g transform="translate(13543.7,0)"><use href="#cp-packing-label-alignment-g9"/></g><g transform="translate(13821.7,0)"></g><g data-mjx-texclass="ORD" transform="translate(13876.9,0)"><use href="#cp-packing-label-alignment-g0"/><use href="#cp-packing-label-alignment-g8" transform="translate(722,0)"/></g></g>
+
+  <!-- ==================== STAGE 2: DUAL CP LAYOUT PANELS ==================== -->
+  <!-- Path A: Contiguous CP (Ulysses / Megatron contiguous) -->
+  <rect x="40" y="240" width="424" height="140" rx="6" fill="#faf9f5"/>
+  <rect x="40" y="240" width="424" height="140" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <rect x="48" y="248" width="76" height="12" rx="2" fill="none" stroke="#2b4c7e" stroke-opacity="0.5" stroke-width="0.8"/>
+  <text x="86" y="257" fill="#2b4c7e" font-size="7" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">CONTIGUOUS</text>
+  <text x="278" y="258" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">Ulysses / Megatron 连续切分</text>
+
+  <!-- Sub-card A0 -->
+  <rect x="56" y="272" width="188" height="76" rx="4" fill="#2b4c7e" fill-opacity="0.06" stroke="#2b4c7e" stroke-opacity="0.45" stroke-width="0.9"/>
+  <text x="150" y="290" fill="#2b4c7e" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">CP Rank 0</text>
+  <text x="150" y="310" fill="#1f1e1c" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">tokens: [A0..A3, B0, B1]</text>
+  <text x="150" y="330" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">labels: [A1..A*, B1, B2]</text>
+
+  <!-- Sub-card A1 -->
+  <rect x="260" y="272" width="188" height="76" rx="4" fill="#2b4c7e" fill-opacity="0.06" stroke="#2b4c7e" stroke-opacity="0.45" stroke-width="0.9"/>
+  <text x="354" y="290" fill="#2b4c7e" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">CP Rank 1</text>
+  <text x="354" y="310" fill="#1f1e1c" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">tokens: [B2..B5, P, P]</text>
+  <text x="354" y="330" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">labels: [B3..B*, 0, 0]</text>
+
+  <text x="252" y="368" fill="#6b675e" font-size="9.5" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">全局缓冲连续等分；逐样本取模移位避免尾位误读下一样本</text>
+
+  <!-- Path B: Zigzag CP (Megatron / Ring Attention) -->
+  <rect x="496" y="240" width="424" height="140" rx="6" fill="#faf9f5"/>
+  <rect x="496" y="240" width="424" height="140" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <rect x="504" y="248" width="56" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-opacity="0.5" stroke-width="0.8"/>
+  <text x="532" y="257" fill="#4e4b45" font-size="7" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ZIGZAG</text>
+  <text x="726" y="258" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">Megatron 负载均衡 Zigzag 切分</text>
+
+  <!-- Sub-card B0 -->
+  <rect x="512" y="272" width="188" height="76" rx="4" fill="#1f1e1c" fill-opacity="0.04" stroke="#4e4b45" stroke-opacity="0.45" stroke-width="0.9"/>
+  <text x="606" y="290" fill="#1f1e1c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">CP Rank 0 (Head + Tail)</text>
+  <text x="606" y="310" fill="#1f1e1c" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">tok: [A0,A1] + [A6,A7]</text>
+  <text x="606" y="330" fill="#a64b2c" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">lbl: [A1,A2] + [A7,A*]</text>
+
+  <!-- Sub-card B1 -->
+  <rect x="716" y="272" width="188" height="76" rx="4" fill="#1f1e1c" fill-opacity="0.04" stroke="#4e4b45" stroke-opacity="0.45" stroke-width="0.9"/>
+  <text x="810" y="290" fill="#1f1e1c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">CP Rank 1 (Mid Pair)</text>
+  <text x="810" y="310" fill="#1f1e1c" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">tok: [A2,A3] + [A4,A5]</text>
+  <text x="810" y="330" fill="#a64b2c" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">lbl: [A3,A4] + [A5,A6]</text>
+
+  <text x="708" y="368" fill="#6b675e" font-size="9.5" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">每序列切 2·CP 段首尾配对；须按块尾补丁修正跨段 label（saved_roll_dict）</text>
+
+  <!-- ==================== STAGE 3 NODES ==================== -->
+  <!-- Node 4 (FOCAL #2): Local LogP / Entropy (Eliminates V) -->
+  <rect x="40" y="456" width="296" height="80" rx="6" fill="#faf9f5"/>
+  <rect x="40" y="456" width="296" height="80" rx="6" fill="#a64b2c" fill-opacity="0.08" stroke="#a64b2c" stroke-width="1.3"/>
+  <rect x="48" y="462" width="60" height="12" rx="2" fill="none" stroke="#a64b2c" stroke-opacity="0.55" stroke-width="0.8"/>
+  <text x="78" y="471" fill="#a64b2c" font-size="7" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">LOCAL OP</text>
+  <text x="188" y="492" fill="#a64b2c" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">CP 本地算 LogP / Entropy</text>
+  <g transform="translate(105.927,523.886) scale(0.011,-0.011)" fill="#4e4b45" stroke="none"><use href="#cp-packing-label-alignment-g15"/><g transform="translate(278,0)"><use href="#cp-packing-label-alignment-g16"/></g><g data-mjx-texclass="ORD" transform="translate(923,0)"><use href="#cp-packing-label-alignment-g17"/></g><g data-mjx-texclass="ORD" transform="translate(1423,0)"><use href="#cp-packing-label-alignment-g0"/><use href="#cp-packing-label-alignment-g8" transform="translate(722,0)"/></g><g transform="translate(2826,0)"><use href="#cp-packing-label-alignment-g18"/></g><g transform="translate(3104,0)"></g><g transform="translate(3437.7,0)"><use href="#cp-packing-label-alignment-g19"/></g><g data-mjx-texclass="ORD" transform="translate(4206.7,0)"><use href="#cp-packing-label-alignment-g17"/></g><g data-mjx-texclass="ORD" transform="translate(4706.7,0)"><use href="#cp-packing-label-alignment-g7"/><use href="#cp-packing-label-alignment-g8" transform="translate(722,0)"/></g><g transform="translate(6109.7,0)"><use href="#cp-packing-label-alignment-g20"/></g><g transform="translate(6387.7,0)"></g><g transform="translate(6943.4,0)"><use href="#cp-packing-label-alignment-g21" transform="translate(3319.2,0)"/><svg width="3419.2" height="865" x="0" y="-182" viewBox="854.8 -182 3419.2 865"><use href="#cp-packing-label-alignment-g22" transform="scale(6.592,1)"/></svg><g transform="translate(0,870.8) scale(0.707)"><g transform="translate(278,-200)"><g transform="scale(1.414)"></g><g transform="translate(393.2,0)"><use href="#cp-packing-label-alignment-g7"/><use href="#cp-packing-label-alignment-g8" transform="translate(722,0)"/><use href="#MJX-2-TEX-N-20" transform="translate(1403,0)"/><use href="#cp-packing-label-alignment-g23" transform="translate(1653,0)"/><use href="#cp-packing-label-alignment-g24" transform="translate(2045,0)"/><use href="#cp-packing-label-alignment-g25" transform="translate(2489,0)"/><use href="#cp-packing-label-alignment-g26" transform="translate(3045,0)"/><use href="#cp-packing-label-alignment-g27" transform="translate(3601,0)"/><use href="#cp-packing-label-alignment-g24" transform="translate(4045,0)"/></g><g transform="translate(4882.2,0) scale(1.414)"></g><g transform="translate(5275.3,0)"></g></g></g></g><g transform="translate(11262.7,0)"></g><g transform="translate(11818.4,0)"><use href="#cp-packing-label-alignment-g15"/></g><g transform="translate(12096.4,0)"><use href="#cp-packing-label-alignment-g16"/></g><g data-mjx-texclass="ORD" transform="translate(12741.4,0)"><use href="#cp-packing-label-alignment-g17"/></g><g data-mjx-texclass="ORD" transform="translate(13241.4,0)"><use href="#cp-packing-label-alignment-g0"/><use href="#cp-packing-label-alignment-g8" transform="translate(722,0)"/></g><g transform="translate(14644.4,0)"><use href="#cp-packing-label-alignment-g20"/></g></g>
+
+  <!-- Node 5: Lightweight CP Scalar All-Gather -->
+  <rect x="408" y="456" width="236" height="80" rx="6" fill="#faf9f5"/>
+  <rect x="408" y="456" width="236" height="80" rx="6" fill="#2b4c7e" fill-opacity="0.07" stroke="#2b4c7e" stroke-width="1.2"/>
+  <rect x="416" y="462" width="60" height="12" rx="2" fill="none" stroke="#2b4c7e" stroke-opacity="0.55" stroke-width="0.8"/>
+  <text x="446" y="471" fill="#2b4c7e" font-size="7" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CP COMM</text>
+  <text x="526" y="492" fill="#2b4c7e" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">轻量 CP All-Gather 标量</text>
+  <text x="526" y="514" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">通信量 ↓V× · 远端 detach 留本地图</text>
+
+  <!-- Node 6: Unpad & Restore Batch -->
+  <rect x="716" y="456" width="204" height="80" rx="6" fill="#faf9f5"/>
+  <rect x="716" y="456" width="204" height="80" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <rect x="724" y="462" width="48" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="748" y="471" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">OUTPUT</text>
+  <text x="818" y="492" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">按布局还原并 Unpad</text>
+  <text x="818" y="514" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">去 pad + response_mask 过滤</text>
+
+  <!-- ==================== BOTTOM LEGEND STRIP ==================== -->
+  <line x1="28" y1="568" x2="932" y2="568" stroke="#1f1e1c" stroke-opacity="0.12" stroke-width="0.8"/>
+  <text x="28" y="592" fill="#6b675e" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
+
+  <!-- Legend item 1 -->
+  <rect x="104" y="582" width="16" height="12" rx="3" fill="#a64b2c" fill-opacity="0.10" stroke="#a64b2c" stroke-width="1.2"/>
+  <text x="128" y="592" fill="#4e4b45" font-size="11" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif">关键边界 / 本地消 V 节点</text>
+
+  <!-- Legend item 2 -->
+  <rect x="304" y="582" width="16" height="12" rx="3" fill="#2b4c7e" fill-opacity="0.08" stroke="#2b4c7e" stroke-width="1.2"/>
+  <text x="328" y="592" fill="#4e4b45" font-size="11" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif">轻量标量聚合路径</text>
+
+  <!-- Legend item 3 -->
+  <rect x="468" y="582" width="16" height="12" rx="3" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <text x="492" y="592" fill="#4e4b45" font-size="11" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif">标准打包 / 还原步骤</text>
+
+  <!-- Legend item 4 -->
+  <text x="644" y="592" fill="#6b675e" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">A* / B* = 样本尾 token（由 mask 屏蔽）</text>
+</svg>
