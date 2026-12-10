@@ -4,7 +4,7 @@ subtitle: "从 Top-K 包络近似与误差上界推导，到 verl 双模式两�
 date: "2026-12-10"
 updated: "2026-12-10"
 category: "post-training"
-keywords: ["SIS", "GRPO", "verl", "ChunkLoss", "策略梯度"]
+keywords: ["SIS", "GRPO", "verl", "Off-Policy", "策略梯度"]
 summary: "样本复用与异步 Rollout 让大模型强化学习难以避免 off-policy 漂移，传统重要性采样配合裁剪靠舍弃高偏离样本换取稳定。本文拆解 SIS 的逐 token 拒绝采样原理、Top-K 包络误差界，以及基于 verl 的两层修正、Decoupled/Bypass 双模式与 ChunkLoss 协同落地细节。"
 featured: false
 ---
