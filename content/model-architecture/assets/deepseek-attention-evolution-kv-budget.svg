@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 548" width="960" height="548" xmlns="http://www.w3.org/2000/svg"
+         role="img" aria-labelledby="v4-evo-title v4-evo-desc" id="deepseek-attention-evolution-kv-budget-root">
+      <title id="v4-evo-title">DeepSeek Attention Evolution and Per-Token Global KV Cache Budget</title>
+      <desc id="v4-evo-desc">Four-generation architectural progression from DeepSeek-V1 (GQA) through V3.2 (MLA + DSA) and V4 (SWA + CSA + HCA) to V4.1-Flash (CED + pure CSA2 + HSI + FP4 KV), paired with a log-scale bar chart of per-token global KV cache bytes dropping from 389,120 B/tok to 890 B/tok.</desc>
+      <defs>
+      <style>#deepseek-attention-evolution-kv-budget-root { --color-paper: #faf9f5;
+      --color-ink: #1f1e1c;
+      --color-muted: #4e4b45;
+      --color-accent: #a64b2c;
+      --font-sans: 'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', 'Noto Serif SC', Georgia, serif;
+      --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      #deepseek-attention-evolution-kv-budget-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #deepseek-attention-evolution-kv-budget-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#deepseek-attention-evolution-kv-budget-root .diagram-container { overflow-x: visible; }
+}</style>
+        <marker id="deepseek-attention-evolution-kv-budget-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+        </marker>
+        <marker id="deepseek-attention-evolution-kv-budget-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+        </marker>
+      
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="deepseek-attention-evolution-kv-budget-g0" d="M213 578L200 573Q186 568 160 563T102 556H83V602H102Q149 604 189 617T245 641T273 663Q275 666 285 666Q294 666 302 660V361L303 61Q310 54 315 52T339 48T401 46H427V0H416Q395 3 257 3Q121 3 100 0H88V46H114Q136 46 152 46T177 47T193 50T201 52T207 57T213 61V578Z"/>
+          <path id="deepseek-attention-evolution-kv-budget-g1" d="M96 585Q152 666 249 666Q297 666 345 640T423 548Q460 465 460 320Q460 165 417 83Q397 41 362 16T301 -15T250 -22Q224 -22 198 -16T137 16T82 83Q39 165 39 320Q39 494 96 585ZM321 597Q291 629 250 629Q208 629 178 597Q153 571 145 525T137 333Q137 175 145 125T181 46Q209 16 250 16Q290 16 318 46Q347 76 354 130T362 333Q362 478 354 524T321 597Z"/>
+          <path id="deepseek-attention-evolution-kv-budget-g2" d="M109 429Q82 429 66 447T50 491Q50 562 103 614T235 666Q326 666 387 610T449 465Q449 422 429 383T381 315T301 241Q265 210 201 149L142 93L218 92Q375 92 385 97Q392 99 409 186V189H449V186Q448 183 436 95T421 3V0H50V19V31Q50 38 56 46T86 81Q115 113 136 137Q145 147 170 174T204 211T233 244T261 278T284 308T305 340T320 369T333 401T340 431T343 464Q343 527 309 573T212 619Q179 619 154 602T119 569T109 550Q109 549 114 549Q132 549 151 535T170 489Q170 464 154 447T109 429Z"/>
+          <path id="deepseek-attention-evolution-kv-budget-g3" d="M127 463Q100 463 85 480T69 524Q69 579 117 622T233 665Q268 665 277 664Q351 652 390 611T430 522Q430 470 396 421T302 350L299 348Q299 347 308 345T337 336T375 315Q457 262 457 175Q457 96 395 37T238 -22Q158 -22 100 21T42 130Q42 158 60 175T105 193Q133 193 151 175T169 130Q169 119 166 110T159 94T148 82T136 74T126 70T118 67L114 66Q165 21 238 21Q293 21 321 74Q338 107 338 175V195Q338 290 274 322Q259 328 213 329L171 330L168 332Q166 335 166 348Q166 366 174 366Q202 366 232 371Q266 376 294 413T322 525V533Q322 590 287 612Q265 626 240 626Q208 626 181 615T143 592T132 580H135Q138 579 143 578T153 573T165 566T175 555T183 540T186 520Q186 498 172 481T127 463Z"/>
+          <path id="deepseek-attention-evolution-kv-budget-g4" d="M462 0Q444 3 333 3Q217 3 199 0H190V46H221Q241 46 248 46T265 48T279 53T286 61Q287 63 287 115V165H28V211L179 442Q332 674 334 675Q336 677 355 677H373L379 671V211H471V165H379V114Q379 73 379 66T385 54Q393 47 442 46H471V0H462ZM293 211V545L74 212L183 211H293Z"/>
+          <path id="deepseek-attention-evolution-kv-budget-g5" d="M164 157Q164 133 148 117T109 101H102Q148 22 224 22Q294 22 326 82Q345 115 345 210Q345 313 318 349Q292 382 260 382H254Q176 382 136 314Q132 307 129 306T114 304Q97 304 95 310Q93 314 93 485V614Q93 664 98 664Q100 666 102 666Q103 666 123 658T178 642T253 634Q324 634 389 662Q397 666 402 666Q410 666 410 648V635Q328 538 205 538Q174 538 149 544L139 546V374Q158 388 169 396T205 412T256 420Q337 420 393 355T449 201Q449 109 385 44T229 -22Q148 -22 99 32T50 154Q50 178 61 192T84 210T107 214Q132 214 148 197T164 157Z"/>
+          <path id="deepseek-attention-evolution-kv-budget-g6" d="M42 313Q42 476 123 571T303 666Q372 666 402 630T432 550Q432 525 418 510T379 495Q356 495 341 509T326 548Q326 592 373 601Q351 623 311 626Q240 626 194 566Q147 500 147 364L148 360Q153 366 156 373Q197 433 263 433H267Q313 433 348 414Q372 400 396 374T435 317Q456 268 456 210V192Q456 169 451 149Q440 90 387 34T253 -22Q225 -22 199 -14T143 16T92 75T56 172T42 313ZM257 397Q227 397 205 380T171 335T154 278T148 216Q148 133 160 97T198 39Q222 21 251 21Q302 21 329 59Q342 77 347 104T352 209Q352 289 347 316T329 361Q302 397 257 397Z"/>
+          <path id="deepseek-attention-evolution-kv-budget-g7" d="M630 29Q630 9 609 9Q604 9 587 25T493 118L389 222L284 117Q178 13 175 11Q171 9 168 9Q160 9 154 15T147 29Q147 36 161 51T255 146L359 250L255 354Q174 435 161 449T147 471Q147 480 153 485T168 490Q173 490 175 489Q178 487 284 383L389 278L493 382Q570 459 587 475T609 491Q630 491 630 471Q630 464 620 453T522 355L418 250L522 145Q606 61 618 48T630 29Z"/>
+          <path id="deepseek-attention-evolution-kv-budget-g8" d="M70 417T70 494T124 618T248 666Q319 666 374 624T429 515Q429 485 418 459T392 417T361 389T335 371T324 363L338 354Q352 344 366 334T382 323Q457 264 457 174Q457 95 399 37T249 -22Q159 -22 101 29T43 155Q43 263 172 335L154 348Q133 361 127 368Q70 417 70 494ZM286 386L292 390Q298 394 301 396T311 403T323 413T334 425T345 438T355 454T364 471T369 491T371 513Q371 556 342 586T275 624Q268 625 242 625Q201 625 165 599T128 534Q128 511 141 492T167 463T217 431Q224 426 228 424L286 386ZM250 21Q308 21 350 55T392 137Q392 154 387 169T375 194T353 216T330 234T301 253T274 270Q260 279 244 289T218 306L210 311Q204 311 181 294T133 239T107 157Q107 98 150 60T250 21Z"/>
+          <path id="deepseek-attention-evolution-kv-budget-g9" d="M56 237T56 250T70 270H369V420L370 570Q380 583 389 583Q402 583 409 568V270H707Q722 262 722 250T707 230H409V-68Q401 -82 391 -82H389H387Q375 -82 369 -68V230H70Q56 237 56 250Z"/>
+          <path id="deepseek-attention-evolution-kv-budget-g10" d="M56 347Q56 360 70 367H707Q722 359 722 347Q722 336 708 328L390 327H72Q56 332 56 347ZM56 153Q56 168 72 173H708Q722 163 722 153Q722 140 707 133H70Q56 140 56 153Z"/>
+          <path id="deepseek-attention-evolution-kv-budget-g11" d="M352 287Q304 211 232 211Q154 211 104 270T44 396Q42 412 42 436V444Q42 537 111 606Q171 666 243 666Q245 666 249 666T257 665H261Q273 665 286 663T323 651T370 619T413 560Q456 472 456 334Q456 194 396 97Q361 41 312 10T208 -22Q147 -22 108 7T68 93T121 149Q143 149 158 135T173 96Q173 78 164 65T148 49T135 44L131 43Q131 41 138 37T164 27T206 22H212Q272 22 313 86Q352 142 352 280V287ZM244 248Q292 248 321 297T351 430Q351 508 343 542Q341 552 337 562T323 588T293 615T246 625Q208 625 181 598Q160 576 154 546T147 441Q147 358 152 329T172 282Q197 248 244 248Z"/>
+          <path id="deepseek-attention-evolution-kv-budget-g12" d="M131 622Q124 629 120 631T104 634T61 637H28V683H229H267H346Q423 683 459 678T531 651Q574 627 599 590T624 512Q624 461 583 419T476 360L466 357Q539 348 595 302T651 187Q651 119 600 67T469 3Q456 1 242 0H28V46H61Q103 47 112 49T131 61V622ZM511 513Q511 560 485 594T416 636Q415 636 403 636T371 636T333 637Q266 637 251 636T232 628Q229 624 229 499V374H312L396 375L406 377Q410 378 417 380T442 393T474 417T499 456T511 513ZM537 188Q537 239 509 282T430 336L329 337H229V200V116Q229 57 234 52Q240 47 334 47H383Q425 47 443 53Q486 67 511 104T537 188Z"/>
+          <path id="deepseek-attention-evolution-kv-budget-g13" d="M423 750Q432 750 438 744T444 730Q444 725 271 248T92 -240Q85 -250 75 -250Q68 -250 62 -245T56 -231Q56 -221 230 257T407 740Q411 750 423 750Z"/>
+          <path id="deepseek-attention-evolution-kv-budget-g14" d="M27 422Q80 426 109 478T141 600V615H181V431H316V385H181V241Q182 116 182 100T189 68Q203 29 238 29Q282 29 292 100Q293 108 293 146V181H333V146V134Q333 57 291 17Q264 -10 221 -10Q187 -10 162 2T124 33T105 68T98 100Q97 107 97 248V385H18V422H27Z"/>
+          <path id="deepseek-attention-evolution-kv-budget-g15" d="M28 214Q28 309 93 378T250 448Q340 448 405 380T471 215Q471 120 407 55T250 -10Q153 -10 91 57T28 214ZM250 30Q372 30 372 193V225V250Q372 272 371 288T364 326T348 362T317 390T268 410Q263 411 252 411Q222 411 195 399Q152 377 139 338T126 246V226Q126 130 145 91Q177 30 250 30Z"/>
+          <path id="deepseek-attention-evolution-kv-budget-g16" d="M36 46H50Q89 46 97 60V68Q97 77 97 91T97 124T98 167T98 217T98 272T98 329Q98 366 98 407T98 482T98 542T97 586T97 603Q94 622 83 628T38 637H20V660Q20 683 22 683L32 684Q42 685 61 686T98 688Q115 689 135 690T165 693T176 694H179V463L180 233L240 287Q300 341 304 347Q310 356 310 364Q310 383 289 385H284V431H293Q308 428 412 428Q475 428 484 431H489V385H476Q407 380 360 341Q286 278 286 274Q286 273 349 181T420 79Q434 60 451 53T500 46H511V0H505Q496 3 418 3Q322 3 307 0H299V46H306Q330 48 330 65Q330 72 326 79Q323 84 276 153T228 222L176 176V120V84Q176 65 178 59T189 49Q210 46 238 46H254V0H246Q231 3 137 3T28 0H20V46H36Z"/>
+        </defs>
+
+      <!-- Opaque warm-alabaster paper background -->
+      <rect width="100%" height="100%" rx="8" fill="#faf9f5"/>
+
+      <!-- ==================== TOP SECTION: 4 GENERATIONS EVOLUTION ==================== -->
+      <rect x="28" y="20" width="904" height="224" rx="8"
+            fill="#1f1e1c" fill-opacity="0.02" stroke="#1f1e1c" stroke-opacity="0.12" stroke-width="0.8"/>
+      <rect x="44" y="24" width="320" height="12" rx="2" fill="#faf9f5"/>
+      <text x="204" y="33" fill="#6b675e" font-size="7.5" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle" letter-spacing="0.14em">THREE MULTIPLICATIVE COMPRESSION AXES</text>
+
+      <!-- Connecting arrows between generation cards (y=136) -->
+      <line x1="240" y1="136" x2="268" y2="136" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#deepseek-attention-evolution-kv-budget-arrow)"/>
+      <line x1="464" y1="136" x2="492" y2="136" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#deepseek-attention-evolution-kv-budget-arrow)"/>
+      <line x1="688" y1="136" x2="716" y2="136" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#deepseek-attention-evolution-kv-budget-arrow-accent)"/>
+
+      <!-- Card 1: DeepSeek-V1 (x=44, y=48, w=196, h=180) -->
+      <rect x="44" y="48" width="196" height="180" rx="6" fill="#faf9f5"/>
+      <rect x="44" y="48" width="196" height="180" rx="6" fill="#1f1e1c" fill-opacity="0.03" stroke="#4e4b45" stroke-width="1"/>
+      <rect x="52" y="56" width="60" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-opacity="0.45" stroke-width="0.8"/>
+      <text x="82" y="65" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">2023.11</text>
+      <text x="142" y="88" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">DeepSeek-V1</text>
+      <text x="142" y="108" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Standard GQA / MHA</text>
+      <line x1="56" y1="120" x2="228" y2="120" stroke="#1f1e1c" stroke-opacity="0.10" stroke-width="0.8"/>
+      <text x="142" y="140" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Entry: multi-head BF16</text>
+      <text x="142" y="158" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Seq: uncompressed (1×)</text>
+      <text x="142" y="176" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Layer: per-layer (1×)</text>
+      <text x="142" y="210" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">389,120 B/tok</text>
+
+      <!-- Card 2: DeepSeek-V3.2 DSA (x=268, y=48, w=196, h=180) -->
+      <rect x="268" y="48" width="196" height="180" rx="6" fill="#faf9f5"/>
+      <rect x="268" y="48" width="196" height="180" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="276" y="56" width="60" height="12" rx="2" fill="none" stroke="#1f1e1c" stroke-opacity="0.35" stroke-width="0.8"/>
+      <text x="306" y="65" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">2025.12</text>
+      <text x="366" y="88" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">DeepSeek-V3.2 (DSA)</text>
+      <text x="366" y="108" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">MLA (MQA) + Indexer</text>
+      <line x1="280" y1="120" x2="452" y2="120" stroke="#1f1e1c" stroke-opacity="0.10" stroke-width="0.8"/>
+      <text x="366" y="140" fill="#1f1e1c" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Entry: 656+132 B (FP8)</text>
+      <text x="366" y="158" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Seq: uncompressed (1×)</text>
+      <text x="366" y="176" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Layer: all 61 layers</text>
+      <text x="366" y="210" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">48,068 B/tok</text>
+
+      <!-- Card 3: DeepSeek-V4 (x=492, y=48, w=196, h=180) -->
+      <rect x="492" y="48" width="196" height="180" rx="6" fill="#faf9f5"/>
+      <rect x="492" y="48" width="196" height="180" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="500" y="56" width="60" height="12" rx="2" fill="none" stroke="#1f1e1c" stroke-opacity="0.35" stroke-width="0.8"/>
+      <text x="530" y="65" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">2026.04</text>
+      <text x="590" y="88" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">DeepSeek-V4</text>
+      <text x="590" y="108" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">SWA + CSA + HCA</text>
+      <line x1="504" y1="120" x2="676" y2="120" stroke="#1f1e1c" stroke-opacity="0.10" stroke-width="0.8"/>
+      <text x="590" y="140" fill="#1f1e1c" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Entry: 584+68 B (FP8/4)</text>
+      <text x="590" y="158" fill="#1f1e1c" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Seq: CSA 4× · HCA 128×</text>
+      <text x="590" y="176" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Layer: per-layer (1×)</text>
+      <text x="590" y="210" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">3,514 / 5,031 B</text>
+
+      <!-- Card 4: DeepSeek-V4.1-Flash CSA2 (Focal, x=716, y=48, w=200, h=180) -->
+      <rect x="716" y="48" width="200" height="180" rx="6" fill="#faf9f5"/>
+      <rect x="716" y="48" width="200" height="180" rx="6" fill="#a64b2c" fill-opacity="0.08" stroke="#a64b2c" stroke-width="1.2"/>
+      <rect x="724" y="56" width="60" height="12" rx="2" fill="none" stroke="#a64b2c" stroke-opacity="0.55" stroke-width="0.8"/>
+      <text x="754" y="65" fill="#a64b2c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">2026.09</text>
+      <text x="816" y="88" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">DeepSeek-V4.1-Flash</text>
+      <text x="816" y="108" fill="#a64b2c" font-size="9" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">CED + Pure CSA2 + HSI</text>
+      <line x1="728" y1="120" x2="904" y2="120" stroke="#a64b2c" stroke-opacity="0.22" stroke-width="0.8"/>
+      <text x="816" y="140" fill="#1f1e1c" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Entry: 288+68 B (FP4)</text>
+      <text x="816" y="158" fill="#1f1e1c" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Seq: Enc 2× · Dec 1×</text>
+      <text x="816" y="176" fill="#a64b2c" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Layer: 4 Full / 40L</text>
+      <text x="816" y="210" fill="#a64b2c" font-size="11.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">890 B/tok (1/437)</text>
+
+      <!-- ==================== BOTTOM SECTION: LOG10 BAR CHART ==================== -->
+      <!-- Plot area: x=224..744 (width=520, spanning log10 from 10^2=2 to 10^6=6 => 130px per decade!) -->
+      <!-- Exact bar widths:
+           log10(389120)=5.5901 -> (5.5901-2)*130 = 466.7 -> 468px
+           log10(48068)=4.6819  -> (4.6819-2)*130 = 348.6 -> 348px
+           log10(5031.4)=3.7017 -> (3.7017-2)*130 = 221.2 -> 220px
+           log10(3514.2)=3.5458 -> (3.5458-2)*130 = 201.0 -> 200px
+           log10(890)=2.9494    -> (2.9494-2)*130 = 123.4 -> 124px
+      -->
+      <rect x="28" y="264" width="904" height="224" rx="8"
+            fill="#1f1e1c" fill-opacity="0.02" stroke="#1f1e1c" stroke-opacity="0.12" stroke-width="0.8"/>
+      <rect x="44" y="268" width="332" height="12" rx="2" fill="#faf9f5"/>
+      <text x="210" y="277" fill="#6b675e" font-size="7.5" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle" letter-spacing="0.14em">GLOBAL KV CACHE PER TOKEN (BYTES, LOG10 SCALE)</text>
+
+      <!-- Vertical grid lines at 10^2 (224), 10^3 (354), 10^4 (484), 10^5 (614), 10^6 (744) -->
+      <!-- Round gridlines to 4px grid: let plot x=224..736, width=512 (128px per decade! 224, 352, 480, 608, 736!) -->
+      <!-- Recalc bar widths with 128px/decade:
+           389,120 -> 3.5901 * 128 = 459.5 -> 460px
+           48,068  -> 2.6819 * 128 = 343.3 -> 344px
+           5,031   -> 1.7017 * 128 = 217.8 -> 216px
+           3,514   -> 1.5458 * 128 = 197.9 -> 196px
+           890     -> 0.9494 * 128 = 121.5 -> 120px
+      -->
+      <line x1="224" y1="292" x2="224" y2="456" stroke="#1f1e1c" stroke-opacity="0.28" stroke-width="1"/>
+      <line x1="352" y1="292" x2="352" y2="456" stroke="#1f1e1c" stroke-opacity="0.10" stroke-width="0.8" stroke-dasharray="3,3"/>
+      <line x1="480" y1="292" x2="480" y2="456" stroke="#1f1e1c" stroke-opacity="0.10" stroke-width="0.8" stroke-dasharray="3,3"/>
+      <line x1="608" y1="292" x2="608" y2="456" stroke="#1f1e1c" stroke-opacity="0.10" stroke-width="0.8" stroke-dasharray="3,3"/>
+      <line x1="736" y1="292" x2="736" y2="456" stroke="#1f1e1c" stroke-opacity="0.10" stroke-width="0.8" stroke-dasharray="3,3"/>
+
+      <!-- X-axis tick labels -->
+      <g transform="translate(217.535,475.789) scale(0.009,-0.009)" fill="#6b675e" stroke="none"><use href="#deepseek-attention-evolution-kv-budget-g0"/><use href="#deepseek-attention-evolution-kv-budget-g1" transform="translate(500,0)"/><g transform="translate(1033,393.1) scale(0.707)"><use href="#deepseek-attention-evolution-kv-budget-g2"/></g></g>
+      <g transform="translate(345.535,475.786) scale(0.009,-0.009)" fill="#6b675e" stroke="none"><use href="#deepseek-attention-evolution-kv-budget-g0"/><use href="#deepseek-attention-evolution-kv-budget-g1" transform="translate(500,0)"/><g transform="translate(1033,393.1) scale(0.707)"><use href="#deepseek-attention-evolution-kv-budget-g3"/></g></g>
+      <g transform="translate(473.535,475.824) scale(0.009,-0.009)" fill="#6b675e" stroke="none"><use href="#deepseek-attention-evolution-kv-budget-g0"/><use href="#deepseek-attention-evolution-kv-budget-g1" transform="translate(500,0)"/><g transform="translate(1033,393.1) scale(0.707)"><use href="#deepseek-attention-evolution-kv-budget-g4"/></g></g>
+      <g transform="translate(601.535,475.789) scale(0.009,-0.009)" fill="#6b675e" stroke="none"><use href="#deepseek-attention-evolution-kv-budget-g0"/><use href="#deepseek-attention-evolution-kv-budget-g1" transform="translate(500,0)"/><g transform="translate(1033,393.1) scale(0.707)"><use href="#deepseek-attention-evolution-kv-budget-g5"/></g></g>
+      <g transform="translate(729.535,475.789) scale(0.009,-0.009)" fill="#6b675e" stroke="none"><use href="#deepseek-attention-evolution-kv-budget-g0"/><use href="#deepseek-attention-evolution-kv-budget-g1" transform="translate(500,0)"/><g transform="translate(1033,393.1) scale(0.707)"><use href="#deepseek-attention-evolution-kv-budget-g6"/></g></g>
+      <text x="836" y="476" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">BYTES / TOKEN</text>
+
+      <!-- Bar 1: V1 -->
+      <text x="212" y="314" fill="#4e4b45" font-size="10.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">DeepSeek-V1 (GQA)</text>
+      <rect x="224" y="300" width="460" height="20" rx="3" fill="#4e4b45" fill-opacity="0.22" stroke="#4e4b45" stroke-width="0.8"/>
+      <text x="692" y="314" fill="#1f1e1c" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace">389,120 B  (1.0×)</text>
+
+      <!-- Bar 2: V3.2 DSA -->
+      <text x="212" y="346" fill="#4e4b45" font-size="10.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">DeepSeek-V3.2 (DSA)</text>
+      <rect x="224" y="332" width="344" height="20" rx="3" fill="#4e4b45" fill-opacity="0.30" stroke="#4e4b45" stroke-width="0.8"/>
+      <text x="576" y="346" fill="#1f1e1c" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace">48,068 B  (8.1× smaller, 50.4 GB @1M)</text>
+
+      <!-- Bar 3: V4-Pro -->
+      <text x="212" y="378" fill="#1f1e1c" font-size="10.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">DeepSeek-V4-Pro</text>
+      <rect x="224" y="364" width="216" height="20" rx="3" fill="#2b4c7e" fill-opacity="0.24" stroke="#2b4c7e" stroke-width="0.9"/>
+      <text x="448" y="378" fill="#1f1e1c" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace">5,031 B  (9.5× vs V3.2, 5.28 GB @1M)</text>
+
+      <!-- Bar 4: V4-Flash -->
+      <text x="212" y="410" fill="#1f1e1c" font-size="10.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">DeepSeek-V4-Flash</text>
+      <rect x="224" y="396" width="196" height="20" rx="3" fill="#2b4c7e" fill-opacity="0.36" stroke="#2b4c7e" stroke-width="0.9"/>
+      <text x="428" y="410" fill="#1f1e1c" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace">3,514 B  (13.7× vs V3.2, 3.68 GB @1M)</text>
+
+      <!-- Bar 5: V4.1-Flash (Focal Terracotta) -->
+      <text x="212" y="442" fill="#a64b2c" font-size="10.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">DeepSeek-V4.1-Flash</text>
+      <rect x="224" y="428" width="120" height="20" rx="3" fill="#a64b2c" fill-opacity="0.82" stroke="#a64b2c" stroke-width="1"/>
+      <text x="352" y="442" fill="#a64b2c" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">890 B  (3.95× vs V4-Flash · 437× vs V1, 0.93 GB @1M)</text>
+
+      <!-- ==================== FOOTER ==================== -->
+      <line x1="28" y1="504" x2="932" y2="504" stroke="#1f1e1c" stroke-opacity="0.12" stroke-width="0.8"/>
+      <text x="28" y="524" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">V4.1 FORMULA</text>
+      <g transform="translate(176.622,526.62) scale(0.01,-0.01)" fill="#1f1e1c" stroke="none"><use href="#deepseek-attention-evolution-kv-budget-g3"/><g transform="translate(722.2,0)"><use href="#deepseek-attention-evolution-kv-budget-g7"/></g><g transform="translate(1722.4,0)"><g transform="translate(220,398) scale(0.707)"><use href="#deepseek-attention-evolution-kv-budget-g2"/><use href="#deepseek-attention-evolution-kv-budget-g8" transform="translate(500,0)"/><use href="#deepseek-attention-evolution-kv-budget-g8" transform="translate(1000,0)"/><g transform="translate(1500,0)"><use href="#deepseek-attention-evolution-kv-budget-g9"/></g><g transform="translate(2278,0)"><use href="#deepseek-attention-evolution-kv-budget-g6"/><use href="#deepseek-attention-evolution-kv-budget-g8" transform="translate(500,0)"/></g></g><g transform="translate(1202.2,-345) scale(0.707)"><use href="#deepseek-attention-evolution-kv-budget-g2"/></g><path d="M120 220h2517.9v60h-2517.9Z"/></g><g transform="translate(4702.6,0)"><use href="#deepseek-attention-evolution-kv-budget-g9"/></g><g transform="translate(5702.8,0)"><use href="#deepseek-attention-evolution-kv-budget-g0"/></g><g transform="translate(6425,0)"><use href="#deepseek-attention-evolution-kv-budget-g7"/></g><g transform="translate(7425.2,0)"><g transform="translate(220,398) scale(0.707)"><use href="#deepseek-attention-evolution-kv-budget-g2"/><use href="#deepseek-attention-evolution-kv-budget-g8" transform="translate(500,0)"/><use href="#deepseek-attention-evolution-kv-budget-g8" transform="translate(1000,0)"/><g transform="translate(1500,0)"><use href="#deepseek-attention-evolution-kv-budget-g9"/></g><g transform="translate(2278,0)"><use href="#deepseek-attention-evolution-kv-budget-g6"/><use href="#deepseek-attention-evolution-kv-budget-g8" transform="translate(500,0)"/></g></g><g transform="translate(1202.2,-345) scale(0.707)"><use href="#deepseek-attention-evolution-kv-budget-g0"/></g><path d="M120 220h2517.9v60h-2517.9Z"/></g><g transform="translate(10460.9,0)"><use href="#deepseek-attention-evolution-kv-budget-g10"/></g><g transform="translate(11516.7,0)"><use href="#deepseek-attention-evolution-kv-budget-g5"/><use href="#deepseek-attention-evolution-kv-budget-g3" transform="translate(500,0)"/><use href="#deepseek-attention-evolution-kv-budget-g4" transform="translate(1000,0)"/></g><g transform="translate(13238.9,0)"><use href="#deepseek-attention-evolution-kv-budget-g9"/></g><g transform="translate(14239.1,0)"><use href="#deepseek-attention-evolution-kv-budget-g3"/><use href="#deepseek-attention-evolution-kv-budget-g5" transform="translate(500,0)"/><use href="#deepseek-attention-evolution-kv-budget-g6" transform="translate(1000,0)"/></g><g transform="translate(16016.9,0)"><use href="#deepseek-attention-evolution-kv-budget-g10"/></g><g transform="translate(17072.7,0)"><use href="#deepseek-attention-evolution-kv-budget-g8"/><use href="#deepseek-attention-evolution-kv-budget-g11" transform="translate(500,0)"/><use href="#deepseek-attention-evolution-kv-budget-g1" transform="translate(1000,0)"/></g><g transform="translate(18572.7,0)"></g><g data-mjx-texclass="ORD" transform="translate(18850.7,0)"><use href="#deepseek-attention-evolution-kv-budget-g12"/><g data-mjx-texclass="ORD" transform="translate(708,0)"><use href="#deepseek-attention-evolution-kv-budget-g13"/></g><g transform="translate(1208,0)"><use href="#deepseek-attention-evolution-kv-budget-g14"/><use href="#deepseek-attention-evolution-kv-budget-g15" transform="translate(389,0)"/><use href="#deepseek-attention-evolution-kv-budget-g16" transform="translate(889,0)"/></g></g></g>
+      <text x="488" y="524" fill="#4e4b45" font-size="10.5" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif">配合 SWA Bounded Replay，持久化 SSD 缓存降至 V4-Flash 的 1/8</text>
+    </svg>

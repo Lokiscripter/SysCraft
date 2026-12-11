@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 568" width="960" height="568" xmlns="http://www.w3.org/2000/svg"
+         role="img" aria-labelledby="v4-cache-title v4-cache-desc" id="deepseek-v4-causal-boundary-and-cache-root">
+      <title id="v4-cache-title">CSA Causal Compression Boundary and Heterogeneous Inference KV Cache Layout</title>
+      <desc id="v4-cache-desc">Top panel shows CSA overlapping compression (m=4, window 2m=8) and the strict 0-based causal visibility boundary for query token t=10. Bottom panel shows DeepSeek-V4 heterogeneous inference memory layout splitting per-request fixed State Cache (SWA + uncompressed tail states) from lcm(4,128)-aligned Paged KV Cache blocks.</desc>
+      <defs>
+      <style>#deepseek-v4-causal-boundary-and-cache-root { --color-paper: #faf9f5;
+      --color-ink: #1f1e1c;
+      --color-muted: #4e4b45;
+      --color-accent: #a64b2c;
+      --font-sans: 'Geist', 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', 'Noto Serif SC', Georgia, serif;
+      --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      #deepseek-v4-causal-boundary-and-cache-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #deepseek-v4-causal-boundary-and-cache-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#deepseek-v4-causal-boundary-and-cache-root .diagram-container { overflow-x: visible; }
+}</style>
+        <marker id="deepseek-v4-causal-boundary-and-cache-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+        </marker>
+        <marker id="deepseek-v4-causal-boundary-and-cache-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+        </marker>
+        <marker id="deepseek-v4-causal-boundary-and-cache-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+        </marker>
+      
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="deepseek-v4-causal-boundary-and-cache-g0" d="M94 250Q94 319 104 381T127 488T164 576T202 643T244 695T277 729T302 750H315H319Q333 750 333 741Q333 738 316 720T275 667T226 581T184 443T167 250T184 58T225 -81T274 -167T316 -220T333 -241Q333 -250 318 -250H315H302L274 -226Q180 -141 137 -14T94 250Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g1" d="M131 289Q131 321 147 354T203 415T300 442Q362 442 390 415T419 355Q419 323 402 308T364 292Q351 292 340 300T328 326Q328 342 337 354T354 372T367 378Q368 378 368 379Q368 382 361 388T336 399T297 405Q249 405 227 379T204 326Q204 301 223 291T278 274T330 259Q396 230 396 163Q396 135 385 107T352 51T289 7T195 -10Q118 -10 86 19T53 87Q53 126 74 143T118 160Q133 160 146 151T160 120Q160 94 142 76T111 58Q109 57 108 57T107 55Q108 52 115 47T146 34T201 27Q237 27 263 38T301 66T318 97T323 122Q323 150 302 164T254 181T195 196T148 231Q131 256 131 289Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g2" d="M56 237T56 250T70 270H369V420L370 570Q380 583 389 583Q402 583 409 568V270H707Q722 262 722 250T707 230H409V-68Q401 -82 391 -82H389H387Q375 -82 369 -68V230H70Q56 237 56 250Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g3" d="M213 578L200 573Q186 568 160 563T102 556H83V602H102Q149 604 189 617T245 641T273 663Q275 666 285 666Q294 666 302 660V361L303 61Q310 54 315 52T339 48T401 46H427V0H416Q395 3 257 3Q121 3 100 0H88V46H114Q136 46 152 46T177 47T193 50T201 52T207 57T213 61V578Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g4" d="M60 749L64 750Q69 750 74 750H86L114 726Q208 641 251 514T294 250Q294 182 284 119T261 12T224 -76T186 -143T145 -194T113 -227T90 -246Q87 -249 86 -250H74Q66 -250 63 -250T58 -247T55 -238Q56 -237 66 -225Q221 -64 221 250T66 725Q56 737 55 738Q55 746 60 749Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g5" d="M21 287Q22 293 24 303T36 341T56 388T88 425T132 442T175 435T205 417T221 395T229 376L231 369Q231 367 232 367L243 378Q303 442 384 442Q401 442 415 440T441 433T460 423T475 411T485 398T493 385T497 373T500 364T502 357L510 367Q573 442 659 442Q713 442 746 415T780 336Q780 285 742 178T704 50Q705 36 709 31T724 26Q752 26 776 56T815 138Q818 149 821 151T837 153Q857 153 857 145Q857 144 853 130Q845 101 831 73T785 17T716 -10Q669 -10 648 17T627 73Q627 92 663 193T700 345Q700 404 656 404H651Q565 404 506 303L499 291L466 157Q433 26 428 16Q415 -11 385 -11Q372 -11 364 -4T353 8T350 18Q350 29 384 161L420 307Q423 322 423 345Q423 404 379 404H374Q288 404 229 303L222 291L189 157Q156 26 151 16Q138 -11 108 -11Q95 -11 87 -5T76 7T74 17Q74 30 112 181Q151 335 151 342Q154 357 154 369Q154 405 129 405Q107 405 92 377T69 316T57 280Q55 278 41 278H27Q21 284 21 287Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g6" d="M84 237T84 250T98 270H679Q694 262 694 250T679 230H98Q84 237 84 250Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g7" d="M674 636Q682 636 688 630T694 615T687 601Q686 600 417 472L151 346L399 228Q687 92 691 87Q694 81 694 76Q694 58 676 56H670L382 192Q92 329 90 331Q83 336 83 348Q84 359 96 365Q104 369 382 500T665 634Q669 636 674 636ZM84 -118Q84 -108 99 -98H678Q694 -104 694 -118Q694 -130 679 -138H98Q84 -131 84 -118Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g8" d="M26 385Q19 392 19 395Q19 399 22 411T27 425Q29 430 36 430T87 431H140L159 511Q162 522 166 540T173 566T179 586T187 603T197 615T211 624T229 626Q247 625 254 615T261 596Q261 589 252 549T232 470L222 433Q222 431 272 431H323Q330 424 330 420Q330 398 317 385H210L174 240Q135 80 135 68Q135 26 162 26Q197 26 230 60T283 144Q285 150 288 151T303 153H307Q322 153 322 145Q322 142 319 133Q314 117 301 95T267 48T216 6T155 -11Q125 -11 98 4T59 56Q57 64 57 83V101L92 241Q127 382 128 383Q128 385 77 385H26Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g9" d="M1438 514Q1438 525 1454 525Q1459 525 1462 525T1467 525T1471 524T1473 523T1475 520T1477 517T1480 512Q1517 438 1578 381T1689 300T1785 263Q1802 258 1802 250T1793 239T1756 228T1698 204Q1554 134 1480 -12Q1476 -21 1473 -22T1458 -24Q1438 -24 1438 -17Q1438 -13 1443 0Q1478 69 1529 123L1539 133H318L328 123Q379 69 414 0Q419 -13 419 -17Q419 -24 399 -24Q388 -24 385 -23T377 -12Q332 77 253 144T72 237Q62 240 59 242T56 250T59 257T70 262T89 268T119 278T160 296Q303 366 377 512Q382 522 385 523T401 525Q419 524 419 515Q419 510 414 500Q379 431 328 377L318 367H1539L1529 377Q1496 412 1467 458T1438 514ZM274 173H1583L1593 181Q1632 211 1710 250Q1709 251 1692 259T1647 283T1593 319L1583 327H930L927 328L602 327H274L264 319Q225 289 147 250Q148 249 165 241T210 217T264 181L274 173Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g10" d="M694 -11T694 -19T688 -33T678 -40Q671 -40 524 29T234 166L90 235Q83 240 83 250Q83 261 91 266Q664 540 678 540Q681 540 687 534T694 519T687 505Q686 504 417 376L151 250L417 124Q686 -4 687 -5Q694 -11 694 -19Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g11" d="M174 734Q174 735 175 737T177 740T180 744T184 747T189 749T196 750Q206 748 214 735V-210H310H373Q401 -210 411 -213T422 -230T411 -247T369 -251Q362 -251 338 -251T298 -250H190Q178 -246 174 -234V734Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g12" d="M423 750Q432 750 438 744T444 730Q444 725 271 248T92 -240Q85 -250 75 -250Q68 -250 62 -245T56 -231Q56 -221 230 257T407 740Q411 750 423 750Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g13" d="M229 734Q229 735 230 737T232 740T235 744T239 747T244 749T251 750Q262 748 269 735V-235Q266 -240 256 -249L147 -250H77Q43 -250 32 -247T21 -230T32 -213T72 -209Q79 -209 99 -209T133 -210H229V734Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g14" d="M23 287Q24 290 25 295T30 317T40 348T55 381T75 411T101 433T134 442Q209 442 230 378L240 387Q302 442 358 442Q423 442 460 395T497 281Q497 173 421 82T249 -10Q227 -10 210 -4Q199 1 187 11T168 28L161 36Q160 35 139 -51T118 -138Q118 -144 126 -145T163 -148H188Q194 -155 194 -157T191 -175Q188 -187 185 -190T172 -194Q170 -194 161 -194T127 -193T65 -192Q-5 -192 -24 -194H-32Q-39 -187 -39 -183Q-37 -156 -26 -148H-6Q28 -147 33 -136Q36 -130 94 103T155 350Q156 355 156 364Q156 405 131 405Q109 405 94 377T71 316T59 280Q57 278 43 278H29Q23 284 23 287ZM178 102Q200 26 252 26Q282 26 310 49T356 107Q374 141 392 215T411 325V331Q411 405 350 405Q339 405 328 402T306 393T286 380T269 365T254 350T243 336T235 326L232 322Q232 321 229 308T218 264T204 212Q178 106 178 102Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g15" d="M96 585Q152 666 249 666Q297 666 345 640T423 548Q460 465 460 320Q460 165 417 83Q397 41 362 16T301 -15T250 -22Q224 -22 198 -16T137 16T82 83Q39 165 39 320Q39 494 96 585ZM321 597Q291 629 250 629Q208 629 178 597Q153 571 145 525T137 333Q137 175 145 125T181 46Q209 16 250 16Q290 16 318 46Q347 76 354 130T362 333Q362 478 354 524T321 597Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g16" d="M56 347Q56 360 70 367H707Q722 359 722 347Q722 336 708 328L390 327H72Q56 332 56 347ZM56 153Q56 168 72 173H708Q722 163 722 153Q722 140 707 133H70Q56 140 56 153Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g17" d="M462 0Q444 3 333 3Q217 3 199 0H190V46H221Q241 46 248 46T265 48T279 53T286 61Q287 63 287 115V165H28V211L179 442Q332 674 334 675Q336 677 355 677H373L379 671V211H471V165H379V114Q379 73 379 66T385 54Q393 47 442 46H471V0H462ZM293 211V545L74 212L183 211H293Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g18" d="M42 46H56Q95 46 103 60V68Q103 77 103 91T103 124T104 167T104 217T104 272T104 329Q104 366 104 407T104 482T104 542T103 586T103 603Q100 622 89 628T44 637H26V660Q26 683 28 683L38 684Q48 685 67 686T104 688Q121 689 141 690T171 693T182 694H185V379Q185 62 186 60Q190 52 198 49Q219 46 247 46H263V0H255L232 1Q209 2 183 2T145 3T107 3T57 1L34 0H26V46H42Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g19" d="M370 305T349 305T313 320T297 358Q297 381 312 396Q317 401 317 402T307 404Q281 408 258 408Q209 408 178 376Q131 329 131 219Q131 137 162 90Q203 29 272 29Q313 29 338 55T374 117Q376 125 379 127T395 129H409Q415 123 415 120Q415 116 411 104T395 71T366 33T318 2T249 -11Q163 -11 99 53T34 214Q34 318 99 383T250 448T370 421T404 357Q404 334 387 320Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g20" d="M41 46H55Q94 46 102 60V68Q102 77 102 91T102 122T103 161T103 203Q103 234 103 269T102 328V351Q99 370 88 376T43 385H25V408Q25 431 27 431L37 432Q47 433 65 434T102 436Q119 437 138 438T167 441T178 442H181V402Q181 364 182 364T187 369T199 384T218 402T247 421T285 437Q305 442 336 442Q351 442 364 440T387 434T406 426T421 417T432 406T441 395T448 384T452 374T455 366L457 361L460 365Q463 369 466 373T475 384T488 397T503 410T523 422T546 432T572 439T603 442Q729 442 740 329Q741 322 741 190V104Q741 66 743 59T754 49Q775 46 803 46H819V0H811L788 1Q764 2 737 2T699 3Q596 3 587 0H579V46H595Q656 46 656 62Q657 64 657 200Q656 335 655 343Q649 371 635 385T611 402T585 404Q540 404 506 370Q479 343 472 315T464 232V168V108Q464 78 465 68T468 55T477 49Q498 46 526 46H542V0H534L510 1Q487 2 460 2T422 3Q319 3 310 0H302V46H318Q379 46 379 62Q380 64 380 200Q379 335 378 343Q372 371 358 385T334 402T308 404Q263 404 229 370Q202 343 195 315T187 232V168V108Q187 78 188 68T191 55T200 49Q221 46 249 46H265V0H257L234 1Q210 2 183 2T145 3Q42 3 33 0H25V46H41Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g21" d="M78 35T78 60T94 103T137 121Q165 121 187 96T210 8Q210 -27 201 -60T180 -117T154 -158T130 -185T117 -194Q113 -194 104 -185T95 -172Q95 -168 106 -156T131 -126T157 -76T173 -3V9L172 8Q170 7 167 6T161 3T152 1T140 0Q113 0 96 17Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g22" d="M79 43Q73 43 52 49T30 61Q30 68 85 293T146 528Q161 560 198 560Q218 560 240 545T262 501Q262 496 260 486Q259 479 173 263T84 45T79 43Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g23" d="M109 429Q82 429 66 447T50 491Q50 562 103 614T235 666Q326 666 387 610T449 465Q449 422 429 383T381 315T301 241Q265 210 201 149L142 93L218 92Q375 92 385 97Q392 99 409 186V189H449V186Q448 183 436 95T421 3V0H50V19V31Q50 38 56 46T86 81Q115 113 136 137Q145 147 170 174T204 211T233 244T261 278T284 308T305 340T320 369T333 401T340 431T343 464Q343 527 309 573T212 619Q179 619 154 602T119 569T109 550Q109 549 114 549Q132 549 151 535T170 489Q170 464 154 447T109 429Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g24" d="M70 417T70 494T124 618T248 666Q319 666 374 624T429 515Q429 485 418 459T392 417T361 389T335 371T324 363L338 354Q352 344 366 334T382 323Q457 264 457 174Q457 95 399 37T249 -22Q159 -22 101 29T43 155Q43 263 172 335L154 348Q133 361 127 368Q70 417 70 494ZM286 386L292 390Q298 394 301 396T311 403T323 413T334 425T345 438T355 454T364 471T369 491T371 513Q371 556 342 586T275 624Q268 625 242 625Q201 625 165 599T128 534Q128 511 141 492T167 463T217 431Q224 426 228 424L286 386ZM250 21Q308 21 350 55T392 137Q392 154 387 169T375 194T353 216T330 234T301 253T274 270Q260 279 244 289T218 306L210 311Q204 311 181 294T133 239T107 157Q107 98 150 60T250 21Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g25" d="M121 647Q121 657 125 670T137 683Q138 683 209 688T282 694Q294 694 294 686Q294 679 244 477Q194 279 194 272Q213 282 223 291Q247 309 292 354T362 415Q402 442 438 442Q468 442 485 423T503 369Q503 344 496 327T477 302T456 291T438 288Q418 288 406 299T394 328Q394 353 410 369T442 390L458 393Q446 405 434 405H430Q398 402 367 380T294 316T228 255Q230 254 243 252T267 246T293 238T320 224T342 206T359 180T365 147Q365 130 360 106T354 66Q354 26 381 26Q429 26 459 145Q461 153 479 153H483Q499 153 499 144Q499 139 496 130Q455 -11 378 -11Q333 -11 305 15T277 90Q277 108 280 121T283 145Q283 167 269 183T234 206T200 217T182 220H180Q168 178 159 139T145 81T136 44T129 20T122 7T111 -2Q98 -11 83 -11Q66 -11 57 -1T48 16Q48 26 85 176T158 471L195 616Q196 629 188 632T149 637H144Q134 637 131 637T124 640T121 647Z"/>
+          <path id="deepseek-v4-causal-boundary-and-cache-g26" d="M127 463Q100 463 85 480T69 524Q69 579 117 622T233 665Q268 665 277 664Q351 652 390 611T430 522Q430 470 396 421T302 350L299 348Q299 347 308 345T337 336T375 315Q457 262 457 175Q457 96 395 37T238 -22Q158 -22 100 21T42 130Q42 158 60 175T105 193Q133 193 151 175T169 130Q169 119 166 110T159 94T148 82T136 74T126 70T118 67L114 66Q165 21 238 21Q293 21 321 74Q338 107 338 175V195Q338 290 274 322Q259 328 213 329L171 330L168 332Q166 335 166 348Q166 366 174 366Q202 366 232 371Q266 376 294 413T322 525V533Q322 590 287 612Q265 626 240 626Q208 626 181 615T143 592T132 580H135Q138 579 143 578T153 573T165 566T175 555T183 540T186 520Q186 498 172 481T127 463Z"/>
+        </defs>
+
+      <!-- Opaque warm-alabaster paper background -->
+      <rect width="100%" height="100%" rx="8" fill="#faf9f5"/>
+
+      <!-- ==================== TOP PANEL: CSA OVERLAPPING CAUSAL BOUNDARY ==================== -->
+      <rect x="28" y="20" width="904" height="248" rx="8"
+            fill="#1f1e1c" fill-opacity="0.02" stroke="#1f1e1c" stroke-opacity="0.12" stroke-width="0.8"/>
+      <rect x="44" y="24" width="324" height="12" rx="2" fill="#faf9f5"/>
+      <text x="206" y="33" fill="#6b675e" font-size="7.5" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle" letter-spacing="0.14em">CSA OVERLAPPING WINDOW &amp; CAUSAL BOUNDARY (m=4)</text>
+
+      <!-- Formula badge top right -->
+      <g transform="translate(694.18,50.5) scale(0.01,-0.01)" fill="#a64b2c" stroke="none"><use href="#deepseek-v4-causal-boundary-and-cache-g0"/><g transform="translate(389,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g1"/></g><g transform="translate(1080.2,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g2"/></g><g transform="translate(2080.4,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g3"/></g><g transform="translate(2580.4,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g4"/></g><g transform="translate(2969.4,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g5"/></g><g transform="translate(4069.7,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g6"/></g><g transform="translate(5069.9,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g3"/></g><g transform="translate(5847.7,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g7"/></g><g transform="translate(6903.4,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g8"/></g><g transform="translate(7264.4,0)"></g><g transform="translate(7820.2,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g9"/></g><g transform="translate(9678.2,0)"></g><g transform="translate(10234,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g1"/></g><g transform="translate(10980.8,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g10"/></g><g transform="translate(12036.6,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g11"/></g><g transform="translate(12480.6,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g0"/></g><g transform="translate(12869.6,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g8"/></g><g transform="translate(13452.8,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g2"/></g><g transform="translate(14453,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g3"/></g><g transform="translate(14953,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g4"/></g><g data-mjx-texclass="ORD" transform="translate(15342,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g12"/></g><g transform="translate(15842,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g5"/></g><g transform="translate(16720,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g13"/></g></g>
+
+      <!-- Token Sequence Row: 12 tokens t=0..11, each 56px wide, 8px gap, starting x=120 -> 12*64 - 8 = 760 -> ends x=880 -->
+      <text x="44" y="88" fill="#4e4b45" font-size="10" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif">输入序列</text>
+      <text x="44" y="102" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">0-based t</text>
+
+      <!-- Group 0: t=0..3 -->
+      <rect x="120" y="68" width="56" height="32" rx="4" fill="#ffffff" stroke="#4e4b45" stroke-width="0.8"/>
+      <text x="148" y="88" fill="#1f1e1c" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">t=0</text>
+      <rect x="184" y="68" width="56" height="32" rx="4" fill="#ffffff" stroke="#4e4b45" stroke-width="0.8"/>
+      <text x="212" y="88" fill="#1f1e1c" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">t=1</text>
+      <rect x="248" y="68" width="56" height="32" rx="4" fill="#ffffff" stroke="#4e4b45" stroke-width="0.8"/>
+      <text x="276" y="88" fill="#1f1e1c" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">t=2</text>
+      <rect x="312" y="68" width="56" height="32" rx="4" fill="#ffffff" stroke="#4e4b45" stroke-width="0.8"/>
+      <text x="340" y="88" fill="#1f1e1c" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">t=3</text>
+
+      <!-- Group 1: t=4..7 -->
+      <rect x="384" y="68" width="56" height="32" rx="4" fill="#ffffff" stroke="#4e4b45" stroke-width="0.8"/>
+      <text x="412" y="88" fill="#1f1e1c" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">t=4</text>
+      <rect x="448" y="68" width="56" height="32" rx="4" fill="#ffffff" stroke="#4e4b45" stroke-width="0.8"/>
+      <text x="476" y="88" fill="#1f1e1c" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">t=5</text>
+      <rect x="512" y="68" width="56" height="32" rx="4" fill="#ffffff" stroke="#4e4b45" stroke-width="0.8"/>
+      <text x="540" y="88" fill="#1f1e1c" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">t=6</text>
+      <rect x="576" y="68" width="56" height="32" rx="4" fill="#ffffff" stroke="#4e4b45" stroke-width="0.8"/>
+      <text x="604" y="88" fill="#1f1e1c" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">t=7</text>
+
+      <!-- Group 2: t=8..11 (t=10 is current query, t=11 is future) -->
+      <rect x="648" y="68" width="56" height="32" rx="4" fill="#2b4c7e" fill-opacity="0.08" stroke="#2b4c7e" stroke-width="0.8"/>
+      <text x="676" y="88" fill="#2b4c7e" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">t=8</text>
+      <rect x="712" y="68" width="56" height="32" rx="4" fill="#2b4c7e" fill-opacity="0.08" stroke="#2b4c7e" stroke-width="0.8"/>
+      <text x="740" y="88" fill="#2b4c7e" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">t=9</text>
+      <rect x="776" y="68" width="56" height="32" rx="4" fill="#a64b2c" fill-opacity="0.14" stroke="#a64b2c" stroke-width="1.2"/>
+      <text x="804" y="88" fill="#a64b2c" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">t=10 Q</text>
+      <rect x="840" y="68" width="56" height="32" rx="4" fill="#1f1e1c" fill-opacity="0.02" stroke="#1f1e1c" stroke-opacity="0.25" stroke-width="0.8" stroke-dasharray="4,3"/>
+      <text x="868" y="88" fill="#6b675e" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">t=11</text>
+
+      <!-- Overlap brackets & Compressed Block Rows -->
+      <!-- Arrows down from token groups to blocks -->
+      <line x1="244" y1="100" x2="244" y2="124" stroke="#4e4b45" stroke-width="1" marker-end="url(#deepseek-v4-causal-boundary-and-cache-arrow)"/>
+      <line x1="508" y1="100" x2="508" y2="180" stroke="#4e4b45" stroke-width="1" marker-end="url(#deepseek-v4-causal-boundary-and-cache-arrow)"/>
+      <path d="M 340,100 V 112 Q 340,116 344,116 H 392 Q 396,116 396,120 V 180"
+            fill="none" stroke="#6b675e" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#deepseek-v4-causal-boundary-and-cache-arrow)"/>
+      <line x1="772" y1="100" x2="772" y2="124" stroke="#a64b2c" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#deepseek-v4-causal-boundary-and-cache-arrow-accent)"/>
+
+      <!-- Block 0 card (y=124..168, x=120..368) -->
+      <rect x="120" y="124" width="248" height="44" rx="6" fill="#faf9f5"/>
+      <rect x="120" y="124" width="248" height="44" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <text x="132" y="142" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif">块 0（已闭合 · 可见）</text>
+      <g transform="translate(322.828,140.242) scale(0.0095,-0.0095)" fill="#4e4b45" stroke="none"><use href="#deepseek-v4-causal-boundary-and-cache-g14"/><g transform="translate(536,-150) scale(0.707)"><use href="#deepseek-v4-causal-boundary-and-cache-g15"/></g><g transform="translate(1217.3,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g16"/></g><g transform="translate(2273.1,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g15"/></g></g>
+      <text x="132" y="158" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">prev: pad(−∞) + curr a: [0..3]</text>
+
+      <!-- Block 1 card (y=180..228, x=384..632) -->
+      <rect x="384" y="180" width="248" height="48" rx="6" fill="#faf9f5"/>
+      <rect x="384" y="180" width="248" height="48" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <text x="396" y="198" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif">块 1（已闭合 · 可见）</text>
+      <g transform="translate(586.828,196.294) scale(0.0095,-0.0095)" fill="#4e4b45" stroke="none"><use href="#deepseek-v4-causal-boundary-and-cache-g14"/><g transform="translate(536,-150) scale(0.707)"><use href="#deepseek-v4-causal-boundary-and-cache-g3"/></g><g transform="translate(1217.3,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g16"/></g><g transform="translate(2273.1,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g17"/></g></g>
+      <text x="396" y="216" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">prev b: [0..3] + curr a: [4..7] (2m=8)</text>
+
+      <!-- Block 2 card (Incomplete / Masked, y=124..180, x=648..896) -->
+      <rect x="648" y="124" width="248" height="60" rx="6" fill="#faf9f5"/>
+      <rect x="648" y="124" width="248" height="60" rx="6" fill="#a64b2c" fill-opacity="0.06" stroke="#a64b2c" stroke-width="1" stroke-dasharray="4,3"/>
+      <text x="660" y="142" fill="#a64b2c" font-size="11" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif">块 2（未闭合 · 严禁可见）</text>
+      <text x="660" y="160" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">missing t=11 → cached in Tail State</text>
+      <text x="660" y="174" fill="#2b4c7e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">t=8,9,10 served by SWA branch</text>
+
+      <!-- Summary note bottom-left of top panel -->
+      <text x="44" y="248" fill="#4e4b45" font-size="10.5" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif">查询 t=10：仅可检索已闭合块 {0, 1}；当前尾块 [8, 9, 10] 暂存状态缓冲，由局部 SWA 无损覆盖</text>
+
+      <!-- ==================== BOTTOM PANEL: HETEROGENEOUS INFERENCE KV CACHE ==================== -->
+      <rect x="28" y="288" width="904" height="216" rx="8"
+            fill="#1f1e1c" fill-opacity="0.02" stroke="#1f1e1c" stroke-opacity="0.12" stroke-width="0.8"/>
+      <rect x="44" y="292" width="320" height="12" rx="2" fill="#faf9f5"/>
+      <text x="204" y="301" fill="#6b675e" font-size="7.5" font-family="'Geist Mono', ui-monospace, monospace"
+            text-anchor="middle" letter-spacing="0.14em">INFERENCE HETEROGENEOUS KV CACHE LAYOUT</text>
+
+      <!-- Transition Arrow between State Cache and Paged KV Cache -->
+      <line x1="436" y1="404" x2="528" y2="404" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#deepseek-v4-causal-boundary-and-cache-arrow-accent)"/>
+      <rect x="442" y="376" width="80" height="14" rx="2" fill="#faf9f5"/>
+      <text x="482" y="386" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">BLOCK CLOSES</text>
+      <rect x="442" y="412" width="80" height="14" rx="2" fill="#faf9f5"/>
+      <text x="482" y="422" fill="#4e4b45" font-size="7.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Norm+RoPE+Q</text>
+
+      <!-- Left Container: State Cache (x=44, y=316, w=392, h=172) -->
+      <rect x="44" y="316" width="392" height="172" rx="6" fill="#faf9f5"/>
+      <rect x="44" y="316" width="392" height="172" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="52" y="324" width="120" height="12" rx="2" fill="none" stroke="#2b4c7e" stroke-opacity="0.50" stroke-width="0.8"/>
+      <text x="112" y="333" fill="#2b4c7e" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">STATE CACHE (O(1))</text>
+      <text x="240" y="352" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">按请求定长分配（不随 1M 增长）</text>
+
+      <!-- Sub-box 1: SWA KV -->
+      <rect x="56" y="364" width="176" height="112" rx="4" fill="#2b4c7e" fill-opacity="0.06" stroke="#2b4c7e" stroke-width="0.8"/>
+      <text x="144" y="384" fill="#1f1e1c" font-size="11.5" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">局部 SWA 环状槽</text>
+      <text x="144" y="404" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">recent 128 tok / layer</text>
+      <text x="144" y="422" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">584 B/tok (FP8 + BF16)</text>
+      <text x="144" y="444" fill="#2b4c7e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Pro: 4.35 MiB / req</text>
+      <text x="144" y="460" fill="#2b4c7e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Flash: 3.07 MiB / req</text>
+
+      <!-- Sub-box 2: Uncompressed Tail State -->
+      <rect x="244" y="364" width="180" height="112" rx="4" fill="#a64b2c" fill-opacity="0.06" stroke="#a64b2c" stroke-width="0.8"/>
+      <text x="334" y="384" fill="#1f1e1c" font-size="11.5" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">未闭合压缩尾缓冲</text>
+      <text x="334" y="404" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">kv_state + score_state</text>
+      <text x="334" y="422" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">CSA: 8 slots · HCA: 128</text>
+      <text x="334" y="444" fill="#a64b2c" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">FP32 · Pro: 17.84 MiB</text>
+      <text x="334" y="460" fill="#a64b2c" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">FP32 · Flash: 11.64 MiB</text>
+
+      <!-- Right Container: Paged KV Cache (x=528, y=316, w=388, h=172) -->
+      <rect x="528" y="316" width="388" height="172" rx="6" fill="#faf9f5"/>
+      <rect x="528" y="316" width="388" height="172" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="536" y="324" width="152" height="12" rx="2" fill="none" stroke="#1f1e1c" stroke-opacity="0.35" stroke-width="0.8"/>
+      <text x="612" y="333" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">PAGED GLOBAL KV CACHE</text>
+      <text x="722" y="352" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">单逻辑页对齐 128 原始 Token</text>
+      <g transform="translate(655.073,376.418) scale(0.0095,-0.0095)" fill="#4e4b45" stroke="none"><use href="#deepseek-v4-causal-boundary-and-cache-g18"/><use href="#deepseek-v4-causal-boundary-and-cache-g19" transform="translate(278,0)"/><use href="#deepseek-v4-causal-boundary-and-cache-g20" transform="translate(722,0)"/><g transform="translate(1555,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g0"/></g><g transform="translate(1944,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g5"/></g><g transform="translate(2822,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g21"/></g><g transform="translate(3100,0)"></g><g transform="translate(3433.7,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g5"/><g transform="translate(911,363) scale(0.707)"><use href="#deepseek-v4-causal-boundary-and-cache-g22"/></g></g><g transform="translate(4589.1,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g4"/></g><g transform="translate(5255.9,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g16"/></g><g transform="translate(6311.7,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g18"/><use href="#deepseek-v4-causal-boundary-and-cache-g19" transform="translate(278,0)"/><use href="#deepseek-v4-causal-boundary-and-cache-g20" transform="translate(722,0)"/></g><g transform="translate(7866.7,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g0"/></g><g transform="translate(8255.7,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g17"/></g><g transform="translate(8755.7,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g21"/></g><g transform="translate(9033.7,0)"></g><g transform="translate(9367.3,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g3"/><use href="#deepseek-v4-causal-boundary-and-cache-g23" transform="translate(500,0)"/><use href="#deepseek-v4-causal-boundary-and-cache-g24" transform="translate(1000,0)"/></g><g transform="translate(10867.3,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g4"/></g><g transform="translate(11534.1,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g16"/></g><g transform="translate(12589.9,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g3"/><use href="#deepseek-v4-causal-boundary-and-cache-g23" transform="translate(500,0)"/><use href="#deepseek-v4-causal-boundary-and-cache-g24" transform="translate(1000,0)"/></g></g>
+
+      <!-- Page Row 1: CSA layer -->
+      <rect x="540" y="392" width="364" height="36" rx="4" fill="#a64b2c" fill-opacity="0.08" stroke="#a64b2c" stroke-width="0.8"/>
+      <text x="552" y="408" fill="#a64b2c" font-size="10.5" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif">CSA 层页切片</text>
+      <g transform="translate(660.367,406.584) scale(0.0095,-0.0095)" fill="#a64b2c" stroke="none"><use href="#deepseek-v4-causal-boundary-and-cache-g25"/><g transform="translate(554,-150) scale(0.707)"><use href="#deepseek-v4-causal-boundary-and-cache-g3"/></g><g transform="translate(1235.3,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g16"/></g><g transform="translate(2291.1,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g26"/><use href="#deepseek-v4-causal-boundary-and-cache-g23" transform="translate(500,0)"/></g></g>
+      <text x="552" y="422" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">32 Main KV (584 B) + 32 Indexer K (68 B MXFP4)</text>
+
+      <!-- Page Row 2: HCA layer -->
+      <rect x="540" y="436" width="364" height="36" rx="4" fill="#1f1e1c" fill-opacity="0.05" stroke="#4e4b45" stroke-width="0.8"/>
+      <text x="552" y="452" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif">HCA 层页切片</text>
+      <g transform="translate(662.742,450.584) scale(0.0095,-0.0095)" fill="#4e4b45" stroke="none"><use href="#deepseek-v4-causal-boundary-and-cache-g25"/><g transform="translate(554,-150) scale(0.707)"><use href="#deepseek-v4-causal-boundary-and-cache-g23"/></g><g transform="translate(1235.3,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g16"/></g><g transform="translate(2291.1,0)"><use href="#deepseek-v4-causal-boundary-and-cache-g3"/></g></g>
+      <text x="552" y="466" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">1 Main KV (584 B) · no indexer · SSD persisted</text>
+
+      <!-- ==================== LEGEND STRIP ==================== -->
+      <line x1="28" y1="520" x2="932" y2="520" stroke="#1f1e1c" stroke-opacity="0.12" stroke-width="0.8"/>
+      <text x="28" y="540" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">NOTE</text>
+      <text x="76" y="540" fill="#4e4b45" font-size="10.5" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif">主条目 584 B = 448 B (FP8) + 8 B (7 UE8M0 scales + 1B pad) + 128 B (64 BF16 RoPE)；磁盘前缀缓存仅落盘已闭合全局压缩块</text>
+      <text x="28" y="556" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Global KV @ 1M: V4-Pro = 5,031 B/tok (5.28 GB) · V4-Flash = 3,514 B/tok (3.68 GB) · CSA shares &gt;97% of global KV</text>
+    </svg>
