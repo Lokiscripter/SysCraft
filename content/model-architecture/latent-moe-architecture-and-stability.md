@@ -3,7 +3,7 @@ title: "Latent MoE 结构设计与训练稳定性分析"
 subtitle: "围绕潜空间投影、All-to-All 通信与参数缩放权衡，对照 NVIDIA LatentMoE、Kimi K3 与 Megatron-LM 实现"
 date: "2026-12-11"
 updated: "2026-12-11"
-category: "pre-training"
+category: "model-architecture"
 keywords: ["Latent MoE", "MoE", "All-to-All", "SwiGLU", "Megatron"]
 summary: "标准 MoE 在大专家并行下面临专家权重访存与 All-to-All 通信开销。本文结合 NVIDIA LatentMoE（arXiv:2601.18089）、Kimi K3（arXiv:2607.24653）与 Megatron-LM 源码，说明潜空间投影的结构边界、通信与容量换算，以及 SwiGLU 裁剪、SiTU-GLU、聚合后 RMSNorm 与 Quantile Balancing 的稳定化作用。"
 featured: false

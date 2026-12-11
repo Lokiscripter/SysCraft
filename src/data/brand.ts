@@ -1,4 +1,5 @@
 export type PillarId =
+  | 'model-architecture'
   | 'pre-training'
   | 'post-training'
   | 'inference'
@@ -31,14 +32,29 @@ export const BRAND = {
 
 export const PILLARS: readonly Pillar[] = [
   {
+    id: 'model-architecture',
+    name: 'Model Architecture',
+    shortName: 'Architecture',
+    zhLabel: '模型结构与架构演进',
+    layerCaption: 'Attention · MoE · Residuals',
+    description:
+      '稀疏与线性注意力（MLA / DSA / 线性注意力）、稀疏专家结构（Latent MoE / Stable LatentMoE）、深度残差连接及归一化与门控激活演进。',
+    topics: [
+      'Attention 变体（MLA / DSA / 线性注意力）',
+      'MoE 结构与稳定性（Latent MoE / 均衡策略）',
+      '深度残差与连接机制（AttnRes / mHC）',
+      '位置编码、归一化与门控激活',
+    ],
+  },
+  {
     id: 'pre-training',
-    name: 'Pre-Training & MoE',
+    name: 'Pre-Training',
     shortName: 'Pre-Training',
-    zhLabel: '大规模预训练与稀疏架构',
+    zhLabel: '大规模预训练系统',
     layerCaption: '3D Parallelism · All-to-All · MFU',
     description:
-      '分布式训练框架（Megatron / FSDP2 / TorchTitan）、并行策略（DP / TP / PP / CP / EP）、集合通信、显存与 MFU 调优。',
-    topics: ['Megatron / FSDP2 / TorchTitan', 'DP / TP / PP / CP / EP', '集合通信 Overlap', '显存预算与 MFU 建模'],
+      '分布式训练框架（Megatron / FSDP2 / TorchTitan）、并行策略（DP / TP / PP / CP / EP）、集合通信、图编译与显存 / MFU 调优。',
+    topics: ['Megatron / FSDP2 / TorchTitan', 'DP / TP / PP / CP / EP', '集合通信 Overlap 与图编译', '显存预算与 MFU 建模'],
   },
   {
     id: 'post-training',

@@ -11,14 +11,15 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
 
 ## Step 1：判定栏目归属与唯一 Slug
 
-1. 根据内容核心主题，将文章归入 5 个栏目之一（跨界题材按 `content-authoring.md` 第 1.1 节优先级裁定）：
-   - `pre-training` — 预训练框架、3D/EP 并行、MoE 通信、显存与 MFU
+1. 根据内容核心主题，将文章归入 6 个栏目之一（跨界题材按 `content-authoring.md` 第 1.1 节优先级裁定）：
+   - `model-architecture` — 稀疏/线性注意力（MLA / DSA）、稀疏专家结构（Latent MoE / 均衡与激活稳定化）、深度残差连接（AttnRes / mHC）、归一化与门控激活
+   - `pre-training` — 预训练框架（Megatron / FSDP2 / TorchTitan）、3D/EP 并行、集合通信、图编译、显存与 MFU
    - `post-training` — SFT、PPO/GRPO/DAPO、策略蒸馏（OPD/MOPD）、异步 RL 调度、训推一致性、Agentic RL
-   - `inference` — 推理引擎（vLLM/SGLang/TRT-LLM）、KV Cache、PD 分离、Batching、量化服务
-   - `hardware-kernel` — GPU/NPU 访存微架构、Roofline、FlashAttention/MLA、CUDA/Triton/Ascend 算子
+   - `inference` — 推理引擎（vLLM/SGLang/TRT-LLM）、KV Cache、PD 分离、Batching、投机解码、量化服务
+   - `hardware-kernel` — GPU/NPU 访存微架构、Roofline、FlashAttention/线性注意力分块算子、CUDA/Triton/Ascend 算子
    - `craft-notes` — 线上排查复盘、NCCL/Profiler 工具链、日常工程笔记
 2. 为文章设计 ASCII 小写短横线文件名 `<slug>.md`（2–5 个词，例如 `vllm-prefix-caching-kv.md`）。
-3. **核查全站 slug 唯一性**（跨全部 5 个栏目不可重名）：
+3. **核查全站 slug 唯一性**（跨全部 6 个栏目不可重名）：
    ```bash
    find content -maxdepth 2 -name "*.md" | sort
    ```

@@ -31,17 +31,19 @@
 
 ## 3. 核心内容架构
 
-围绕“从底层机制到大规模生产落地”的纵深视角，划分五个核心板块：
+围绕“从模型结构、底层机制到大规模生产落地”的纵深视角，划分六个核心板块：
 
-1. **Pre-Training & MoE**
-   - 分布式训练框架（Megatron / FSDP2 / TorchTitan）、并行策略（DP / TP / PP / CP / EP）、集合通信、显存与 MFU 调优。
-2. **Post-Training**
+1. **Model Architecture**
+   - 稀疏与线性注意力（MLA / DSA / 线性注意力）、稀疏专家结构（Latent MoE / Stable LatentMoE）、深度残差连接（AttnRes / mHC）及位置编码、归一化与门控激活演进。
+2. **Pre-Training**
+   - 分布式训练框架（Megatron / FSDP2 / TorchTitan）、并行策略（DP / TP / PP / CP / EP）、集合通信、图编译与显存 / MFU 调优。
+3. **Post-Training**
    - 有监督微调（SFT）、强化学习算法与系统（PPO / GRPO / DAPO、异步 RL 与训推一致性）、策略蒸馏（OPD / MOPD）、Agentic RL 与 Harness。
-3. **Inference**
+4. **Inference**
    - 推理引擎（vLLM / SGLang / TensorRT-LLM）、KV Cache 与前缀缓存（PagedAttention / RadixAttention）、PD 分离、投机解码与量化推理调度。
-4. **Hardware & Kernel**
-   - GPU / NPU 底层微架构与访存层次、Attention 与算子融合（FlashAttention / MLA / 线性注意力）、CUDA / Triton / Ascend 算子开发与性能剖析。
-5. **Craft & Notes**
+5. **Hardware & Kernel**
+   - GPU / NPU 底层微架构与访存层次、Attention 与算子融合（FlashAttention / 线性注意力分块实现）、CUDA / Triton / Ascend 算子开发与性能剖析。
+6. **Craft & Notes**
    - 第一性原理思考、系统排查与复盘方法论、工程工具链与长期主义实践。
 
 ---

@@ -22,14 +22,15 @@ SysCraft/
 │   │   ├── syscraft-add-article/       # 端到端「新增/入库技术文章」标准工作流
 │   │   └── syscraft-content-audit/     # 发布前全站文章体检与静态校验工作流
 │   └── notes/                          # 长期架构决策与排障备忘
-├── content/                            # 五大内容栏目（纯 Markdown + 就近 ./assets/ 配图）
+├── content/                            # 六大内容栏目（纯 Markdown + 就近 ./assets/ 配图）
+│   ├── model-architecture/
 │   ├── pre-training/
 │   ├── post-training/
 │   ├── inference/
 │   ├── hardware-kernel/
 │   └── craft-notes/
 ├── src/
-│   ├── data/brand.ts                   # 品牌文案与五大栏目定义（PILLARS）
+│   ├── data/brand.ts                   # 品牌文案与六大栏目定义（PILLARS）
 │   ├── data/posts.ts                   # Frontmatter 解析、关键词聚合与相对图片解析
 │   ├── lib/markdown.ts                 # Markdown / KaTeX / 代码高亮 / Callout / Figure 渲染引擎
 │   ├── components/                     # 页面视图、阅读器、灯箱、零依赖 SVG 图标（Icons.tsx）
@@ -39,16 +40,17 @@ SysCraft/
 
 ---
 
-## 2. 五大内容栏目（Pillars）
+## 2. 六大内容栏目（Pillars）
 
-新增文章必须归入且仅归入以下 5 个栏目之一，且 Frontmatter 的 `category` 必须与所在目录名严格一致：
+新增文章必须归入且仅归入以下 6 个栏目之一，且 Frontmatter 的 `category` 必须与所在目录名严格一致：
 
 | `category` / 目录名 | 栏目名称 | 收录边界 |
 | :--- | :--- | :--- |
-| `pre-training` | **Pre-Training & MoE** | 分布式训练框架（Megatron / FSDP2 / TorchTitan）、DP/TP/PP/CP/EP 并行策略、All-to-All 与集合通信、显存与 MFU 建模 |
+| `model-architecture` | **Model Architecture** | 稀疏与线性注意力（MLA / DSA / 线性注意力）、稀疏专家结构（Latent MoE / Stable LatentMoE）、深度残差连接（AttnRes / mHC）及位置编码、归一化与门控激活演进 |
+| `pre-training` | **Pre-Training** | 分布式训练框架（Megatron / FSDP2 / TorchTitan）、DP/TP/PP/CP/EP 并行策略、All-to-All 与集合通信、图编译与显存 / MFU 建模 |
 | `post-training` | **Post-Training** | 有监督微调（SFT）、PPO / GRPO / DAPO 算法与推导、异步 RL 系统与训推数值一致性、策略蒸馏（OPD / MOPD）、Agentic RL 与 Harness |
 | `inference` | **Inference** | 推理引擎（vLLM / SGLang / TensorRT-LLM）、KV Cache 与前缀缓存（PagedAttention / RadixAttention）、PD 分离、Continuous Batching、投机解码与量化服务调度 |
-| `hardware-kernel` | **Hardware & Kernel** | GPU / NPU 微架构与访存层次（HBM / L2 / SRAM）、Roofline 建模、FlashAttention / MLA / 线性注意力算子实现、CUDA / Triton / Ascend 算子开发与剖析 |
+| `hardware-kernel` | **Hardware & Kernel** | GPU / NPU 微架构与访存层次（HBM / L2 / SRAM）、Roofline 建模、FlashAttention / 线性注意力分块算子实现、CUDA / Triton / Ascend 算子开发与剖析 |
 | `craft-notes` | **Craft & Notes** | 线上排查与故障复盘、NCCL / Profiler 性能分析工具链、工程脚本与日常技术总结 |
 
 ---

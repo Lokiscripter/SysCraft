@@ -9,10 +9,11 @@
 
 | 目录 | 栏目名称 | 关注领域 |
 | :--- | :--- | :--- |
-| `content/pre-training/` | **Pre-Training & MoE** | 分布式训练框架（Megatron / FSDP2 / TorchTitan）、3D/EP 并行策略、集合通信、显存与 MFU 调优 |
+| `content/model-architecture/` | **Model Architecture** | 稀疏与线性注意力（MLA / DSA / 线性注意力）、稀疏专家结构（Latent MoE / Stable LatentMoE）、深度残差连接及归一化与门控激活演进 |
+| `content/pre-training/` | **Pre-Training** | 分布式训练框架（Megatron / FSDP2 / TorchTitan）、3D/EP 并行策略、集合通信、图编译与显存 / MFU 调优 |
 | `content/post-training/` | **Post-Training** | 有监督微调（SFT）、PPO / GRPO / DAPO 与异步 RL 系统、策略蒸馏（OPD / MOPD）、训推一致性与 Agentic Harness |
 | `content/inference/` | **Inference** | 推理引擎（vLLM / SGLang / TensorRT-LLM）、KV Cache 与前缀缓存（PagedAttention / RadixAttention）、PD 分离、投机解码与量化推理调度 |
-| `content/hardware-kernel/` | **Hardware & Kernel** | GPU / NPU 底层微架构与访存层次、FlashAttention / MLA / 线性注意力、CUDA / Triton / Ascend 算子开发与性能剖析 |
+| `content/hardware-kernel/` | **Hardware & Kernel** | GPU / NPU 底层微架构与访存层次、FlashAttention / 线性注意力分块算子实现、CUDA / Triton / Ascend 算子开发与性能剖析 |
 | `content/craft-notes/` | **Craft & Notes** | 线上排查与故障复盘记录、性能分析工具链与日常工程笔记 |
 
 ## 新增 Markdown 文章
@@ -25,7 +26,7 @@ title: "你的文章标题"
 subtitle: "可选的一句话副标题"
 date: "2026-12-01"
 updated: "2026-12-01"
-category: "pre-training" # pre-training | post-training | inference | hardware-kernel | craft-notes
+category: "pre-training" # model-architecture | pre-training | post-training | inference | hardware-kernel | craft-notes
 keywords: ["MoE", "All-to-All", "MFU"]
 summary: "出现在列表页的简要摘要。"
 featured: false

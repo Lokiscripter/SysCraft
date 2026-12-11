@@ -13,8 +13,9 @@ description: 在 SysCraft 中新增、整理、迁移或编辑 content/ 下的�
 
 ### 1.1 栏目归属判定
 
-文章必须放入 5 个固定目录之一：
+文章必须放入 6 个固定目录之一：
 
+- `content/model-architecture/`（`category: "model-architecture"`）
 - `content/pre-training/`（`category: "pre-training"`）
 - `content/post-training/`（`category: "post-training"`）
 - `content/inference/`（`category: "inference"`）
@@ -22,14 +23,16 @@ description: 在 SysCraft 中新增、整理、迁移或编辑 content/ 下的�
 - `content/craft-notes/`（`category: "craft-notes"`）
 
 **常见跨界题材判定优先级**：
-- **推理系统 vs 底层算子**：偏 Serving 架构、调度、KV Cache 管理、PD 分离、Batching、推理框架源码（vLLM / SGLang / TRT-LLM）归 `inference`；偏 GPU/NPU 微架构、HBM/SRAM 访存层次、Roofline 建模、CUDA / Triton / Ascend 算子编写与融合实现归 `hardware-kernel`。
-- **预训练 vs 后训练**：偏 Megatron / FSDP2 / TorchTitan、MoE 并行与集合通信归 `pre-training`；偏 SFT、PPO / GRPO / DAPO、策略蒸馏（OPD / MOPD）、异步 RL 调度、训推一致性与 Agentic RL 归 `post-training`。
+- **模型结构 vs 预训练系统（`model-architecture` vs `pre-training`）**：主轴为模型网络结构设计与演进（稀疏/线性注意力机制 MLA / DSA、稀疏专家结构 Latent MoE / Stable LatentMoE 与激活/均衡稳定化、深度残差连接 AttnRes / mHC、位置编码与归一化）归 `model-architecture`；主轴为分布式训练框架（Megatron / FSDP2 / TorchTitan）、3D/EP 并行策略与集合通信重叠、图编译、分布式优化器与显存 / MFU 建模归 `pre-training`。
+- **模型结构 vs 底层算子（`model-architecture` vs `hardware-kernel`）**：虽含访存/Roofline 动机但主轴是架构变体、模块公式、参数与容量缩放及训练稳定/迁移范式（如 DSA、Latent MoE）归 `model-architecture`；主轴是 GPU/NPU 微架构、HBM/SRAM 访存层次与分块矩阵化、Roofline 建模、CUDA / Triton / Ascend 算子编写与融合实现（如 KDA Chunkwise 硬件高效实现）归 `hardware-kernel`。
+- **推理系统 vs 底层算子**：偏 Serving 架构、调度、KV Cache 管理、PD 分离、Batching、投机解码与推理框架源码（vLLM / SGLang / TRT-LLM）归 `inference`；偏微架构访存、算子融合与内核实现归 `hardware-kernel`。
+- **预训练 vs 后训练**：偏预训练分布式框架、多维并行、集合通信与图编译归 `pre-training`；偏 SFT、PPO / GRPO / DAPO、策略蒸馏（OPD / MOPD）、异步 RL 调度、训推一致性与 Agentic RL 归 `post-training`。
 - **排障复盘与通用工具**：跨场景的集群故障定位、NCCL Hang 排查、Nsight / PyTorch Profiler 方法论与日常笔记归 `craft-notes`。
 
 ### 1.2 文件名即 Slug
 
 - 站点路由为 `#/post/<slug>`，`slug` 直接取自 `.md` 文件名（不含 `.md`）。
-- **必须全站唯一**（跨越全部 5 个栏目不能重名，否则路由查找会冲突）。
+- **必须全站唯一**（跨越全部 6 个栏目不能重名，否则路由查找会冲突）。
 - 命名格式：**ASCII 小写字母 + 数字 + 短横线（`kebab-case`）**，长度建议 2–5 个核心词，例如 `gpu-hbm-roofline-triton.md`、`async-grpo-dataflow.md`。
 - 禁止使用中文文件名、空格、大写字母或下划线。
 
@@ -45,7 +48,7 @@ description: 在 SysCraft 中新增、整理、迁移或编辑 content/ 下的�
 | `subtitle` | 建议 | string | 一句话副标题，补充文章拆解路径或技术范围 |
 | `date` | 必填 | string | 首次发布日期，严格使用补零格式 `"YYYY-MM-DD"`（站点按字典序倒序排列） |
 | `updated` | 建议 | string | 最近更新日期，格式 `"YYYY-MM-DD"`；缺省时默认等于 `date` |
-| `category` | 必填 | enum | 只能为 `pre-training` / `post-training` / `inference` / `hardware-kernel` / `craft-notes`，且必须与所在父目录名一致 |
+| `category` | 必填 | enum | 只能为 `model-architecture` / `pre-training` / `post-training` / `inference` / `hardware-kernel` / `craft-notes`，且必须与所在父目录名一致 |
 | `keywords` | 必填 | string[] | 3–5 个精准技术关键词数组，用于筛选、展示与全站检索（勿用旧字段 `tags`） |
 | `summary` | 必填 | string | 1–2 句纯文本摘要（建议 60–140 字），展示在首页、专栏和归档卡片中 |
 | `featured` | 可选 | boolean | 是否作为首页顶部导读精选；**默认 `false`**，全站仅保留 1 篇 `true`（未获用户明确要求不要改为 `true`） |
@@ -90,10 +93,11 @@ rg "^keywords:" content/
 ```
 
 当前已有规范词示例（以实时 `rg` 结果为准）：
-- 预训练：`MoE`, `All-to-All`, `MFU`, `EP`
+- 模型结构：`DSA`, `MLA`, `稀疏注意力`, `Latent MoE`, `MoE`, `SwiGLU`
+- 预训练：`FSDP2`, `TorchTitan`, `All-to-All`, `torch.compile`, `Megatron`
 - 后训练：`SFT`, `GRPO`, `PPO`, `MOPD`, `Async RL`, `训推一致性`
-- 推理：`FlashAttention`, `KV Cache`, `MLA`, `RadixAttention`
-- 硬件 / 算子：`Triton`, `CUDA`, `Roofline`, `Kernel 融合`
+- 推理：`FlashAttention`, `KV Cache`, `RadixAttention`, `投机解码`
+- 硬件 / 算子：`Triton`, `CUDA`, `Roofline`, `Kernel 融合`, `KDA`
 - 排查 / 工具：`排障`, `NCCL`, `Profiler`
 
 ### 3.2 提取与排序准则

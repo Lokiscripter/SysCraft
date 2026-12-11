@@ -292,7 +292,7 @@ export function HomeView({
         ) : null}
       </section>
 
-      {/* Four Core Content Pillars Overview */}
+      {/* Six Core Content Pillars Overview */}
       <section className="pillars-band" aria-labelledby="pillars-heading">
         <div className="band-intro">
           <h2 id="pillars-heading" className="section-heading">

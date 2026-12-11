@@ -156,7 +156,7 @@ export function ColumnsView({
             </div>
           </header>
 
-          {/* 2x2 Pillar Overview Cards */}
+          {/* 2x3 Pillar Overview Cards */}
           <div className="docs-card-grid">
             {PILLARS.map((pillar) => {
               const posts = getPostsByCategory(pillar.id).filter((p) =>

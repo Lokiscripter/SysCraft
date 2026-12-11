@@ -3,7 +3,7 @@ title: "DeepSeek Sparse Attention 拆解：为什么动态稀疏注意力必须�
 subtitle: "从 HBM 访存带宽与算术强度出发，拆解 Lightning Indexer、共享潜向量 Top-k 选择、四阶段稀疏迁移训练与开源算子栈"
 date: "2026-12-11"
 updated: "2026-12-11"
-category: "hardware-kernel"
+category: "model-architecture"
 keywords: ["DSA", "MLA", "稀疏注意力", "Lightning Indexer", "FlashMLA"]
 summary: "动态 Top-k 稀疏注意力如果在标准 MHA 上按头独立筛选历史 token，离散访存会迅速打满 HBM 带宽。本文从 Roofline 访存账本出发，拆解 DeepSeek-V3.2-Exp 如何将 DeepSeek Sparse Attention（DSA）实例化在 MLA 的 MQA 模式下，并梳理 Lightning Indexer 的 FP8 计算细节、两阶段 KL 梯度解耦训练及 FlashMLA/DeepGEMM 开源算子落地。"
 featured: false
@@ -181,7 +181,7 @@ Stage 2 的 KL 散度只在被选中的 $k = 2048$ 个 token 集合 $S_t$ 上计
 这张账本揭示了两个直觉之外的工程事实：
 
 1. **在 128K Decode 下，Lightning Indexer 反而占了 DSA 总开销的大头**：核心稀疏 MLA 只消耗 $0.57\text{ GFLOPs}$ 和 $1.28\text{ MiB}$ 访存（较 Dense MLA 双双压缩 64 倍），而全序列扫描的 Indexer 消耗 $2.15\text{ GFLOPs}$ 和 $16.5\text{ MiB}$ 访存。因此，能否把 Indexer 打分与 Top-$k$ 选点写进极限吞吐的 FP8/FP4 融合算子，直接决定了 DSA 的端到端加速上限。
-2. **与线性注意力（KDA / GDN）的路线互补**：结合同栏目 [KDA 硬件效率分析](#/post/kda-chunkwise-hardware-efficiency) 对照，两条长上下文路线在硬件特征上各有所长：
+2. **与线性注意力（KDA / GDN）的路线互补**：结合站内 [KDA 硬件效率分析](#/post/kda-chunkwise-hardware-efficiency) 对照，两条长上下文路线在硬件特征上各有所长：
 
 | 对比维度 | 线性注意力（如 KDA / GDN） | 细粒度动态稀疏注意力（DSA） |
 | :--- | :--- | :--- |
