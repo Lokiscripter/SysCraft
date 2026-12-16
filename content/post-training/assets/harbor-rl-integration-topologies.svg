@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 610" width="960" height="610" role="img" aria-labelledby="ht-title ht-desc" id="harbor-rl-topo-root">
+  <title id="ht-title">主流 RL 框架接入 Harbor 的三种架构拓扑与数据流对比</title>
+  <desc id="ht-desc">以三条水平泳道对比主流 RL 框架接入 Harbor 的三种架构拓扑：泳道 1 为当前主流的黑盒 Harness + TITO 捕获网关（verl Uni-Agent、Miles Session v1/v2、SkyRL harbor_skycap、Tinker Hub Relay、rLLM、TRL+OpenEnv）；泳道 2 为正在演进的第一代进程内 Trial.run() + Harness 侧导出架构并明确标注上下文压缩与子 Agent 失效边界；泳道 3 为超大规模与平台级的 Harbor Task IR + 集群原生编排（MiniMax-M4、NeMo RL + NeMo Gym、Prime-RL + verifiers）。</desc>
+  <defs>
+    <style>
+      #harbor-rl-topo-root {
+        color: #1f1e1c;
+        font-family: 'Inter', 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+      }
+      #harbor-rl-topo-root .mono {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+    </style>
+    <marker id="ht-arrow-terracotta" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+    </marker>
+    <marker id="ht-arrow-neutral" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#6b675e"/>
+    </marker>
+    <marker id="ht-arrow-blue" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+    </marker>
+    <marker id="ht-arrow-green" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2d6a4f"/>
+    </marker>
+  </defs>
+
+  <!-- Opaque warm-alabaster canvas (dark-mode safe) -->
+  <rect x="0" y="0" width="960" height="610" rx="8" fill="#faf9f5"/>
+
+  <!-- ==================== TOP HEADER BANNER ==================== -->
+  <rect x="24" y="14" width="912" height="46" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <rect x="36" y="23" width="174" height="16" rx="3" fill="none" stroke="#1f1e1c" stroke-width="0.9" stroke-opacity="0.32"/>
+  <text x="123" y="34" fill="#4e4b45" font-size="8" class="mono" text-anchor="middle" letter-spacing="0.06em">RL INTEGRATION TOPOLOGIES</text>
+  <text x="222" y="35" fill="#1f1e1c" font-size="13.5" font-weight="600">主流 RL 框架接入 Harbor 的三种架构拓扑与数据流对比</text>
+  <text x="36" y="52" fill="#4e4b45" font-size="10.5">核心分水岭在于「谁掌控 Token 边界与历史分叉」以及「是否继续沿用 Harbor 上游 Python 编排器」。</text>
+
+  <!-- ==================== SWIMLANE CONTAINERS ==================== -->
+  <!-- Lane 1 Container: Terracotta Accent (Current Mainstream) -->
+  <rect x="24" y="70" width="912" height="166" rx="8" fill="#a64b2c" fill-opacity="0.035" stroke="#d9c4bc" stroke-width="1.2"/>
+  <path d="M24,78 a8,8 0 0 1 8,-8 h896 a8,8 0 0 1 8,8 v34 h-912 z" fill="#a64b2c" fill-opacity="0.08"/>
+  <line x1="24" y1="112" x2="936" y2="112" stroke="#d9c4bc" stroke-width="1"/>
+  <rect x="36" y="77" width="166" height="16" rx="3" fill="none" stroke="#a64b2c" stroke-width="0.9" stroke-opacity="0.60"/>
+  <text x="119" y="88" fill="#a64b2c" font-size="7.8" font-weight="600" class="mono" text-anchor="middle" letter-spacing="0.06em">01 · CURRENT MAINSTREAM</text>
+  <text x="214" y="89" fill="#1f1e1c" font-size="12.5" font-weight="600">黑盒 Harness + TITO 捕获网关</text>
+  <text x="36" y="106" fill="#6b675e" font-size="9" font-weight="600">代表实现：<tspan fill="#4e4b45" font-size="8.4" font-weight="400" class="mono">verl Uni-Agent · Miles Session v1/v2 · SkyRL harbor_skycap · Tinker Hub Relay · rLLM · TRL+OpenEnv</tspan></text>
+
+  <!-- Lane 2 Container: Muted Neutral (Gen-1 / Evolving) -->
+  <rect x="24" y="246" width="912" height="144" rx="8" fill="#f2efe7" fill-opacity="0.72" stroke="#d4cfc4" stroke-width="1"/>
+  <path d="M24,254 a8,8 0 0 1 8,-8 h896 a8,8 0 0 1 8,8 v34 h-912 z" fill="#1f1e1c" fill-opacity="0.045"/>
+  <line x1="24" y1="288" x2="936" y2="288" stroke="#d4cfc4" stroke-width="1"/>
+  <rect x="36" y="253" width="144" height="16" rx="3" fill="none" stroke="#6b675e" stroke-width="0.9" stroke-opacity="0.60"/>
+  <text x="108" y="264" fill="#6b675e" font-size="7.8" font-weight="600" class="mono" text-anchor="middle" letter-spacing="0.06em">02 · GEN-1 / EVOLVING</text>
+  <text x="192" y="265" fill="#1f1e1c" font-size="12.5" font-weight="600">进程内 Trial.run() + Harness 侧导出</text>
+  <text x="36" y="282" fill="#6b675e" font-size="9" font-weight="600">代表实现：<tspan fill="#6b675e" font-size="8.4" font-weight="400" class="mono">SkyRL HarborGenerator (Gen-1) · 早期 verl#6444 (closed)</tspan></text>
+
+  <!-- Lane 3 Container: Slate Blue / Forest Green (Hyperscale / Platform) -->
+  <rect x="24" y="400" width="912" height="154" rx="8" fill="#2b4c7e" fill-opacity="0.035" stroke="#c2cedf" stroke-width="1.2"/>
+  <path d="M24,408 a8,8 0 0 1 8,-8 h896 a8,8 0 0 1 8,8 v34 h-912 z" fill="#2b4c7e" fill-opacity="0.08"/>
+  <line x1="24" y1="442" x2="936" y2="442" stroke="#c2cedf" stroke-width="1"/>
+  <rect x="36" y="407" width="174" height="16" rx="3" fill="none" stroke="#2b4c7e" stroke-width="0.9" stroke-opacity="0.60"/>
+  <text x="123" y="418" fill="#2b4c7e" font-size="7.8" font-weight="600" class="mono" text-anchor="middle" letter-spacing="0.06em">03 · HYPERSCALE / PLATFORM</text>
+  <text x="222" y="419" fill="#1f1e1c" font-size="12.5" font-weight="600">Harbor 作为 Task IR + 集群原生编排</text>
+  <text x="36" y="436" fill="#6b675e" font-size="9" font-weight="600">代表实现：<tspan fill="#2b4c7e" font-size="8.4" font-weight="400" class="mono">MiniMax-M4 (MSynth/Mill/AFlow + Forge V2.0) · NeMo RL + NeMo Gym · Prime-RL + verifiers</tspan></text>
+
+  <!-- ==================== CONNECTORS (ORTHOGONAL ONLY, DRAWN BEFORE NODES) ==================== -->
+  <g id="ht-connectors">
+    <!-- Lane 1 arrows (y=165) -->
+    <line x1="212" y1="165" x2="238" y2="165" stroke="#a64b2c" stroke-width="1.5" marker-end="url(#ht-arrow-terracotta)"/>
+    <rect x="213" y="148" width="26" height="12" rx="2" fill="#faf9f5"/>
+    <text x="226" y="157" fill="#a64b2c" font-size="7" font-weight="600" class="mono" text-anchor="middle">API</text>
+
+    <line x1="484" y1="165" x2="512" y2="165" stroke="#a64b2c" stroke-width="1.5" marker-end="url(#ht-arrow-terracotta)"/>
+    <rect x="486" y="148" width="26" height="12" rx="2" fill="#faf9f5"/>
+    <text x="499" y="157" fill="#a64b2c" font-size="7" font-weight="600" class="mono" text-anchor="middle">IDS</text>
+
+    <line x1="718" y1="165" x2="746" y2="165" stroke="#a64b2c" stroke-width="1.5" marker-end="url(#ht-arrow-terracotta)"/>
+    <rect x="718" y="148" width="28" height="12" rx="2" fill="#faf9f5"/>
+    <text x="732" y="157" fill="#a64b2c" font-size="7" font-weight="600" class="mono" text-anchor="middle">LOGP</text>
+
+    <!-- Lane 2 arrows (y=338) -->
+    <line x1="230" y1="338" x2="256" y2="338" stroke="#6b675e" stroke-width="1.2" marker-end="url(#ht-arrow-neutral)"/>
+    <rect x="231" y="321" width="24" height="12" rx="2" fill="#faf9f5"/>
+    <text x="243" y="330" fill="#6b675e" font-size="7" class="mono" text-anchor="middle">RUN</text>
+
+    <line x1="464" y1="338" x2="490" y2="338" stroke="#6b675e" stroke-width="1.2" marker-end="url(#ht-arrow-neutral)"/>
+    <rect x="464" y="321" width="26" height="12" rx="2" fill="#faf9f5"/>
+    <text x="477" y="330" fill="#6b675e" font-size="7" class="mono" text-anchor="middle">SEQ</text>
+
+    <line x1="674" y1="338" x2="700" y2="338" stroke="#a64b2c" stroke-width="1.2" stroke-dasharray="3,2" marker-end="url(#ht-arrow-terracotta)"/>
+    <rect x="674" y="321" width="26" height="12" rx="2" fill="#faf9f5"/>
+    <text x="687" y="330" fill="#a64b2c" font-size="7" font-weight="600" class="mono" text-anchor="middle">GAP</text>
+
+    <!-- Lane 3 arrows (y=490) -->
+    <line x1="286" y1="490" x2="318" y2="490" stroke="#2d6a4f" stroke-width="1.4" marker-end="url(#ht-arrow-green)"/>
+    <rect x="286" y="473" width="32" height="12" rx="2" fill="#faf9f5"/>
+    <text x="302" y="482" fill="#2d6a4f" font-size="7" font-weight="600" class="mono" text-anchor="middle">PARSE</text>
+
+    <line x1="600" y1="490" x2="632" y2="490" stroke="#2b4c7e" stroke-width="1.4" marker-end="url(#ht-arrow-blue)"/>
+    <rect x="600" y="473" width="32" height="12" rx="2" fill="#faf9f5"/>
+    <text x="616" y="482" fill="#2b4c7e" font-size="7" font-weight="600" class="mono" text-anchor="middle">EXEC</text>
+  </g>
+
+  <!-- ==================== NODE CARDS ==================== -->
+  <g id="ht-nodes">
+    <!-- ===== LANE 1 CARDS (y=120..210, h=90) ===== -->
+    <!-- 1A: Unmodified CLI Harness -->
+    <rect x="36" y="120" width="176" height="90" rx="6" fill="#faf9f5"/>
+    <rect x="36" y="120" width="176" height="90" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+    <text x="46" y="135" fill="#6b675e" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.07em">HARBOR SANDBOX</text>
+    <text x="46" y="151" fill="#1f1e1c" font-size="11" font-weight="600">未改写 CLI Harness</text>
+    <text x="46" y="169" fill="#4e4b45" font-size="9.5">Claude Code / Codex</text>
+    <text x="46" y="185" fill="#4e4b45" font-size="9.5">OpenHands / Terminus-2</text>
+    <text x="46" y="201" fill="#6b675e" font-size="9">纯文本协议 · 沙箱零侵入</text>
+
+    <!-- 1B: Session Proxy (FOCAL) -->
+    <rect x="240" y="120" width="244" height="90" rx="6" fill="#faf9f5"/>
+    <rect x="240" y="120" width="244" height="90" rx="6" fill="#a64b2c" fill-opacity="0.09" stroke="#a64b2c" stroke-width="1.4"/>
+    <text x="250" y="135" fill="#a64b2c" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.07em">SESSION / TITO PROXY</text>
+    <text x="250" y="151" fill="#1f1e1c" font-size="11" font-weight="600">增量后缀 TITO 与前缀树代理</text>
+    <text x="250" y="169" fill="#1f1e1c" font-size="9.5">• OpenAI / Anthropic 统一会话端点</text>
+    <text x="250" y="185" fill="#1f1e1c" font-size="9.5">• 压缩时用 Prefix Tree / MessageGraph 分叉</text>
+    <text x="250" y="201" fill="#a64b2c" font-size="9.2" font-weight="500">• 单次模板渲染 · 彻底阻断重分词漂移</text>
+
+    <!-- 1C: vLLM / SGLang -->
+    <rect x="514" y="120" width="204" height="90" rx="6" fill="#faf9f5"/>
+    <rect x="514" y="120" width="204" height="90" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+    <text x="524" y="135" fill="#6b675e" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.07em">INFERENCE BACKEND</text>
+    <text x="524" y="151" fill="#1f1e1c" font-size="11" font-weight="600">vLLM / SGLang 推理池</text>
+    <text x="524" y="169" fill="#2b4c7e" font-size="8.6" font-weight="600" class="mono">input_ids + logprobs</text>
+    <text x="524" y="185" fill="#4e4b45" font-size="9.5">• top_logprobs + R3 专家路由</text>
+    <text x="524" y="201" fill="#6b675e" font-size="9">• 一致性哈希会话亲和 KV 复用</text>
+
+    <!-- 1D: Async Trainer -->
+    <rect x="748" y="120" width="176" height="90" rx="6" fill="#faf9f5"/>
+    <rect x="748" y="120" width="176" height="90" rx="6" fill="#ffffff" stroke="#a64b2c" stroke-width="1.1"/>
+    <text x="758" y="135" fill="#a64b2c" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.07em">ASYNC RL TRAINER</text>
+    <text x="758" y="151" fill="#1f1e1c" font-size="11" font-weight="600">异步策略更新引擎</text>
+    <text x="758" y="169" fill="#1f1e1c" font-size="9.5" font-weight="500">GRPO / DAPO / MOPD</text>
+    <text x="758" y="185" fill="#4e4b45" font-size="9.5">Score Centering + R3 回放</text>
+    <text x="758" y="201" fill="#6b675e" font-size="9">关联 Harbor Verifier 奖励</text>
+
+    <!-- Lane 1 Footer Note -->
+    <text x="36" y="227" fill="#4e4b45" font-size="9.5">工程优势：黑盒复用 53+ Harness，代理层统一处理压缩分叉与多后端路由；需配合模板校验与会话级 KV 调度防预填充风暴。</text>
+
+    <!-- ===== LANE 2 CARDS (y=296..380, h=84) ===== -->
+    <!-- 2A: Rollout Worker -->
+    <rect x="36" y="296" width="194" height="84" rx="6" fill="#faf9f5"/>
+    <rect x="36" y="296" width="194" height="84" rx="6" fill="#ffffff" stroke="#b8b2a6" stroke-width="1"/>
+    <text x="46" y="311" fill="#6b675e" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.07em">ROLLOUT WORKER</text>
+    <text x="46" y="327" fill="#1f1e1c" font-size="11" font-weight="600">进程内直调 Trial.run()</text>
+    <text x="46" y="346" fill="#4e4b45" font-size="9.5">Worker 直接构造 TrialConfig</text>
+    <text x="46" y="363" fill="#6b675e" font-size="9.2">轻量接入，无需独立代理服务</text>
+
+    <!-- 2B: Harness Export -->
+    <rect x="258" y="296" width="206" height="84" rx="6" fill="#faf9f5"/>
+    <rect x="258" y="296" width="206" height="84" rx="6" fill="#ffffff" stroke="#b8b2a6" stroke-width="1"/>
+    <text x="268" y="311" fill="#6b675e" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.07em">HARNESS EXPORT</text>
+    <text x="268" y="327" fill="#1f1e1c" font-size="11" font-weight="600">读取 Harness 侧轨迹字段</text>
+    <text x="268" y="346" fill="#4e4b45" font-size="9.5"><tspan font-size="8.5" font-weight="600" class="mono">RolloutDetail</tspan> 逐轮提取 Token</text>
+    <text x="268" y="364" fill="#6b675e" font-size="8.4" class="mono">collect_rollout_details()</text>
+
+    <!-- 2C: Linear Sequence Assumption -->
+    <rect x="492" y="296" width="182" height="84" rx="6" fill="#faf9f5"/>
+    <rect x="492" y="296" width="182" height="84" rx="6" fill="#ffffff" stroke="#b8b2a6" stroke-width="1"/>
+    <text x="502" y="311" fill="#6b675e" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.07em">LINEAR SEQUENCE</text>
+    <text x="502" y="327" fill="#1f1e1c" font-size="11" font-weight="600">线性单链序列拼接</text>
+    <text x="502" y="346" fill="#4e4b45" font-size="9.5">假定对话历史严格单调追加</text>
+    <text x="502" y="363" fill="#6b675e" font-size="9.2">直出线性样本送 Trainer 更新</text>
+
+    <!-- 2D: Boundary Warning -->
+    <rect x="702" y="296" width="222" height="84" rx="6" fill="#faf9f5"/>
+    <rect x="702" y="296" width="222" height="84" rx="6" fill="#a64b2c" fill-opacity="0.06" stroke="#a64b2c" stroke-width="1.1" stroke-dasharray="4,3"/>
+    <text x="712" y="311" fill="#a64b2c" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.07em">EXPLICIT BOUNDARY</text>
+    <text x="712" y="327" fill="#a64b2c" font-size="10.8" font-weight="600">退化边界：压缩与子 Agent 失效</text>
+    <text x="712" y="346" fill="#1f1e1c" font-size="9.5">• 摘要/回滚/子 Agent 打破线性假设</text>
+    <text x="712" y="363" fill="#4e4b45" font-size="9.2">• 促使 SkyRL / verl 转向泳道 1</text>
+
+    <!-- ===== LANE 3 CARDS (y=450..530, h=80) ===== -->
+    <!-- 3A: Harbor Task Dir as IR -->
+    <rect x="36" y="450" width="250" height="80" rx="6" fill="#faf9f5"/>
+    <rect x="36" y="450" width="250" height="80" rx="6" fill="#2d6a4f" fill-opacity="0.06" stroke="#2d6a4f" stroke-width="1.2"/>
+    <text x="46" y="465" fill="#2d6a4f" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.07em">PORTABLE TASK IR</text>
+    <text x="46" y="481" fill="#1f1e1c" font-size="11" font-weight="600">原生解析 Harbor 任务三元组</text>
+    <text x="46" y="499" fill="#4e4b45" font-size="9.5"><tspan fill="#2d6a4f" font-size="8.6" font-weight="600" class="mono">(Query, World, Verifier)</tspan> · Oracle 门禁</text>
+    <text x="46" y="517" fill="#4e4b45" font-size="9.3">不依赖上游 CLI 编排 · 零迁移接入平台</text>
+
+    <!-- 3B: Cluster-Native Scheduler / Ray / AFlow -->
+    <rect x="320" y="450" width="280" height="80" rx="6" fill="#faf9f5"/>
+    <rect x="320" y="450" width="280" height="80" rx="6" fill="#ffffff" stroke="#2b4c7e" stroke-width="1.2"/>
+    <text x="330" y="465" fill="#2b4c7e" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.07em">NATIVE ORCHESTRATOR &amp; GATEWAY</text>
+    <text x="330" y="481" fill="#1f1e1c" font-size="11" font-weight="600">集群原生调度 / Ray 分片 / AFlow 网关</text>
+    <text x="330" y="499" fill="#1f1e1c" font-size="9.5">• Ray STRICT_SPREAD 分片 · Prime Taskset</text>
+    <text x="330" y="517" fill="#4e4b45" font-size="9.3">• AFlow 三层抽象承接百万级日沙箱与多机协作</text>
+
+    <!-- 3C: Tree-MSA / Bitwise Alignment / Predictive P/D -->
+    <rect x="634" y="450" width="290" height="80" rx="6" fill="#faf9f5"/>
+    <rect x="634" y="450" width="290" height="80" rx="6" fill="#2b4c7e" fill-opacity="0.07" stroke="#2b4c7e" stroke-width="1.3"/>
+    <text x="644" y="465" fill="#2b4c7e" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.07em">CO-DESIGNED RL SUBSTRATE</text>
+    <text x="644" y="481" fill="#1f1e1c" font-size="11" font-weight="600">Tree-MSA · 比特级对齐 · 预测式 P/D</text>
+    <text x="644" y="499" fill="#1f1e1c" font-size="9.5">• Tree-MSA 打包 (1.77×) + 比特对齐 (95.64% 效率)</text>
+    <text x="644" y="517" fill="#4e4b45" font-size="9.3">• 5s 轨迹预测 P/D 热切 · 托管网络策略翻译</text>
+
+    <!-- Lane 3 Footer Note -->
+    <text x="36" y="545" fill="#4e4b45" font-size="9.5">工程判断：保留 Harbor 目录契约与 Oracle 验证语义作为统一 Task IR，把万卡级调度、网络隔离与训推深度协同交给原生底座。</text>
+  </g>
+
+  <!-- ==================== BOTTOM CONVERGENCE TAKEAWAY STRIP ==================== -->
+  <rect x="24" y="564" width="912" height="34" rx="6" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <text x="480" y="585" fill="#1f1e1c" font-size="11" font-weight="500" text-anchor="middle">演进结论：开源生态正从泳道 2（受限于线性假设）收敛至泳道 1（黑盒 TITO 代理主力）；超大规模平台则采用泳道 3，以 Harbor 为通用 Task IR。</text>
+</svg>

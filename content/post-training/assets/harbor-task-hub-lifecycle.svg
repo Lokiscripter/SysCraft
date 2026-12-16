@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 580" width="960" height="580" role="img" aria-labelledby="hl-title hl-desc" id="harbor-lifecycle-root">
+  <title id="hl-title">Harbor Task 目录契约、分离式 Verifier 沙箱与 Hub / Relay 统一链路</title>
+  <desc id="hl-desc">展示 Harbor 端到端架构三大平面：左侧为无运行时依赖的 Task 目录契约、harbor lint/check 静态与 Agent 质量审计及 Harbor Hub 内容寻址仓库；中间为 BaseEnvironment 多后端 Agent 沙箱、剥离符号链接的 Artifact Snapshot 隔离交接、独立 Verifier 沙箱打分及 error_policy 奖励有效性门控；右侧为 Harbor Relay Server 出站 WebSocket RL 训练桥接、ATIF v1.8/v2.0 统一轨迹格式与托管榜单/免重跑 regrade。</desc>
+  <defs>
+    <style>
+      #harbor-lifecycle-root {
+        color: #1f1e1c;
+        font-family: 'Inter', 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+      }
+      #harbor-lifecycle-root .mono {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+    </style>
+    <marker id="hl-arrow-neutral" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+    </marker>
+    <marker id="hl-arrow-terracotta" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+    </marker>
+    <marker id="hl-arrow-blue" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+    </marker>
+    <marker id="hl-arrow-blue-rev" markerWidth="8" markerHeight="6" refX="1" refY="3" orient="auto">
+      <polygon points="8 0, 0 3, 8 6" fill="#2b4c7e"/>
+    </marker>
+    <marker id="hl-arrow-green" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2d6a4f"/>
+    </marker>
+  </defs>
+
+  <!-- Opaque warm-alabaster canvas (dark-mode safe) -->
+  <rect x="0" y="0" width="960" height="580" rx="8" fill="#faf9f5"/>
+
+  <!-- ==================== TOP HEADER BANNER ==================== -->
+  <rect x="24" y="16" width="912" height="46" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <rect x="36" y="25" width="160" height="16" rx="3" fill="none" stroke="#1f1e1c" stroke-width="0.9" stroke-opacity="0.32"/>
+  <text x="116" y="36" fill="#4e4b45" font-size="8" class="mono" text-anchor="middle" letter-spacing="0.07em">HARBOR v0.28 · LIFECYCLE</text>
+  <text x="208" y="37" fill="#1f1e1c" font-size="13.5" font-weight="600">Harbor Task 目录契约、分离式 Verifier 沙箱与 Hub / Relay 统一链路</text>
+  <text x="36" y="54" fill="#4e4b45" font-size="10.5">以零依赖任务目录为单一事实源，经隔离沙箱与独立打分边界，同时输出标准化评测榜单、ATIF 轨迹与出站 RL 训练流。</text>
+
+  <!-- ==================== 3 ARCHITECTURAL ZONES ==================== -->
+  <!-- Zone 1: Task Spec & Hub Registry -->
+  <rect x="24" y="74" width="268" height="446" rx="8" fill="#f2efe7" fill-opacity="0.55" stroke="#d4cfc4" stroke-width="1"/>
+  <text x="36" y="92" fill="#6b675e" font-size="8" font-weight="600" class="mono" letter-spacing="0.10em">01 · TASK SPEC &amp; HUB REGISTRY</text>
+  <text x="36" y="109" fill="#1f1e1c" font-size="12" font-weight="600">任务目录契约与 Harbor Hub</text>
+
+  <!-- Zone 2: Sandbox & Separate Verifier Isolation -->
+  <rect x="324" y="74" width="312" height="446" rx="8" fill="#a64b2c" fill-opacity="0.035" stroke="#d9c4bc" stroke-width="1"/>
+  <text x="336" y="92" fill="#a64b2c" font-size="8" font-weight="600" class="mono" letter-spacing="0.10em">02 · SANDBOX &amp; VERIFIER ISOLATION</text>
+  <text x="336" y="109" fill="#1f1e1c" font-size="12" font-weight="600">Agent 执行与分离式 Verifier 隔离</text>
+
+  <!-- Zone 3: Unified Eval & RL Outputs -->
+  <rect x="668" y="74" width="268" height="446" rx="8" fill="#2b4c7e" fill-opacity="0.035" stroke="#c2cedf" stroke-width="1"/>
+  <text x="680" y="92" fill="#2b4c7e" font-size="8" font-weight="600" class="mono" letter-spacing="0.10em">03 · UNIFIED EVAL &amp; RL OUTPUTS</text>
+  <text x="680" y="109" fill="#1f1e1c" font-size="12" font-weight="600">轨迹、榜单与 RL Relay 输出</text>
+
+  <!-- ==================== CONNECTORS (ORTHOGONAL ONLY, DRAWN BEFORE NODES) ==================== -->
+  <g id="hl-connectors">
+    <!-- Zone 1 internal: L1 -> L2 -->
+    <line x1="158" y1="266" x2="158" y2="288" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#hl-arrow-neutral)"/>
+    <rect x="166" y="270" width="46" height="14" rx="2" fill="#faf9f5"/>
+    <text x="189" y="280" fill="#6b675e" font-size="7.5" class="mono" text-anchor="middle" letter-spacing="0.05em">AUDIT</text>
+
+    <!-- Zone 1 internal: L2 -> L3 -->
+    <line x1="158" y1="374" x2="158" y2="396" stroke="#2b4c7e" stroke-width="1.2" marker-end="url(#hl-arrow-blue)"/>
+    <rect x="166" y="378" width="54" height="14" rx="2" fill="#faf9f5"/>
+    <text x="193" y="388" fill="#2b4c7e" font-size="7.5" class="mono" text-anchor="middle" letter-spacing="0.05em">PUBLISH</text>
+
+    <!-- Gutter 1: L1 -> C1 (local task dir directly into sandbox) -->
+    <line x1="280" y1="170" x2="334" y2="170" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#hl-arrow-neutral)"/>
+    <rect x="284" y="151" width="48" height="14" rx="2" fill="#faf9f5"/>
+    <text x="308" y="161" fill="#4e4b45" font-size="7.5" class="mono" text-anchor="middle" letter-spacing="0.05em">SPEC</text>
+
+    <!-- Gutter 1: L3 (Hub) -> C1 (pull versioned digest package) -->
+    <path d="M 280,448 H 300 Q 308,448 308,440 V 230 Q 308,222 316,222 H 334"
+          fill="none" stroke="#2b4c7e" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#hl-arrow-blue)"/>
+    <rect x="282" y="328" width="52" height="14" rx="2" fill="#faf9f5"/>
+    <text x="308" y="338" fill="#2b4c7e" font-size="7.5" font-weight="600" class="mono" text-anchor="middle" letter-spacing="0.04em">PULL PKG</text>
+
+    <!-- Zone 2 isolation barrier (dashed horizontal boundary wall-to-wall) -->
+    <line x1="326" y1="289" x2="634" y2="289" stroke="#a64b2c" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.60"/>
+
+    <!-- Zone 2 internal: C1 -> Artifact Snapshot -> C2 -->
+    <line x1="480" y1="262" x2="480" y2="314" stroke="#a64b2c" stroke-width="1.5" marker-end="url(#hl-arrow-terracotta)"/>
+
+    <!-- Zone 2 internal: C2 -> C3 -->
+    <line x1="480" y1="422" x2="480" y2="436" stroke="#2d6a4f" stroke-width="1.4" marker-end="url(#hl-arrow-green)"/>
+
+    <!-- Gutter 2: C1 <-> R1 (bidirectional outbound WebSocket Relay) -->
+    <line x1="626" y1="178" x2="678" y2="178" stroke="#2b4c7e" stroke-width="1.4" stroke-dasharray="4,3"
+          marker-start="url(#hl-arrow-blue-rev)" marker-end="url(#hl-arrow-blue)"/>
+    <rect x="626" y="158" width="52" height="14" rx="2" fill="#faf9f5"/>
+    <text x="652" y="168" fill="#2b4c7e" font-size="7.5" font-weight="600" class="mono" text-anchor="middle" letter-spacing="0.04em">WS RELAY</text>
+
+    <!-- Gutter 2: C1 -> R2 (agent steps / token IDs into ATIF) -->
+    <path d="M 624,238 H 644 Q 652,238 652,246 V 294 Q 652,302 660,302 H 678"
+          fill="none" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#hl-arrow-neutral)"/>
+    <rect x="628" y="264" width="48" height="14" rx="2" fill="#faf9f5"/>
+    <text x="652" y="274" fill="#4e4b45" font-size="7.5" class="mono" text-anchor="middle" letter-spacing="0.04em">TRAJ/ID</text>
+
+    <!-- Gutter 2: C3 -> R3 (validated verifier reward routed via error_policy into Leaderboards / Regrade / RL) -->
+    <line x1="624" y1="472" x2="678" y2="472" stroke="#2d6a4f" stroke-width="1.4" marker-end="url(#hl-arrow-green)"/>
+    <rect x="628" y="453" width="48" height="14" rx="2" fill="#faf9f5"/>
+    <text x="652" y="463" fill="#2d6a4f" font-size="7.5" font-weight="600" class="mono" text-anchor="middle" letter-spacing="0.04em">REWARD</text>
+
+    <!-- Zone 3 internal: R2 -> R3 (upload ATIF & results to Hub) -->
+    <line x1="802" y1="390" x2="802" y2="404" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#hl-arrow-neutral)"/>
+  </g>
+
+  <!-- ==================== NODE CARDS ==================== -->
+  <g id="hl-nodes">
+    <!-- L1: Zero-Dep Task Directory -->
+    <rect x="36" y="120" width="244" height="146" rx="6" fill="#faf9f5"/>
+    <rect x="36" y="120" width="244" height="146" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+    <text x="46" y="135" fill="#6b675e" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.08em">ZERO-DEP TASK DIR · SCHEMA v1.4</text>
+    <text x="46" y="151" fill="#1f1e1c" font-size="11.5" font-weight="600">自包含可移植任务目录</text>
+    <rect x="46" y="159" width="224" height="98" rx="4" fill="#faf9f5" stroke="#e2ddd2" stroke-width="0.9"/>
+    <text x="54" y="174" fill="#a64b2c" font-size="8.5" font-weight="600" class="mono">task.toml</text>
+    <text x="112" y="174" fill="#4e4b45" font-size="9.5">资源 / 网络 / Verifier 模式</text>
+    <text x="54" y="189" fill="#2b4c7e" font-size="8.5" font-weight="600" class="mono">instruction.md</text>
+    <text x="138" y="189" fill="#4e4b45" font-size="9.5">自然语言任务目标</text>
+    <text x="54" y="204" fill="#1f1e1c" font-size="8.5" font-weight="600" class="mono">environment/</text>
+    <text x="128" y="204" fill="#4e4b45" font-size="9.5">Dockerfile / Compose</text>
+    <text x="54" y="219" fill="#2d6a4f" font-size="8.5" font-weight="600" class="mono">solution/solve.sh</text>
+    <text x="156" y="219" fill="#4e4b45" font-size="9.5">Oracle 基准解</text>
+    <text x="54" y="234" fill="#1f1e1c" font-size="8.5" font-weight="600" class="mono">tests/test.sh<tspan fill="#6b675e" font-weight="400"> + .harborignore</tspan></text>
+    <text x="54" y="250" fill="#6b675e" font-size="9">不依赖 harbor Python 包 · 跨框架通用</text>
+
+    <!-- L2: Static & Agentic Checks -->
+    <rect x="36" y="290" width="244" height="84" rx="6" fill="#faf9f5"/>
+    <rect x="36" y="290" width="244" height="84" rx="6" fill="#ffffff" stroke="#c8c1b4" stroke-width="1"/>
+    <text x="46" y="305" fill="#6b675e" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.08em">STATIC &amp; AGENTIC QUALITY GATE</text>
+    <text x="46" y="321" fill="#1f1e1c" font-size="11.5" font-weight="600">发布前防作弊与规范审计</text>
+    <text x="46" y="341" fill="#a64b2c" font-size="8.5" font-weight="600" class="mono">harbor lint <tspan fill="#4e4b45" font-size="9.5" font-weight="400" font-family="'Inter', 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">静态排查测试泄漏与特权挂载</tspan></text>
+    <text x="46" y="359" fill="#2b4c7e" font-size="8.5" font-weight="600" class="mono">harbor check <tspan fill="#4e4b45" font-size="9.5" font-weight="400" font-family="'Inter', 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">Agent 11 项审计 + Oracle 验通</tspan></text>
+
+    <!-- L3: Harbor Hub Registry -->
+    <rect x="36" y="398" width="244" height="110" rx="6" fill="#faf9f5"/>
+    <rect x="36" y="398" width="244" height="110" rx="6" fill="#2b4c7e" fill-opacity="0.06" stroke="#2b4c7e" stroke-width="1.1"/>
+    <text x="46" y="413" fill="#2b4c7e" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.08em">HARBOR HUB REGISTRY</text>
+    <text x="46" y="429" fill="#1f1e1c" font-size="11.5" font-weight="600">内容寻址任务与数据集仓库</text>
+    <rect x="46" y="437" width="224" height="22" rx="4" fill="#ffffff" stroke="#c2cedf" stroke-width="0.9"/>
+    <text x="158" y="451.5" fill="#2b4c7e" font-size="8.5" font-weight="600" class="mono" text-anchor="middle">org/task@digest · dataset.toml</text>
+    <text x="46" y="476" fill="#1f1e1c" font-size="10" font-weight="500">85 Adapters · 103 Datasets 生态覆盖</text>
+    <text x="46" y="494" fill="#4e4b45" font-size="9.5">不可变哈希快照 · 兼容本地/Git 零锁定</text>
+
+    <!-- C1: Agent Sandbox (BaseEnvironment) -->
+    <rect x="336" y="120" width="288" height="142" rx="6" fill="#faf9f5"/>
+    <rect x="336" y="120" width="288" height="142" rx="6" fill="#a64b2c" fill-opacity="0.07" stroke="#a64b2c" stroke-width="1.3"/>
+    <text x="348" y="135" fill="#a64b2c" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.08em">AGENT SANDBOX · BaseEnvironment</text>
+    <text x="348" y="151" fill="#1f1e1c" font-size="11.5" font-weight="600">多云隔离沙箱与 53+ Harness 执行</text>
+    <rect x="348" y="159" width="264" height="42" rx="4" fill="#ffffff" stroke="#d9c4bc" stroke-width="0.9"/>
+    <text x="357" y="175" fill="#1f1e1c" font-size="9.8" font-weight="500">多后端运行时：Docker / Daytona / Modal / E2B</text>
+    <text x="357" y="192" fill="#4e4b45" font-size="8.5" class="mono">GKE (GPU/TPU) · Singularity/HPC · 39+ Backends</text>
+    <rect x="348" y="207" width="264" height="44" rx="4" fill="#ffffff" stroke="#d9c4bc" stroke-width="0.9"/>
+    <text x="357" y="223" fill="#a64b2c" font-size="8.5" font-weight="600" class="mono">BaseInstalledAgent / BaseAgent / ACP (36+)</text>
+    <text x="357" y="241" fill="#4e4b45" font-size="9.5">Claude Code · Codex · OpenHands · Terminus-2</text>
+
+    <!-- Bridge Pill: Artifact Snapshot Isolation Boundary -->
+    <rect x="352" y="274" width="256" height="30" rx="5" fill="#faf9f5" stroke="#a64b2c" stroke-width="1.1"/>
+    <text x="480" y="287" fill="#a64b2c" font-size="9.5" font-weight="600" text-anchor="middle">Artifact Snapshot · 销毁 Agent 沙箱交接制品</text>
+    <text x="480" y="299" fill="#4e4b45" font-size="8.2" class="mono" text-anchor="middle">strip symlinks &amp; FIFOs · 阻断跨阶段篡改</text>
+
+    <!-- C2: Dedicated Verifier Sandbox -->
+    <rect x="336" y="316" width="288" height="106" rx="6" fill="#faf9f5"/>
+    <rect x="336" y="316" width="288" height="106" rx="6" fill="#2d6a4f" fill-opacity="0.06" stroke="#2d6a4f" stroke-width="1.2"/>
+    <text x="348" y="331" fill="#2d6a4f" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.08em">DEDICATED VERIFIER SANDBOX (DEFAULT)</text>
+    <text x="348" y="347" fill="#1f1e1c" font-size="11.5" font-weight="600">分离式 Verifier 沙箱打分契约</text>
+    <text x="348" y="366" fill="#1f1e1c" font-size="9.8">• 启动干净镜像还原制品，执行 <tspan fill="#2d6a4f" font-size="8.8" font-weight="600" class="mono">/tests/test.sh</tspan></text>
+    <text x="348" y="385" fill="#1f1e1c" font-size="9.8">• 产出 <tspan fill="#2d6a4f" font-size="8.8" font-weight="600" class="mono">reward.json</tspan><tspan fill="#4e4b45" font-size="9.5"> (优先) 或 </tspan><tspan fill="#2d6a4f" font-size="8.8" font-weight="600" class="mono">reward.txt</tspan></text>
+    <text x="348" y="405" fill="#4e4b45" font-size="9.5">• 与 Agent 环境彻底沙箱隔离 · 支持 Rewardkit</text>
+
+    <!-- C3: error_policy Gate -->
+    <rect x="336" y="438" width="288" height="70" rx="6" fill="#faf9f5"/>
+    <rect x="336" y="438" width="288" height="70" rx="6" fill="#ffffff" stroke="#4e4b45" stroke-width="1"/>
+    <text x="348" y="452" fill="#6b675e" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.08em">error_policy · REWARD VALIDITY GATE</text>
+    <rect x="346" y="459" width="130" height="41" rx="4" fill="#2d6a4f" fill-opacity="0.07" stroke="#bfd6ca" stroke-width="0.9"/>
+    <text x="411" y="474" fill="#2d6a4f" font-size="8.2" font-weight="600" class="mono" text-anchor="middle">reward_valid=True</text>
+    <text x="411" y="491" fill="#1f1e1c" font-size="9.2" text-anchor="middle">Agent 失败 → 有效 0 分</text>
+    <rect x="484" y="459" width="130" height="41" rx="4" fill="#a64b2c" fill-opacity="0.07" stroke="#d9c4bc" stroke-width="0.9"/>
+    <text x="549" y="474" fill="#a64b2c" font-size="8.2" font-weight="600" class="mono" text-anchor="middle">reward_valid=False</text>
+    <text x="549" y="491" fill="#1f1e1c" font-size="9.2" text-anchor="middle">基建故障 → 重试且剔除</text>
+
+    <!-- R1: Harbor Relay Server -->
+    <rect x="680" y="120" width="244" height="130" rx="6" fill="#faf9f5"/>
+    <rect x="680" y="120" width="244" height="130" rx="6" fill="#2b4c7e" fill-opacity="0.07" stroke="#2b4c7e" stroke-width="1.3"/>
+    <text x="690" y="135" fill="#2b4c7e" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.08em">HARBOR RELAY SERVER</text>
+    <text x="690" y="151" fill="#1f1e1c" font-size="11.5" font-weight="600">出站 WebSocket RL 训练桥接</text>
+    <rect x="690" y="159" width="224" height="42" rx="4" fill="#ffffff" stroke="#c2cedf" stroke-width="0.9"/>
+    <text x="802" y="175" fill="#2b4c7e" font-size="8.2" font-weight="600" class="mono" text-anchor="middle">Relay ⇄ Outbound WS ⇄ Connector</text>
+    <text x="802" y="192" fill="#1f1e1c" font-size="8.2" class="mono" text-anchor="middle">→ Private Trainer Capture Proxy</text>
+    <text x="690" y="218" fill="#1f1e1c" font-size="9.5">• 零入站防火墙端口（免公网暴露）</text>
+    <text x="690" y="236" fill="#4e4b45" font-size="9.5">• 凭 rollout_id 关联 Token 与奖励</text>
+
+    <!-- R2: ATIF v1.8 / v2.0 -->
+    <rect x="680" y="266" width="244" height="124" rx="6" fill="#faf9f5"/>
+    <rect x="680" y="266" width="244" height="124" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+    <text x="690" y="281" fill="#6b675e" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.08em">ATIF v1.8 / v2.0 TRAJECTORY</text>
+    <text x="690" y="297" fill="#1f1e1c" font-size="11.5" font-weight="600">标准化 Agent 轨迹交换格式</text>
+    <text x="690" y="315" fill="#a64b2c" font-size="8.5" font-weight="600" class="mono">trajectory.json · .atif.jsonl</text>
+    <text x="690" y="334" fill="#1f1e1c" font-size="9.5">• token_ids / logprobs 防重分词漂移</text>
+    <text x="690" y="352" fill="#1f1e1c" font-size="9.5">• is_copied_context 标出压缩续写轮</text>
+    <text x="690" y="370" fill="#4e4b45" font-size="9.5">• v2.0 NDJSON 原生表达分支/子 Agent</text>
+
+    <!-- R3: Hosted Leaderboards & harbor regrade -->
+    <rect x="680" y="406" width="244" height="102" rx="6" fill="#faf9f5"/>
+    <rect x="680" y="406" width="244" height="102" rx="6" fill="#2d6a4f" fill-opacity="0.06" stroke="#2d6a4f" stroke-width="1.1"/>
+    <text x="690" y="421" fill="#2d6a4f" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.08em">LEADERBOARDS &amp; REGRADE</text>
+    <text x="690" y="437" fill="#1f1e1c" font-size="11.5" font-weight="600">托管榜单与免重跑 Verifier 复评</text>
+    <text x="690" y="456" fill="#1f1e1c" font-size="9.5">• Hosted Leaderboards 官方配置审计</text>
+    <text x="690" y="474" fill="#1f1e1c" font-size="9.5">• harbor regrade 直接复评已存制品</text>
+    <text x="690" y="492" fill="#4e4b45" font-size="9.5">• 同源任务包打通评测、SFT 与 RL</text>
+  </g>
+
+  <!-- ==================== BOTTOM LEGEND & TAKEAWAY STRIP ==================== -->
+  <rect x="24" y="532" width="912" height="34" rx="6" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <line x1="40" y1="549" x2="64" y2="549" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#hl-arrow-neutral)"/>
+  <text x="70" y="553" fill="#4e4b45" font-size="10">契约与轨迹流</text>
+
+  <line x1="152" y1="549" x2="176" y2="549" stroke="#a64b2c" stroke-width="1.5" marker-end="url(#hl-arrow-terracotta)"/>
+  <text x="182" y="553" fill="#a64b2c" font-size="10">沙箱隔离交接</text>
+
+  <line x1="264" y1="549" x2="288" y2="549" stroke="#2d6a4f" stroke-width="1.4" marker-end="url(#hl-arrow-green)"/>
+  <text x="294" y="553" fill="#2d6a4f" font-size="10">独立打分与有效性门控</text>
+
+  <line x1="414" y1="549" x2="440" y2="549" stroke="#2b4c7e" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#hl-arrow-blue)"/>
+  <text x="446" y="553" fill="#2b4c7e" font-size="10">Hub 拉取 / 出站 WS Relay</text>
+
+  <line x1="590" y1="540" x2="590" y2="558" stroke="#c8c1b4" stroke-width="1"/>
+  <text x="604" y="553" fill="#1f1e1c" font-size="10.2" font-weight="500">核心价值：一份 Harbor 任务包同时驱动可复现榜单与大规模在线 RL</text>
+</svg>
