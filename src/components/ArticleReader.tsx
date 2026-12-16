@@ -22,6 +22,68 @@ interface LightboxImage {
   alt: string;
 }
 
+function getDocumentTheme(): 'light' | 'dark' {
+  return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+}
+
+function setMermaidFrameView(frame: HTMLElement, view: 'diagram' | 'source'): void {
+  frame.setAttribute('data-view', view);
+  const isSource = view === 'source';
+  const isRendered = frame.getAttribute('data-state') === 'rendered';
+  const diagramEl = frame.querySelector<HTMLElement>('.md-mermaid-diagram');
+  const sourceEl = frame.querySelector<HTMLElement>('.md-mermaid-source');
+  const toggleBtn = frame.querySelector<HTMLButtonElement>('.md-mermaid-toggle');
+  const zoomBtn = frame.querySelector<HTMLButtonElement>('.md-mermaid-zoom');
+
+  if (isRendered) {
+    if (diagramEl) diagramEl.hidden = isSource;
+    if (sourceEl) sourceEl.hidden = !isSource;
+    if (zoomBtn) zoomBtn.hidden = isSource;
+  }
+
+  if (toggleBtn) {
+    toggleBtn.setAttribute('aria-pressed', isSource ? 'true' : 'false');
+    toggleBtn.setAttribute('aria-label', isSource ? '切换回 Mermaid 图表' : '查看 Mermaid 源码');
+    const label = toggleBtn.querySelector('.md-mermaid-toggle-label');
+    if (label) {
+      label.textContent = isSource ? '图表' : '源码';
+    }
+  }
+}
+
+function applyMermaidLoadError(frame: HTMLElement, message: string): void {
+  frame.setAttribute('data-state', 'error');
+  frame.removeAttribute('data-mermaid-theme');
+
+  const diagramEl = frame.querySelector<HTMLElement>('.md-mermaid-diagram');
+  const sourceEl = frame.querySelector<HTMLElement>('.md-mermaid-source');
+  const errorEl = frame.querySelector<HTMLElement>('.md-mermaid-error');
+  const toggleBtn = frame.querySelector<HTMLButtonElement>('.md-mermaid-toggle');
+  const zoomBtn = frame.querySelector<HTMLButtonElement>('.md-mermaid-zoom');
+
+  if (diagramEl) {
+    diagramEl.hidden = true;
+    diagramEl.innerHTML = '';
+  }
+  if (sourceEl) sourceEl.hidden = false;
+  if (errorEl) {
+    errorEl.textContent = '';
+    const titleSpan = document.createElement('span');
+    titleSpan.className = 'md-mermaid-error-title';
+    titleSpan.textContent = '图表渲染失败，已保留 Mermaid 源码';
+    const detailSpan = document.createElement('span');
+    detailSpan.className = 'md-mermaid-error-detail';
+    detailSpan.textContent = message;
+    errorEl.append(titleSpan, detailSpan);
+    errorEl.hidden = false;
+  }
+  if (toggleBtn) {
+    toggleBtn.disabled = true;
+    toggleBtn.setAttribute('aria-pressed', 'true');
+  }
+  if (zoomBtn) zoomBtn.hidden = true;
+}
+
 interface ArticleReaderProps {
   post: Post;
   onOpenPost: (slug: string) => void;
@@ -41,6 +103,7 @@ export function ArticleReader({
   const floatBtnRef = useRef<HTMLButtonElement>(null);
   const floatRingRef = useRef<SVGCircleElement>(null);
   const proseRef = useRef<HTMLDivElement>(null);
+  const scheduleLayoutMeasureRef = useRef<(() => void) | null>(null);
   const [rendered, setRendered] = useState<RenderedMarkdown | null>(
     () => getCachedRender(post.slug) ?? null,
   );
@@ -75,6 +138,7 @@ export function ArticleReader({
   const toc = rendered?.toc ?? EMPTY_TOC;
   useEffect(() => {
     let rafId = 0;
+    let needsMeasure = false;
     let maxScroll = 0;
     let headingOffsets: Array<{ id: string; top: number }> = [];
 
@@ -91,7 +155,6 @@ export function ArticleReader({
     };
 
     const sync = () => {
-      rafId = 0;
       const scrollY = window.scrollY;
 
       if (headingOffsets.length > 0) {
@@ -120,20 +183,37 @@ export function ArticleReader({
       }
     };
 
+    const flush = () => {
+      rafId = 0;
+      if (needsMeasure) {
+        needsMeasure = false;
+        measure();
+      }
+      sync();
+    };
+
     const onScroll = () => {
       if (!rafId) {
-        rafId = window.requestAnimationFrame(sync);
+        rafId = window.requestAnimationFrame(flush);
       }
     };
 
     const onLayoutChange = () => {
+      needsMeasure = true;
       if (!rafId) {
-        rafId = window.requestAnimationFrame(() => {
-          measure();
-          sync();
-        });
+        rafId = window.requestAnimationFrame(flush);
       }
     };
+
+    scheduleLayoutMeasureRef.current = onLayoutChange;
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (proseRef.current && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        onLayoutChange();
+      });
+      resizeObserver.observe(proseRef.current);
+    }
 
     measure();
     sync();
@@ -141,20 +221,98 @@ export function ArticleReader({
     window.addEventListener('resize', onLayoutChange, { passive: true });
     document.fonts?.addEventListener?.('loadingdone', onLayoutChange);
     return () => {
+      scheduleLayoutMeasureRef.current = null;
+      resizeObserver?.disconnect();
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onLayoutChange);
       document.fonts?.removeEventListener?.('loadingdone', onLayoutChange);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [post.slug, toc]);
+  }, [post.slug, toc, rendered]);
 
-  // Delegated click handler for code copy, heading anchors, smooth <details>, and image Lightbox
+  // Lazy-load and render Mermaid diagrams ONLY when the article DOM contains .md-mermaid-frame
+  useEffect(() => {
+    const container = proseRef.current;
+    if (!container || !rendered) return;
+
+    const frames = Array.from(container.querySelectorAll<HTMLElement>('.md-mermaid-frame'));
+    if (frames.length === 0) return;
+
+    let cancelled = false;
+    let renderToken = 0;
+
+    const renderAll = async () => {
+      const token = ++renderToken;
+      const theme = getDocumentTheme();
+      try {
+        const { renderMermaidFrames } = await import('../lib/mermaid');
+        if (cancelled || token !== renderToken) return;
+        await renderMermaidFrames(frames, theme, () => cancelled || token !== renderToken);
+      } catch (err) {
+        if (cancelled || token !== renderToken) return;
+        const message =
+          err instanceof Error && err.message.trim()
+            ? err.message.trim()
+            : '无法加载 Mermaid 渲染引擎，请检查网络连接';
+        for (const frame of frames) {
+          applyMermaidLoadError(frame, message);
+        }
+      }
+      if (!cancelled && token === renderToken) {
+        scheduleLayoutMeasureRef.current?.();
+      }
+    };
+
+    void renderAll();
+
+    let lastTheme = getDocumentTheme();
+    const themeObserver = new MutationObserver(() => {
+      const nextTheme = getDocumentTheme();
+      if (nextTheme !== lastTheme) {
+        lastTheme = nextTheme;
+        void renderAll();
+      }
+    });
+
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+
+    return () => {
+      cancelled = true;
+      themeObserver.disconnect();
+    };
+  }, [post.slug, rendered]);
+
+  // Delegated click & keyboard handler for code copy, Mermaid controls, heading anchors, smooth <details>, and Lightbox
   useEffect(() => {
     const container = proseRef.current;
     if (!container) return;
 
+    const openMermaidLightbox = async (frame: HTMLElement) => {
+      if (frame.getAttribute('data-state') !== 'rendered') return;
+      const svg = frame.querySelector<SVGSVGElement>('.md-mermaid-diagram svg');
+      if (!svg) return;
+      try {
+        const { serializeMermaidSvgToDataUrl } = await import('../lib/mermaid');
+        const dataUrl = serializeMermaidSvgToDataUrl(svg, getDocumentTheme());
+        if (dataUrl) {
+          const caption = frame.getAttribute('data-caption') || 'Mermaid 图表';
+          setLightbox({ src: dataUrl, alt: caption });
+        }
+      } catch {
+        // Ignore serialization failure
+      }
+    };
+
     const onClick = async (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null;
+      const target =
+        event.target instanceof Element
+          ? event.target
+          : event.target instanceof Node
+            ? event.target.parentElement
+            : null;
       if (!target) return;
 
       const copyBtn = target.closest('.code-copy-btn') as HTMLButtonElement | null;
@@ -172,6 +330,29 @@ export function ArticleReader({
           }, 1600);
         } catch {
           if (label) label.textContent = '请手动复制';
+        }
+        return;
+      }
+
+      const mermaidToggle = target.closest('.md-mermaid-toggle') as HTMLButtonElement | null;
+      if (mermaidToggle) {
+        const frame = mermaidToggle.closest('.md-mermaid-frame') as HTMLElement | null;
+        if (frame && !mermaidToggle.disabled) {
+          const nextView = frame.getAttribute('data-view') === 'source' ? 'diagram' : 'source';
+          setMermaidFrameView(frame, nextView);
+          scheduleLayoutMeasureRef.current?.();
+        }
+        return;
+      }
+
+      const mermaidZoomBtn = target.closest('.md-mermaid-zoom') as HTMLButtonElement | null;
+      const mermaidDiagram = target.closest('.md-mermaid-diagram') as HTMLElement | null;
+      if (mermaidZoomBtn || (mermaidDiagram && !target.closest('a'))) {
+        const frame = (mermaidZoomBtn ?? mermaidDiagram)?.closest(
+          '.md-mermaid-frame',
+        ) as HTMLElement | null;
+        if (frame) {
+          void openMermaidLightbox(frame);
         }
         return;
       }
@@ -231,8 +412,23 @@ export function ArticleReader({
       }
     };
 
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || !target.classList.contains('md-mermaid-diagram')) return;
+      const frame = target.closest('.md-mermaid-frame') as HTMLElement | null;
+      if (frame && frame.getAttribute('data-state') === 'rendered') {
+        event.preventDefault();
+        void openMermaidLightbox(frame);
+      }
+    };
+
     container.addEventListener('click', onClick);
-    return () => container.removeEventListener('click', onClick);
+    container.addEventListener('keydown', onKeyDown);
+    return () => {
+      container.removeEventListener('click', onClick);
+      container.removeEventListener('keydown', onKeyDown);
+    };
   }, [post.slug, rendered]);
 
   const currentIndex = ALL_POSTS.findIndex((item) => item.slug === post.slug);

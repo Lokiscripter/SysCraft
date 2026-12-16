@@ -151,6 +151,32 @@ rg "^keywords:" content/
 - 自动注入 `loading="lazy" decoding="async"`。
 - 单独成段且带有非空 `alt` 文本的图片会自动渲染为语义化 `<figure><figcaption>`，并支持点击打开可滚轮缩放（50%–400%）与拖拽平移的交互式灯箱。因此**务必为每张配图编写有意义的中文或双语 `alt` 图注**，不要留空 `![](...)` 或写无意义的 `![image](./assets/...)`。
 
+### 4.4 Mermaid 图表规范（UML / 流程图 / 时序图）
+
+本站支持原生渲染 ```` ```mermaid ```` 代码块（自适应亮/暗双模式、源码/图表视图切换、一键复制与点击灯箱缩放），与静态 SVG 资产形成互补分工：
+
+- **优先用 Mermaid**（```` ```mermaid ```` 代码块）：组件/接口继承与组合关系（`classDiagram`）、多端调用与协议时序（`sequenceDiagram`）、简洁状态机与生命周期流程（`flowchart LR/TD`、`stateDiagram-v2`）——文本可 diff、易于随代码演进维护，且原生兼容 GitHub / Obsidian 与本站渲染器。
+- **优先用自绘 SVG（`./assets/*.svg`）**：复杂多泳道拓扑对比、硬件 Roofline / 显存层次排布，以及需要精密视觉对齐的高密度架构全景图。
+
+**编写与兼容性规则**：
+
+1. **标准围栏与图注**：代码围栏优先写标准 ```` ```mermaid ````（保证 GitHub 与 Obsidian 零兼容问题）。如需图注，推荐在块内首行写 `%% caption: 图注文字`（本站自动渲染为 `<figcaption>`，GitHub / Obsidian 将其作为注释安全忽略），亦兼容 ```` ```mermaid title="图注文字" ````：
+   ````markdown
+   ```mermaid
+   %% caption: Rollout Worker 与 Env Server 交互时序
+   sequenceDiagram
+       participant Worker as Rollout Worker
+       participant Env as Env Server
+       Worker->>Env: reset(seed)
+       Env-->>Worker: obs_0
+       Worker->>Env: step(action)
+       Env-->>Worker: obs_t, reward, done
+   ```
+   ````
+2. **节点转义与标签约束**：节点文案含括号 `()`、方括号 `[]`、冒号 `:` 或特殊符号时必须用双引号包裹（如 `A["BaseEnvironment (ABC)"]`）；避免在节点标签中写原始 HTML 标签（`<br/>` 以外的 `<div>`/`<span>`/`<script>` 等自定义标签，优先纯文本或换行）。
+3. **控制单图密度**：控制节点数量与横向宽度，避免超宽横向图在阅读区被缩到难以辨认（节点较多时可改用纵向 `flowchart TD` 或拆分为多张聚焦图）。
+4. **发布前渲染核验**：文章包含 Mermaid 图表时，发布前应在本地预览（`npm run dev` / `npm run preview`）或无头浏览器中确认亮/暗双模式下均无语法报错、正常渲染为 SVG 且文字清晰无裁切。
+
 ---
 
 ## 5. Markdown 正文排版规范
@@ -164,6 +190,7 @@ rg "^keywords:" content/
      ```
      ````
    - 当前 `src/lib/markdown.ts` 已注册高亮语言：`python` (`py`)、`cpp` (`c++`, `cuda`)、`bash` (`sh`, `shell`)、`typescript` (`ts`)、`json`、`yaml` (`yml`)、`text` (`plaintext`)。使用未注册语言会回退为纯文本显示。
+   - `mermaid` 代码块由站点渲染器接管为自适应亮/暗模式的交互式矢量图（支持源码切换与灯箱缩放），详见第 4.4 节。
 3. **数学公式（KaTeX）**：
    - 行内公式用 `$...$`（起止 `$` 紧贴内容、不要紧跟空格），块级公式用独立行 `$$...$$`。
    - 代码块和行内代码内的 `$` 已受保护；但**普通段落中若出现两个普通美元符号**（例如价格 `$100` 和 `$200`），会被误解析为行内公式，请改写为 `USD 100` 或用反斜杠转义 `\$`。

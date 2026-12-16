@@ -20,6 +20,7 @@ description: 对 SysCraft 中 content/ 目录下的 Markdown 文章与配图资�
 - 文章内所有相对图片路径（`./assets/...` 或 `../...`）对应文件是否真实存在
 - `assets/` 中是否存在未被引用的孤儿图片、非法文件名（非 ASCII/含空格）或超大图片（`> 300 KB` 警告、`> 500 KB` 阻断）
 - 正文是否误含 `# H1` 标题或空 `alt` 图片 `![]()`
+- 正文内 ```` ```mermaid ```` 代码块是否非空、首个有效图表关键字是否合法（跳过 `%%` 注释与 `---` 初始化指令），以及是否含原始 `<script>` 或 `<div>`/`<span>` HTML 标签
 
 ```bash
 node --input-type=module -e '
@@ -28,12 +29,113 @@ import path from "node:path";
 
 const PILLARS = new Set(["model-architecture", "pre-training", "post-training", "inference", "hardware-kernel", "craft-notes"]);
 const IMAGE_EXTS = /\.(png|jpe?g|webp|gif|svg|avif)$/i;
+const MERMAID_KEYWORDS = new Set([
+  "flowchart", "graph", "sequenceDiagram", "classDiagram",
+  "stateDiagram", "stateDiagram-v2", "erDiagram", "gantt",
+  "pie", "mindmap", "timeline", "xychart-beta", "gitGraph",
+  "block-beta", "architecture-beta", "C4Context",
+]);
 const issues = [];
 const slugs = new Map();
 const kwCanonical = new Map();
 const referencedAssets = new Set();
 const allAssets = new Set();
 let featuredCount = 0;
+
+function checkMermaidBlocks(file, body) {
+  const lines = body.split("\n");
+  let inFence = false;
+  let fenceChar = "";
+  let fenceLen = 0;
+  let isMermaid = false;
+  let blockIdx = 0;
+  let blockLines = [];
+
+  const validateBlock = (idx, contentLines) => {
+    let i = 0;
+    let firstLine = "";
+    while (i < contentLines.length) {
+      const t = contentLines[i].trim();
+      if (!t) {
+        i += 1;
+        continue;
+      }
+      if (t.startsWith("%%{")) {
+        if (!t.includes("}%%")) {
+          i += 1;
+          while (i < contentLines.length && !contentLines[i].includes("}%%")) i += 1;
+          if (i >= contentLines.length) {
+            issues.push(`[MERMAID-SYNTAX] ${file} (block #${idx}): Mermaid 头部 %%{ ... }%% 指令未闭合`);
+            return;
+          }
+        }
+        i += 1;
+        continue;
+      }
+      if (t.startsWith("%%")) {
+        i += 1;
+        continue;
+      }
+      if (t === "---") {
+        i += 1;
+        while (i < contentLines.length && contentLines[i].trim() !== "---") i += 1;
+        if (i >= contentLines.length) {
+          issues.push(`[MERMAID-SYNTAX] ${file} (block #${idx}): Mermaid 头部 --- 配置块未闭合`);
+          return;
+        }
+        i += 1;
+        continue;
+      }
+      firstLine = t;
+      break;
+    }
+
+    if (!firstLine) {
+      issues.push(`[MERMAID-EMPTY] ${file} (block #${idx}): Mermaid 代码块内容为空`);
+      return;
+    }
+    const keyword = firstLine.split(/[\s({:;]/)[0];
+    if (!MERMAID_KEYWORDS.has(keyword)) {
+      issues.push(`[MERMAID-KEYWORD] ${file} (block #${idx}): 未识别的 Mermaid 图表关键字 "${keyword}"`);
+    }
+    const blockRaw = contentLines.join("\n");
+    if (/<script\b/i.test(blockRaw)) {
+      issues.push(`[MERMAID-HTML] ${file} (block #${idx}): Mermaid 代码块包含禁止的原始 <script> 标签`);
+    }
+    if (/<\/?(?:div|span)\b/i.test(blockRaw)) {
+      issues.push(`[MERMAID-WARN] ${file} (block #${idx}): Mermaid 代码块包含原始 <div>/<span> HTML 标签，建议改用纯文本或换行`);
+    }
+  };
+
+  for (const line of lines) {
+    if (!inFence) {
+      const open = line.match(/^\s*(`{3,})\s*([^\s`]*)[^`]*$/) || line.match(/^\s*(~{3,})\s*([^\s~]*).*$/);
+      if (open) {
+        inFence = true;
+        fenceChar = open[1][0];
+        fenceLen = open[1].length;
+        isMermaid = open[2].toLowerCase() === "mermaid";
+        if (isMermaid) {
+          blockIdx += 1;
+          blockLines = [];
+        }
+      }
+    } else {
+      const closeRe = new RegExp(`^\\s*${fenceChar}{${fenceLen},}\\s*$`);
+      if (closeRe.test(line)) {
+        if (isMermaid) validateBlock(blockIdx, blockLines);
+        inFence = false;
+        isMermaid = false;
+        blockLines = [];
+      } else if (isMermaid) {
+        blockLines.push(line);
+      }
+    }
+  }
+  if (inFence && isMermaid) {
+    issues.push(`[MERMAID-SYNTAX] ${file} (block #${blockIdx}): Mermaid 代码块未闭合`);
+  }
+}
 
 for (const pillar of PILLARS) {
   const dir = path.join("content", pillar);
@@ -137,6 +239,9 @@ for (const pillar of PILLARS) {
       }
     }
 
+    // Mermaid static checks
+    checkMermaidBlocks(file, body);
+
     // Body checks (strip fenced code blocks first)
     const bodyNoCode = body.replace(/```[\s\S]*?```/g, "");
     if (/^#\s+/m.test(bodyNoCode)) {
@@ -175,7 +280,7 @@ for (const asset of allAssets) {
 }
 
 if (issues.length === 0) {
-  console.log("PASS: 所有文章 Frontmatter、关键词与配图均符合规范。");
+  console.log("PASS: 所有文章 Frontmatter、关键词、配图与 Mermaid 图表均符合规范。");
 } else {
   console.log(`发现 ${issues.length} 项待关注问题:`);
   for (const i of issues) console.log(" - " + i);
@@ -191,7 +296,8 @@ if (issues.length === 0) {
 在自动巡检通过后，针对新增或修改的文章快速复核：
 1. **首关键词质量**：`keywords[0]` 是否最能代表文章主题（决定列表页主标签观感）。
 2. **SVG 暗黑模式可读性**：若新增 SVG 图，确认根元素有显式浅色背景填充，非透明黑字。
-3. **语调检查**：确认无「第一性原理」「彻底讲透」等浮夸措辞。
+3. **Mermaid 亮/暗双模式渲染**：若正文包含 ```` ```mermaid ```` 图表，在本地预览（`npm run dev` / `npm run preview`）或无头浏览器中切换亮/暗模式，确认无 Mermaid 报错 SVG、标签清晰可读且无文字裁切。
+4. **语调检查**：确认无「第一性原理」「彻底讲透」等浮夸措辞。
 
 ---
 

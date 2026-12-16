@@ -102,6 +102,75 @@ function enhanceRawHtmlImages(html: string, resolveImage?: (href: string) => str
   });
 }
 
+function parseMermaidBlock(rawText: string, infoTitle: string): { source: string; caption: string } {
+  const lines = rawText.replace(/\r\n/g, '\n').split('\n');
+  let captionFromComment = '';
+  const firstNonEmptyIdx = lines.findIndex((line) => line.trim().length > 0);
+  if (firstNonEmptyIdx !== -1) {
+    const captionMatch = lines[firstNonEmptyIdx].match(/^\s*%%\s*caption\s*[:：]\s*(.+?)\s*$/i);
+    if (captionMatch) {
+      captionFromComment = captionMatch[1].trim();
+      lines.splice(firstNonEmptyIdx, 1);
+    }
+  }
+
+  const source = lines.join('\n').replace(/^\n+/, '').replace(/\n+$/, '');
+  const caption = infoTitle.trim() || captionFromComment;
+  return { source, caption };
+}
+
+function renderMermaidFrameHtml(rawText: string, infoTitle: string): string {
+  const { source, caption } = parseMermaidBlock(rawText, infoTitle);
+  const encodedSource = encodeURIComponent(source);
+  const escapedCaption = escapeHtml(caption);
+  const captionMeta = caption
+    ? `<span class="md-mermaid-sep" aria-hidden="true">·</span><span class="md-mermaid-title">${escapedCaption}</span>`
+    : '';
+  const figcaptionHtml = caption
+    ? `\n  <figcaption class="md-figcaption">${escapedCaption}</figcaption>`
+    : '';
+
+  return `<figure class="md-mermaid-frame" data-mermaid="${encodedSource}" data-caption="${escapedCaption}" data-view="diagram" data-state="loading">
+  <div class="md-mermaid-card">
+    <div class="md-mermaid-bar">
+      <div class="md-mermaid-meta">
+        <span class="md-mermaid-lang">mermaid</span>${captionMeta}
+      </div>
+      <div class="md-mermaid-actions">
+        <button type="button" class="md-mermaid-btn md-mermaid-zoom" aria-label="放大查看图表" title="放大查看" hidden>
+          <span class="md-mermaid-btn-icon" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+          </span>
+          <span class="md-mermaid-btn-label">放大</span>
+        </button>
+        <button type="button" class="md-mermaid-btn md-mermaid-toggle" aria-pressed="false" aria-label="查看 Mermaid 源码" title="切换图表与源码">
+          <span class="md-mermaid-btn-icon" aria-hidden="true">
+            <svg class="icon-source" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+            <svg class="icon-diagram" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="6" rx="1"/><rect x="14" y="4" width="7" height="6" rx="1"/><rect x="8.5" y="14" width="7" height="6" rx="1"/><path d="M6.5 10v2h11v-2"/><path d="M12 12v2"/></svg>
+          </span>
+          <span class="md-mermaid-toggle-label">源码</span>
+        </button>
+        <button type="button" class="code-copy-btn md-mermaid-copy" data-code="${encodedSource}" aria-label="复制 Mermaid 源码">
+          <span class="code-copy-icon" aria-hidden="true">
+            <svg class="icon-copy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+            <svg class="icon-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+          </span>
+          <span class="code-copy-label">复制</span>
+        </button>
+      </div>
+    </div>
+    <div class="md-mermaid-stage">
+      <div class="md-mermaid-diagram" hidden></div>
+      <div class="md-mermaid-error" role="alert" hidden></div>
+      <div class="md-mermaid-source">
+        <div class="md-mermaid-status" aria-live="polite">正在渲染图表…</div>
+        <pre class="code-pre md-mermaid-pre"><code class="language-mermaid">${escapeHtml(source)}</code></pre>
+      </div>
+    </div>
+  </div>${figcaptionHtml}
+</figure>\n`;
+}
+
 export function renderMarkdown(
   source: string,
   options?: RenderMarkdownOptions,
@@ -221,9 +290,12 @@ export function renderMarkdown(
 
     code({ text, lang }: { text: string; lang?: string }) {
       const rawInfo = (lang || 'text').trim();
-      const titleMatch = rawInfo.match(/title=["']([^"']+)["']/);
-      const filename = titleMatch ? titleMatch[1] : '';
+      const titleMatch = rawInfo.match(/title=(?:"([^"]+)"|'([^']+)')/);
+      const filename = titleMatch?.[1] ?? titleMatch?.[2] ?? '';
       const cleanLang = rawInfo.split(/\s+/)[0]?.toLowerCase() || 'text';
+      if (cleanLang === 'mermaid') {
+        return renderMermaidFrameHtml(text, filename);
+      }
       const displayLang = cleanLang === 'py' ? 'python' : cleanLang === 'sh' ? 'bash' : cleanLang;
       const barLabel = filename ? `${filename} · ${displayLang}` : displayLang;
 
