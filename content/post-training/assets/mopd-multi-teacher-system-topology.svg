@@ -1,0 +1,276 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 604" width="960" height="604"
+         role="img" aria-labelledby="mopd-sys-title mopd-sys-desc" id="mopd-multi-teacher-system-topology-root">
+      <title id="mopd-sys-title">MOPD 分布式多教师在线蒸馏系统拓扑</title>
+      <desc id="mopd-sys-desc">展示端到端 MOPD 分布式后训练系统的三大平面：多域配额调度与异构 P/D 学生推理池、解耦多教师批处理 Prefill 打分池（含 Delta 双教师与隐状态全词表路径）以及策略更新引擎、遥测控制与权重同步闭环。</desc>
+      <defs>
+      <style>#mopd-multi-teacher-system-topology-root { color: #1f1e1c; font-family: 'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif; }
+      #mopd-multi-teacher-system-topology-root .wrap { max-width: 980px;
+      margin: 0 auto;
+      overflow-x: auto; }</style>
+        <marker id="mopd-multi-teacher-system-topology-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+        </marker>
+        <marker id="mopd-multi-teacher-system-topology-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+        </marker>
+        <marker id="mopd-multi-teacher-system-topology-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+        </marker>
+      
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="mopd-multi-teacher-system-topology-g0" d="M35 200Q35 302 74 415T180 610T319 704Q320 704 327 704T339 705Q393 701 423 656Q462 596 462 495Q462 380 417 261T302 66T168 -10H161Q125 -10 99 10T60 63T41 130T35 200ZM383 566Q383 668 330 668Q294 668 260 623T204 521T170 421T157 371Q206 370 254 370L351 371Q352 372 359 404T375 484T383 566ZM113 132Q113 26 166 26Q181 26 198 36T239 74T287 161T335 307L340 324H145Q145 321 136 286T120 208T113 132Z"/>
+          <path id="mopd-multi-teacher-system-topology-g1" d="M56 237T56 250T70 270H835Q719 357 692 493Q692 494 692 496T691 499Q691 511 708 511H711Q720 511 723 510T729 506T732 497T735 481T743 456Q765 389 816 336T935 261Q944 258 944 250Q944 244 939 241T915 231T877 212Q836 186 806 152T761 85T740 35T732 4Q730 -6 727 -8T711 -11Q691 -11 691 0Q691 7 696 25Q728 151 835 230H70Q56 237 56 250Z"/>
+          <path id="mopd-multi-teacher-system-topology-g2" d="M132 -11Q98 -11 98 22V33L111 61Q186 219 220 334L228 358H196Q158 358 142 355T103 336Q92 329 81 318T62 297T53 285Q51 284 38 284Q19 284 19 294Q19 300 38 329T93 391T164 429Q171 431 389 431Q549 431 553 430Q573 423 573 402Q573 371 541 360Q535 358 472 358H408L405 341Q393 269 393 222Q393 170 402 129T421 65T431 37Q431 20 417 5T381 -10Q370 -10 363 -7T347 17T331 77Q330 86 330 121Q330 170 339 226T357 318T367 358H269L268 354Q268 351 249 275T206 114T175 17Q164 -11 132 -11Z"/>
+          <path id="mopd-multi-teacher-system-topology-g3" d="M36 46H50Q89 46 97 60V68Q97 77 97 91T98 122T98 161T98 203Q98 234 98 269T98 328L97 351Q94 370 83 376T38 385H20V408Q20 431 22 431L32 432Q42 433 60 434T96 436Q112 437 131 438T160 441T171 442H174V373Q213 441 271 441H277Q322 441 343 419T364 373Q364 352 351 337T313 322Q288 322 276 338T263 372Q263 381 265 388T270 400T273 405Q271 407 250 401Q234 393 226 386Q179 341 179 207V154Q179 141 179 127T179 101T180 81T180 66V61Q181 59 183 57T188 54T193 51T200 49T207 48T216 47T225 47T235 46T245 46H276V0H267Q249 3 140 3Q37 3 28 0H20V46H36Z"/>
+          <path id="mopd-multi-teacher-system-topology-g4" d="M28 214Q28 309 93 378T250 448Q340 448 405 380T471 215Q471 120 407 55T250 -10Q153 -10 91 57T28 214ZM250 30Q372 30 372 193V225V250Q372 272 371 288T364 326T348 362T317 390T268 410Q263 411 252 411Q222 411 195 399Q152 377 139 338T126 246V226Q126 130 145 91Q177 30 250 30Z"/>
+          <path id="mopd-multi-teacher-system-topology-g5" d="M42 46H56Q95 46 103 60V68Q103 77 103 91T103 124T104 167T104 217T104 272T104 329Q104 366 104 407T104 482T104 542T103 586T103 603Q100 622 89 628T44 637H26V660Q26 683 28 683L38 684Q48 685 67 686T104 688Q121 689 141 690T171 693T182 694H185V379Q185 62 186 60Q190 52 198 49Q219 46 247 46H263V0H255L232 1Q209 2 183 2T145 3T107 3T57 1L34 0H26V46H42Z"/>
+          <path id="mopd-multi-teacher-system-topology-g6" d="M580 385Q580 406 599 424T641 443Q659 443 674 425T690 368Q690 339 671 253Q656 197 644 161T609 80T554 12T482 -11Q438 -11 404 5T355 48Q354 47 352 44Q311 -11 252 -11Q226 -11 202 -5T155 14T118 53T104 116Q104 170 138 262T173 379Q173 380 173 381Q173 390 173 393T169 400T158 404H154Q131 404 112 385T82 344T65 302T57 280Q55 278 41 278H27Q21 284 21 287Q21 293 29 315T52 366T96 418T161 441Q204 441 227 416T250 358Q250 340 217 250T184 111Q184 65 205 46T258 26Q301 26 334 87L339 96V119Q339 122 339 128T340 136T341 143T342 152T345 165T348 182T354 206T362 238T373 281Q402 395 406 404Q419 431 449 431Q468 431 475 421T483 402Q483 389 454 274T422 142Q420 131 420 107V100Q420 85 423 71T442 42T487 26Q558 26 600 148Q609 171 620 213T632 273Q632 306 619 325T593 357T580 385Z"/>
+          <path id="mopd-multi-teacher-system-topology-g7" d="M36 -148H50Q89 -148 97 -134V-126Q97 -119 97 -107T97 -77T98 -38T98 6T98 55T98 106Q98 140 98 177T98 243T98 296T97 335T97 351Q94 370 83 376T38 385H20V408Q20 431 22 431L32 432Q42 433 61 434T98 436Q115 437 135 438T165 441T176 442H179V416L180 390L188 397Q247 441 326 441Q407 441 464 377T522 216Q522 115 457 52T310 -11Q242 -11 190 33L182 40V-45V-101Q182 -128 184 -134T195 -145Q216 -148 244 -148H260V-194H252L228 -193Q205 -192 178 -192T140 -191Q37 -191 28 -194H20V-148H36ZM424 218Q424 292 390 347T305 402Q234 402 182 337V98Q222 26 294 26Q345 26 384 80T424 218Z"/>
+          <path id="mopd-multi-teacher-system-topology-g8" d="M41 46H55Q94 46 102 60V68Q102 77 102 91T102 122T103 161T103 203Q103 234 103 269T102 328V351Q99 370 88 376T43 385H25V408Q25 431 27 431L37 432Q47 433 65 434T102 436Q119 437 138 438T167 441T178 442H181V402Q181 364 182 364T187 369T199 384T218 402T247 421T285 437Q305 442 336 442Q351 442 364 440T387 434T406 426T421 417T432 406T441 395T448 384T452 374T455 366L457 361L460 365Q463 369 466 373T475 384T488 397T503 410T523 422T546 432T572 439T603 442Q729 442 740 329Q741 322 741 190V104Q741 66 743 59T754 49Q775 46 803 46H819V0H811L788 1Q764 2 737 2T699 3Q596 3 587 0H579V46H595Q656 46 656 62Q657 64 657 200Q656 335 655 343Q649 371 635 385T611 402T585 404Q540 404 506 370Q479 343 472 315T464 232V168V108Q464 78 465 68T468 55T477 49Q498 46 526 46H542V0H534L510 1Q487 2 460 2T422 3Q319 3 310 0H302V46H318Q379 46 379 62Q380 64 380 200Q379 335 378 343Q372 371 358 385T334 402T308 404Q263 404 229 370Q202 343 195 315T187 232V168V108Q187 78 188 68T191 55T200 49Q221 46 249 46H265V0H257L234 1Q210 2 183 2T145 3Q42 3 33 0H25V46H41Z"/>
+          <path id="mopd-multi-teacher-system-topology-g9" d="M27 422Q80 426 109 478T141 600V615H181V431H316V385H181V241Q182 116 182 100T189 68Q203 29 238 29Q282 29 292 100Q293 108 293 146V181H333V146V134Q333 57 291 17Q264 -10 221 -10Q187 -10 162 2T124 33T105 68T98 100Q97 107 97 248V385H18V422H27Z"/>
+          <path id="mopd-multi-teacher-system-topology-g10" d="M366 683Q367 683 438 688T511 694Q523 694 523 686Q523 679 450 384T375 83T374 68Q374 26 402 26Q411 27 422 35Q443 55 463 131Q469 151 473 152Q475 153 483 153H487H491Q506 153 506 145Q506 140 503 129Q490 79 473 48T445 8T417 -8Q409 -10 393 -10Q359 -10 336 5T306 36L300 51Q299 52 296 50Q294 48 292 46Q233 -10 172 -10Q117 -10 75 30T33 157Q33 205 53 255T101 341Q148 398 195 420T280 442Q336 442 364 400Q369 394 369 396Q370 400 396 505T424 616Q424 629 417 632T378 637H357Q351 643 351 645T353 664Q358 683 366 683ZM352 326Q329 405 277 405Q242 405 210 374T160 293Q131 214 119 129Q119 126 119 118T118 106Q118 61 136 44T179 26Q233 26 290 98L298 109L352 326Z"/>
+          <path id="mopd-multi-teacher-system-topology-g11" d="M56 124T56 216T107 375T238 442Q260 442 280 438T319 425T352 407T382 385T406 361T427 336T442 315T455 297T462 285L469 297Q555 442 679 442Q687 442 722 437V398H718Q710 400 694 400Q657 400 623 383T567 343T527 294T503 253T495 235Q495 231 520 192T554 143Q625 44 696 44Q717 44 719 46H722V-5Q695 -11 678 -11Q552 -11 457 141Q455 145 454 146L447 134Q362 -11 235 -11Q157 -11 107 56ZM93 213Q93 143 126 87T220 31Q258 31 292 48T349 88T389 137T413 178T421 196Q421 200 396 239T362 288Q322 345 288 366T213 387Q163 387 128 337T93 213Z"/>
+          <path id="mopd-multi-teacher-system-topology-g12" d="M329 409Q373 453 429 453Q459 453 472 434T485 396Q485 382 476 371T449 360Q416 360 412 390Q410 404 415 411Q415 412 416 414V415Q388 412 363 393Q355 388 355 386Q355 385 359 381T368 369T379 351T388 325T392 292Q392 230 343 187T222 143Q172 143 123 171Q112 153 112 133Q112 98 138 81Q147 75 155 75T227 73Q311 72 335 67Q396 58 431 26Q470 -13 470 -72Q470 -139 392 -175Q332 -206 250 -206Q167 -206 107 -175Q29 -140 29 -75Q29 -39 50 -15T92 18L103 24Q67 55 67 108Q67 155 96 193Q52 237 52 292Q52 355 102 398T223 442Q274 442 318 416L329 409ZM299 343Q294 371 273 387T221 404Q192 404 171 388T145 343Q142 326 142 292Q142 248 149 227T179 192Q196 182 222 182Q244 182 260 189T283 207T294 227T299 242Q302 258 302 292T299 343ZM403 -75Q403 -50 389 -34T348 -11T299 -2T245 0H218Q151 0 138 -6Q118 -15 107 -34T95 -74Q95 -84 101 -97T122 -127T170 -155T250 -167Q319 -167 361 -139T403 -75Z"/>
+          <path id="mopd-multi-teacher-system-topology-g13" d="M137 305T115 305T78 320T63 359Q63 394 97 421T218 448Q291 448 336 416T396 340Q401 326 401 309T402 194V124Q402 76 407 58T428 40Q443 40 448 56T453 109V145H493V106Q492 66 490 59Q481 29 455 12T400 -6T353 12T329 54V58L327 55Q325 52 322 49T314 40T302 29T287 17T269 6T247 -2T221 -8T190 -11Q130 -11 82 20T34 107Q34 128 41 147T68 188T116 225T194 253T304 268H318V290Q318 324 312 340Q290 411 215 411Q197 411 181 410T156 406T148 403Q170 388 170 359Q170 334 154 320ZM126 106Q126 75 150 51T209 26Q247 26 276 49T315 109Q317 116 318 175Q318 233 317 233Q309 233 296 232T251 223T193 203T147 166T126 106Z"/>
+          <path id="mopd-multi-teacher-system-topology-g14" d="M376 495Q376 511 376 535T377 568Q377 613 367 624T316 637H298V660Q298 683 300 683L310 684Q320 685 339 686T376 688Q393 689 413 690T443 693T454 694H457V390Q457 84 458 81Q461 61 472 55T517 46H535V0Q533 0 459 -5T380 -11H373V44L365 37Q307 -11 235 -11Q158 -11 96 50T34 215Q34 315 97 378T244 442Q319 442 376 393V495ZM373 342Q328 405 260 405Q211 405 173 369Q146 341 139 305T131 211Q131 155 138 120T173 59Q203 26 251 26Q322 26 373 103V342Z"/>
+          <path id="mopd-multi-teacher-system-topology-g15" d="M423 750Q432 750 438 744T444 730Q444 725 271 248T92 -240Q85 -250 75 -250Q68 -250 62 -245T56 -231Q56 -221 230 257T407 740Q411 750 423 750Z"/>
+          <path id="mopd-multi-teacher-system-topology-g16" d="M228 637Q194 637 192 641Q191 643 191 649Q191 673 202 682Q204 683 217 683Q271 680 344 680Q485 680 506 683H518Q524 677 524 674T522 656Q517 641 513 637H475Q406 636 394 628Q387 624 380 600T313 336Q297 271 279 198T252 88L243 52Q243 48 252 48T311 46H328Q360 46 379 47T428 54T478 72T522 106T564 161Q580 191 594 228T611 270Q616 273 628 273H641Q647 264 647 262T627 203T583 83T557 9Q555 4 553 3T537 0T494 -1Q483 -1 418 -1T294 0H116Q32 0 32 10Q32 17 34 24Q39 43 44 45Q48 46 59 46H65Q92 46 125 49Q139 52 144 61Q147 65 216 339T285 628Q285 635 228 637Z"/>
+          <path id="mopd-multi-teacher-system-topology-g17" d="M69 544V590H430V544H69Z"/>
+          <path id="mopd-multi-teacher-system-topology-g18" d="M28 218Q28 273 48 318T98 391T163 433T229 448Q282 448 320 430T378 380T406 316T415 245Q415 238 408 231H126V216Q126 68 226 36Q246 30 270 30Q312 30 342 62Q359 79 369 104L379 128Q382 131 395 131H398Q415 131 415 121Q415 117 412 108Q393 53 349 21T250 -11Q155 -11 92 58T28 218ZM333 275Q322 403 238 411H236Q228 411 220 410T195 402T166 381T143 340T127 274V267H333V275Z"/>
+          <path id="mopd-multi-teacher-system-topology-g19" d="M273 0Q255 3 146 3Q43 3 34 0H26V46H42Q70 46 91 49Q99 52 103 60Q104 62 104 224V385H33V431H104V497L105 564L107 574Q126 639 171 668T266 704Q267 704 275 704T289 705Q330 702 351 679T372 627Q372 604 358 590T321 576T284 590T270 627Q270 647 288 667H284Q280 668 273 668Q245 668 223 647T189 592Q183 572 182 497V431H293V385H185V225Q185 63 186 61T189 57T194 54T199 51T206 49T213 48T222 47T231 47T241 46T251 46H282V0H273Z"/>
+          <path id="mopd-multi-teacher-system-topology-g20" d="M21 287Q21 301 36 335T84 406T158 442Q199 442 224 419T250 355Q248 336 247 334Q247 331 231 288T198 191T182 105Q182 62 196 45T238 27Q261 27 281 38T312 61T339 94Q339 95 344 114T358 173T377 247Q415 397 419 404Q432 431 462 431Q475 431 483 424T494 412T496 403Q496 390 447 193T391 -23Q363 -106 294 -155T156 -205Q111 -205 77 -183T43 -117Q43 -95 50 -80T69 -58T89 -48T106 -45Q150 -45 150 -87Q150 -107 138 -122T115 -142T102 -147L99 -148Q101 -153 118 -160T152 -167H160Q177 -167 186 -165Q219 -156 247 -127T290 -65T313 -9T321 21L315 17Q309 13 296 6T270 -6Q250 -11 231 -11Q185 -11 150 11T104 82Q103 89 103 113Q103 170 138 262T173 379Q173 380 173 381Q173 390 173 393T169 400T158 404H154Q131 404 112 385T82 344T65 302T57 280Q55 278 41 278H27Q21 284 21 287Z"/>
+          <path id="mopd-multi-teacher-system-topology-g21" d="M55 166Q55 241 101 304T222 367Q260 367 296 349T362 304T421 252T484 208T554 189Q616 189 655 236T694 338Q694 350 698 358T708 367Q722 367 722 334Q722 260 677 197T562 134H554Q517 134 481 152T414 196T355 248T292 293T223 311Q179 311 145 286Q109 257 96 218T80 156T69 133Q55 133 55 166Z"/>
+          <path id="mopd-multi-teacher-system-topology-g22" d="M94 250Q94 319 104 381T127 488T164 576T202 643T244 695T277 729T302 750H315H319Q333 750 333 741Q333 738 316 720T275 667T226 581T184 443T167 250T184 58T225 -81T274 -167T316 -220T333 -241Q333 -250 318 -250H315H302L274 -226Q180 -141 137 -14T94 250Z"/>
+          <path id="mopd-multi-teacher-system-topology-g23" d="M78 250Q78 274 95 292T138 310Q162 310 180 294T199 251Q199 226 182 208T139 190T96 207T78 250Z"/>
+          <path id="mopd-multi-teacher-system-topology-g24" d="M139 -249H137Q125 -249 119 -235V251L120 737Q130 750 139 750Q152 750 159 735V-235Q151 -249 141 -249H139Z"/>
+          <path id="mopd-multi-teacher-system-topology-g25" d="M52 289Q59 331 106 386T222 442Q257 442 286 424T329 379Q371 442 430 442Q467 442 494 420T522 361Q522 332 508 314T481 292T458 288Q439 288 427 299T415 328Q415 374 465 391Q454 404 425 404Q412 404 406 402Q368 386 350 336Q290 115 290 78Q290 50 306 38T341 26Q378 26 414 59T463 140Q466 150 469 151T485 153H489Q504 153 504 145Q504 144 502 134Q486 77 440 33T333 -11Q263 -11 227 52Q186 -10 133 -10H127Q78 -10 57 16T35 71Q35 103 54 123T99 143Q142 143 142 101Q142 81 130 66T107 46T94 41L91 40Q91 39 97 36T113 29T132 26Q168 26 194 71Q203 87 217 139T245 247T261 313Q266 340 266 352Q266 380 251 392T217 404Q177 404 142 372T93 290Q91 281 88 280T72 278H58Q52 284 52 289Z"/>
+          <path id="mopd-multi-teacher-system-topology-g26" d="M60 749L64 750Q69 750 74 750H86L114 726Q208 641 251 514T294 250Q294 182 284 119T261 12T224 -76T186 -143T145 -194T113 -227T90 -246Q87 -249 86 -250H74Q66 -250 63 -250T58 -247T55 -238Q56 -237 66 -225Q221 -64 221 250T66 725Q56 737 55 738Q55 746 60 749Z"/>
+          <path id="mopd-multi-teacher-system-topology-g27" d="M492 213Q472 213 472 226Q472 230 477 250T482 285Q482 316 461 323T364 330H312Q311 328 277 192T243 52Q243 48 254 48T334 46Q428 46 458 48T518 61Q567 77 599 117T670 248Q680 270 683 272Q690 274 698 274Q718 274 718 261Q613 7 608 2Q605 0 322 0H133Q31 0 31 11Q31 13 34 25Q38 41 42 43T65 46Q92 46 125 49Q139 52 144 61Q146 66 215 342T285 622Q285 629 281 629Q273 632 228 634H197Q191 640 191 642T193 659Q197 676 203 680H757Q764 676 764 669Q764 664 751 557T737 447Q735 440 717 440H705Q698 445 698 453L701 476Q704 500 704 528Q704 558 697 578T678 609T643 625T596 632T532 634H485Q397 633 392 631Q388 629 386 622Q385 619 355 499T324 377Q347 376 372 376H398Q464 376 489 391T534 472Q538 488 540 490T557 493Q562 493 565 493T570 492T572 491T574 487T577 483L544 351Q511 218 508 216Q505 213 492 213Z"/>
+          <path id="mopd-multi-teacher-system-topology-g28" d="M213 578L200 573Q186 568 160 563T102 556H83V602H102Q149 604 189 617T245 641T273 663Q275 666 285 666Q294 666 302 660V361L303 61Q310 54 315 52T339 48T401 46H427V0H416Q395 3 257 3Q121 3 100 0H88V46H114Q136 46 152 46T177 47T193 50T201 52T207 57T213 61V578Z"/>
+          <path id="mopd-multi-teacher-system-topology-g29" d="M78 35T78 60T94 103T137 121Q165 121 187 96T210 8Q210 -27 201 -60T180 -117T154 -158T130 -185T117 -194Q113 -194 104 -185T95 -172Q95 -168 106 -156T131 -126T157 -76T173 -3V9L172 8Q170 7 167 6T161 3T152 1T140 0Q113 0 96 17Z"/>
+          <path id="mopd-multi-teacher-system-topology-g30" d="M78 60Q78 84 95 102T138 120Q162 120 180 104T199 61Q199 36 182 18T139 0T96 17T78 60ZM525 60Q525 84 542 102T585 120Q609 120 627 104T646 61Q646 36 629 18T586 0T543 17T525 60ZM972 60Q972 84 989 102T1032 120Q1056 120 1074 104T1093 61Q1093 36 1076 18T1033 0T990 17T972 60Z"/>
+          <path id="mopd-multi-teacher-system-topology-g31" d="M234 637Q231 637 226 637Q201 637 196 638T191 649Q191 676 202 682Q204 683 299 683Q376 683 387 683T401 677Q612 181 616 168L670 381Q723 592 723 606Q723 633 659 637Q635 637 635 648Q635 650 637 660Q641 676 643 679T653 683Q656 683 684 682T767 680Q817 680 843 681T873 682Q888 682 888 672Q888 650 880 642Q878 637 858 637Q787 633 769 597L620 7Q618 0 599 0Q585 0 582 2Q579 5 453 305L326 604L261 344Q196 88 196 79Q201 46 268 46H278Q284 41 284 38T282 19Q278 6 272 0H259Q228 2 151 2Q123 2 100 2T63 2T46 1Q31 1 31 10Q31 14 34 26T39 40Q41 46 62 46Q130 49 150 85Q154 91 221 362L289 634Q287 635 234 637Z"/>
+          <path id="mopd-multi-teacher-system-topology-g32" d="M40 437Q21 437 21 445Q21 450 37 501T71 602L88 651Q93 669 101 677H569H659Q691 677 697 676T704 667Q704 661 687 553T668 444Q668 437 649 437Q640 437 637 437T631 442L629 445Q629 451 635 490T641 551Q641 586 628 604T573 629Q568 630 515 631Q469 631 457 630T439 622Q438 621 368 343T298 60Q298 48 386 46Q418 46 427 45T436 36Q436 31 433 22Q429 4 424 1L422 0Q419 0 415 0Q410 0 363 1T228 2Q99 2 64 0H49Q43 6 43 9T45 27Q49 40 55 46H83H94Q174 46 189 55Q190 56 191 56Q196 59 201 76T241 233Q258 301 269 344Q339 619 339 625Q339 630 310 630H279Q212 630 191 624Q146 614 121 583T67 467Q60 445 57 441T43 437H40Z"/>
+          <path id="mopd-multi-teacher-system-topology-g33" d="M295 316Q295 356 268 385T190 414Q154 414 128 401Q98 382 98 349Q97 344 98 336T114 312T157 287Q175 282 201 278T245 269T277 256Q294 248 310 236T342 195T359 133Q359 71 321 31T198 -10H190Q138 -10 94 26L86 19L77 10Q71 4 65 -1L54 -11H46H42Q39 -11 33 -5V74V132Q33 153 35 157T45 162H54Q66 162 70 158T75 146T82 119T101 77Q136 26 198 26Q295 26 295 104Q295 133 277 151Q257 175 194 187T111 210Q75 227 54 256T33 318Q33 357 50 384T93 424T143 442T187 447H198Q238 447 268 432L283 424L292 431Q302 440 314 448H322H326Q329 448 335 442V310L329 304H301Q295 310 295 316Z"/>
+          <path id="mopd-multi-teacher-system-topology-g34" d="M307 -11Q234 -11 168 55L158 37Q156 34 153 28T147 17T143 10L138 1L118 0H98V298Q98 599 97 603Q94 622 83 628T38 637H20V660Q20 683 22 683L32 684Q42 685 61 686T98 688Q115 689 135 690T165 693T176 694H179V543Q179 391 180 391L183 394Q186 397 192 401T207 411T228 421T254 431T286 439T323 442Q401 442 461 379T522 216Q522 115 458 52T307 -11ZM182 98Q182 97 187 90T196 79T206 67T218 55T233 44T250 35T271 29T295 26Q330 26 363 46T412 113Q424 148 424 212Q424 287 412 323Q385 405 300 405Q270 405 239 390T188 347L182 339V98Z"/>
+          <path id="mopd-multi-teacher-system-topology-g35" d="M208 74Q208 50 254 46Q272 46 272 35Q272 34 270 22Q267 8 264 4T251 0Q249 0 239 0T205 1T141 2Q70 2 50 0H42Q35 7 35 11Q37 38 48 46H62Q132 49 164 96Q170 102 345 401T523 704Q530 716 547 716H555H572Q578 707 578 706L606 383Q634 60 636 57Q641 46 701 46Q726 46 726 36Q726 34 723 22Q720 7 718 4T704 0Q701 0 690 0T651 1T578 2Q484 2 455 0H443Q437 6 437 9T439 27Q443 40 445 43L449 46H469Q523 49 533 63L521 213H283L249 155Q208 86 208 74ZM516 260Q516 271 504 416T490 562L463 519Q447 492 400 412L310 260L413 259Q516 259 516 260Z"/>
+          <path id="mopd-multi-teacher-system-topology-g36" d="M26 385Q19 392 19 395Q19 399 22 411T27 425Q29 430 36 430T87 431H140L159 511Q162 522 166 540T173 566T179 586T187 603T197 615T211 624T229 626Q247 625 254 615T261 596Q261 589 252 549T232 470L222 433Q222 431 272 431H323Q330 424 330 420Q330 398 317 385H210L174 240Q135 80 135 68Q135 26 162 26Q197 26 230 60T283 144Q285 150 288 151T303 153H307Q322 153 322 145Q322 142 319 133Q314 117 301 95T267 48T216 6T155 -11Q125 -11 98 4T59 56Q57 64 57 83V101L92 241Q127 382 128 383Q128 385 77 385H26Z"/>
+          <path id="mopd-multi-teacher-system-topology-g37" d="M128 622Q121 629 117 631T101 634T58 637H25V683H36Q57 680 180 680Q315 680 324 683H335V637H313Q235 637 233 620Q232 618 232 462L233 307L379 449Q425 494 479 546Q518 584 524 591T531 607V608Q531 630 503 636Q501 636 498 636T493 637H489V683H499Q517 680 630 680Q704 680 716 683H722V637H708Q633 633 589 597Q584 592 495 506T406 419T515 254T631 80Q644 60 662 54T715 46H736V0H728Q719 3 615 3Q493 3 472 0H461V46H469Q515 46 515 72Q515 78 512 84L336 351Q332 348 278 296L232 251V156Q232 62 235 58Q243 47 302 46H335V0H324Q303 3 180 3Q45 3 36 0H25V46H58Q100 47 109 49T128 61V622Z"/>
+          <path id="mopd-multi-teacher-system-topology-g38" d="M128 622Q121 629 117 631T101 634T58 637H25V683H36Q48 680 182 680Q324 680 348 683H360V637H333Q273 637 258 635T233 622L232 342V129Q232 57 237 52Q243 47 313 47Q384 47 410 53Q470 70 498 110T536 221Q536 226 537 238T540 261T542 272T562 273H582V268Q580 265 568 137T554 5V0H25V46H58Q100 47 109 49T128 61V622Z"/>
+          <path id="mopd-multi-teacher-system-topology-g39" d="M130 622Q123 629 119 631T103 634T60 637H27V683H228Q399 682 419 682T461 676Q504 667 546 641T626 573T685 470T708 336Q708 210 634 116T442 3Q429 1 228 0H27V46H60Q102 47 111 49T130 61V622ZM593 338Q593 439 571 501T493 602Q439 637 355 637H322H294Q238 637 234 628Q231 624 231 344Q231 62 232 59Q233 49 248 48T339 46H350Q456 46 515 95Q561 133 577 191T593 338Z"/>
+          <path id="mopd-multi-teacher-system-topology-g40" d="M56 237T56 250T70 270H369V420L370 570Q380 583 389 583Q402 583 409 568V270H707Q722 262 722 250T707 230H409V-68Q401 -82 391 -82H389H387Q375 -82 369 -68V230H70Q56 237 56 250Z"/>
+          <path id="mopd-multi-teacher-system-topology-g41" d="M34 156Q34 270 120 356T309 442Q379 442 421 402T478 304Q484 275 485 237V208Q534 282 560 374Q564 388 566 390T582 393Q603 393 603 385Q603 376 594 346T558 261T497 161L486 147L487 123Q489 67 495 47T514 26Q528 28 540 37T557 60Q559 67 562 68T577 70Q597 70 597 62Q597 56 591 43Q579 19 556 5T512 -10H505Q438 -10 414 62L411 69L400 61Q390 53 370 41T325 18T267 -2T203 -11Q124 -11 79 39T34 156ZM208 26Q257 26 306 47T379 90L403 112Q401 255 396 290Q382 405 304 405Q235 405 183 332Q156 292 139 224T121 120Q121 71 146 49T208 26Z"/>
+          <path id="mopd-multi-teacher-system-topology-g42" d="M112 560L249 694L257 686Q387 562 387 560L361 531Q359 532 303 581L250 627L195 580Q182 569 169 557T148 538L140 532Q138 530 125 546L112 560Z"/>
+          <path id="mopd-multi-teacher-system-topology-g43" d="M56 340Q56 423 86 494T164 610T270 680T388 705Q521 705 621 601T722 341Q722 260 693 191T617 75T510 4T388 -22T267 3T160 74T85 189T56 340ZM467 647Q426 665 388 665Q360 665 331 654T269 620T213 549T179 439Q174 411 174 354Q174 144 277 61Q327 20 385 20H389H391Q474 20 537 99Q603 188 603 354Q603 411 598 439Q577 592 467 647Z"/>
+          <path id="mopd-multi-teacher-system-topology-g44" d="M130 622Q123 629 119 631T103 634T60 637H27V683H202H236H300Q376 683 417 677T500 648Q595 600 609 517Q610 512 610 501Q610 468 594 439T556 392T511 361T472 343L456 338Q459 335 467 332Q497 316 516 298T545 254T559 211T568 155T578 94Q588 46 602 31T640 16H645Q660 16 674 32T692 87Q692 98 696 101T712 105T728 103T732 90Q732 59 716 27T672 -16Q656 -22 630 -22Q481 -16 458 90Q456 101 456 163T449 246Q430 304 373 320L363 322L297 323H231V192L232 61Q238 51 249 49T301 46H334V0H323Q302 3 181 3Q59 3 38 0H27V46H60Q102 47 111 49T130 61V622ZM491 499V509Q491 527 490 539T481 570T462 601T424 623T362 636Q360 636 340 636T304 637H283Q238 637 234 628Q231 624 231 492V360H289Q390 360 434 378T489 456Q491 467 491 499Z"/>
+          <path id="mopd-multi-teacher-system-topology-g45" d="M132 622Q125 629 121 631T105 634T62 637H29V683H135Q221 683 232 682T249 675Q250 674 354 398L458 124L562 398Q666 674 668 675Q671 681 683 682T781 683H887V637H854Q814 636 803 634T785 622V61Q791 51 802 49T854 46H887V0H876Q855 3 736 3Q605 3 596 0H585V46H618Q660 47 669 49T688 61V347Q688 424 688 461T688 546T688 613L687 632Q454 14 450 7Q446 1 430 1T410 7Q409 9 292 316L176 624V606Q175 588 175 543T175 463T175 356L176 86Q187 50 261 46H278V0H269Q254 3 154 3Q52 3 37 0H29V46H46Q78 48 98 56T122 69T132 86V622Z"/>
+        </defs>
+
+      <!-- Warm-alabaster opaque canvas -->
+      <rect x="0" y="0" width="960" height="604" rx="8" fill="#faf9f5"/>
+
+      <!-- ==================== ZONES ==================== -->
+      <rect x="24" y="56" width="276" height="420" rx="8" fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.12"/>
+      <rect x="36" y="60" width="196" height="16" rx="2" fill="#faf9f5"/>
+      <text x="134" y="71" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
+            text-anchor="middle" letter-spacing="0.10em">01 · ROLLOUT &amp; SCHEDULING</text>
+
+      <rect x="348" y="56" width="268" height="420" rx="8" fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.12"/>
+      <rect x="360" y="60" width="224" height="16" rx="2" fill="#faf9f5"/>
+      <text x="472" y="71" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
+            text-anchor="middle" letter-spacing="0.10em">02 · DISAGGREGATED TEACHER POOL</text>
+
+      <rect x="664" y="56" width="272" height="420" rx="8" fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.12"/>
+      <rect x="676" y="60" width="196" height="16" rx="2" fill="#faf9f5"/>
+      <text x="774" y="71" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
+            text-anchor="middle" letter-spacing="0.10em">03 · OPTIMIZATION &amp; CONTROL</text>
+
+      <!-- ==================== ARROWS ==================== -->
+      <!-- S1 -> S2 -->
+      <line x1="162" y1="196" x2="162" y2="236" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#mopd-multi-teacher-system-topology-arrow)"/>
+      <rect x="172" y="208" width="52" height="14" rx="2" fill="#faf9f5"/>
+      <text x="198" y="218" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
+            text-anchor="middle" letter-spacing="0.06em">PROMPTS</text>
+
+      <!-- S2 -> T1 -->
+      <path d="M 284,296 H 296 Q 304,296 304,288 V 140 Q 304,132 312,132 H 364"
+            fill="none" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#mopd-multi-teacher-system-topology-arrow)"/>
+      <rect x="312" y="204" width="44" height="14" rx="2" fill="#faf9f5"/>
+      <text x="334" y="214" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
+            text-anchor="middle" letter-spacing="0.06em">TRAJ</text>
+
+      <!-- T1 -> T2 -->
+      <line x1="482" y1="172" x2="482" y2="208" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#mopd-multi-teacher-system-topology-arrow-accent)"/>
+      <rect x="492" y="182" width="56" height="14" rx="2" fill="#faf9f5"/>
+      <text x="520" y="192" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
+            text-anchor="middle" letter-spacing="0.06em">ROUTE d</text>
+
+      <!-- T2 -> T3 -->
+      <line x1="482" y1="324" x2="482" y2="356" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#mopd-multi-teacher-system-topology-arrow-accent)"/>
+      <rect x="492" y="332" width="52" height="14" rx="2" fill="#faf9f5"/>
+      <text x="518" y="342" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
+            text-anchor="middle" letter-spacing="0.06em">SCORING</text>
+
+      <!-- T3 -> O1 -->
+      <line x1="600" y1="404" x2="684" y2="404" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#mopd-multi-teacher-system-topology-arrow-accent)"/>
+      <rect x="614" y="380" width="56" height="14" rx="2" fill="#faf9f5"/>
+      <text x="642" y="390" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
+            text-anchor="middle" letter-spacing="0.06em">LOGP/KL</text>
+
+      <!-- O1 -> O2 -->
+      <line x1="800" y1="264" x2="800" y2="196" stroke="#2b4c7e" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#mopd-multi-teacher-system-topology-arrow-link)"/>
+      <rect x="810" y="222" width="52" height="14" rx="2" fill="#faf9f5"/>
+      <text x="836" y="232" fill="#2b4c7e" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
+            text-anchor="middle" letter-spacing="0.06em">METRICS</text>
+
+      <!-- O2 -> S1 (top corridor y=24) -->
+      <path d="M 892,92 V 32 Q 892,24 884,24 H 268 Q 260,24 260,32 V 92"
+            fill="none" stroke="#2b4c7e" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#mopd-multi-teacher-system-topology-arrow-link)"/>
+      <rect x="466" y="4" width="220" height="14" rx="2" fill="#faf9f5"/>
+      <text x="576" y="14" fill="#2b4c7e" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
+            text-anchor="middle" letter-spacing="0.06em">STAGE / HORIZON / REWEIGHT</text>
+
+      <!-- O1 -> S2 (bottom corridor y=516) -->
+      <path d="M 800,456 V 508 Q 800,516 792,516 H 170 Q 162,516 162,508 V 456"
+            fill="none" stroke="#2b4c7e" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#mopd-multi-teacher-system-topology-arrow-link)"/>
+      <rect x="380" y="492" width="204" height="16" rx="2" fill="#faf9f5"/>
+      <text x="448" y="503" fill="#2b4c7e" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
+            text-anchor="middle" letter-spacing="0.06em">WEIGHT SYNC</text>
+      <g transform="translate(517.493,502.74) scale(0.01,-0.01)" fill="#2b4c7e" stroke="none"><use href="#mopd-multi-teacher-system-topology-g0"/><g transform="translate(746.8,0)"><use href="#mopd-multi-teacher-system-topology-g1"/></g><g transform="translate(2024.6,0)"><use href="#mopd-multi-teacher-system-topology-g2"/><g transform="translate(603,-150) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#mopd-multi-teacher-system-topology-g3"/><use href="#mopd-multi-teacher-system-topology-g4" transform="translate(392,0)"/><use href="#mopd-multi-teacher-system-topology-g5" transform="translate(892,0)"/><use href="#mopd-multi-teacher-system-topology-g5" transform="translate(1170,0)"/></g></g></g></g>
+
+      <!-- ==================== NODES: ZONE 1 ==================== -->
+      <!-- S1 -->
+      <rect x="44" y="92" width="240" height="104" rx="6" fill="#faf9f5"/>
+      <rect x="44" y="92" width="240" height="104" rx="6" fill="#4e4b45" stroke="#6b675e" stroke-width="1" fill-opacity="0.08"/>
+      <rect x="52" y="100" width="60" height="12" rx="2" fill="none" stroke="#6b675e" stroke-width="0.8" stroke-opacity="0.50"/>
+      <text x="82" y="109" fill="#6b675e" font-size="7" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
+            text-anchor="middle" letter-spacing="0.08em">SCHEDULER</text>
+      <text x="164" y="132" fill="#1f1e1c" font-size="12" font-weight="600"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">多域提示词配额调度器</text>
+      <text x="164" y="152" fill="#4e4b45" font-size="11"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">按有效 token 期望反比校准配比</text>
+      <g transform="translate(118.601,179.495) scale(0.0105,-0.0105)" fill="#1f1e1c" stroke="none"><use href="#mopd-multi-teacher-system-topology-g6"/><g transform="translate(749,490.8) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#mopd-multi-teacher-system-topology-g7"/><use href="#mopd-multi-teacher-system-topology-g3" transform="translate(556,0)"/><use href="#mopd-multi-teacher-system-topology-g4" transform="translate(948,0)"/><use href="#mopd-multi-teacher-system-topology-g8" transform="translate(1448,0)"/><use href="#mopd-multi-teacher-system-topology-g7" transform="translate(2281,0)"/><use href="#mopd-multi-teacher-system-topology-g9" transform="translate(2837,0)"/></g></g><g transform="translate(749,-317.1) scale(0.707)"><use href="#mopd-multi-teacher-system-topology-g10"/></g><g transform="translate(3357.9,0)"><use href="#mopd-multi-teacher-system-topology-g11"/></g><g transform="translate(4413.7,0)"><use href="#mopd-multi-teacher-system-topology-g6"/><g transform="translate(749,499.3) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#mopd-multi-teacher-system-topology-g12"/><use href="#mopd-multi-teacher-system-topology-g3" transform="translate(500,0)"/><use href="#mopd-multi-teacher-system-topology-g13" transform="translate(892,0)"/><use href="#mopd-multi-teacher-system-topology-g14" transform="translate(1392,0)"/></g></g><g transform="translate(749,-317.1) scale(0.707)"><use href="#mopd-multi-teacher-system-topology-g10"/></g></g><g data-mjx-texclass="ORD" transform="translate(6590.1,0)"><use href="#mopd-multi-teacher-system-topology-g15"/></g><g transform="translate(7090.1,0)"><g data-mjx-texclass="ORD"><use href="#mopd-multi-teacher-system-topology-g16"/><g transform="translate(368.3,244) translate(-250 0)"><use href="#mopd-multi-teacher-system-topology-g17"/></g></g><g transform="translate(714,363) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#mopd-multi-teacher-system-topology-g18"/><use href="#mopd-multi-teacher-system-topology-g19" transform="translate(444,0)"/><use href="#mopd-multi-teacher-system-topology-g19" transform="translate(750,0)"/></g></g><g transform="translate(714,-315.5) scale(0.707)"><use href="#mopd-multi-teacher-system-topology-g10"/></g></g></g>
+
+      <!-- S2 -->
+      <rect x="44" y="236" width="240" height="220" rx="6" fill="#faf9f5"/>
+      <rect x="44" y="236" width="240" height="220" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="52" y="244" width="88" height="12" rx="2" fill="none" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.40"/>
+      <text x="96" y="253" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
+            text-anchor="middle" letter-spacing="0.08em">STUDENT ROLLOUT</text>
+      <text x="164" y="276" fill="#1f1e1c" font-size="12" font-weight="600"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">异构 P/D 学生在线推理池</text>
+      <g transform="translate(132.7,298.625) scale(0.0105,-0.0105)" fill="#4e4b45" stroke="none"><use href="#mopd-multi-teacher-system-topology-g20"/><g transform="translate(767.8,0)"><use href="#mopd-multi-teacher-system-topology-g21"/></g><g transform="translate(1823.6,0)"><use href="#mopd-multi-teacher-system-topology-g2"/><g transform="translate(603,-150) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#mopd-multi-teacher-system-topology-g3"/><use href="#mopd-multi-teacher-system-topology-g4" transform="translate(392,0)"/><use href="#mopd-multi-teacher-system-topology-g5" transform="translate(892,0)"/><use href="#mopd-multi-teacher-system-topology-g5" transform="translate(1170,0)"/></g></g></g><g transform="translate(3500.4,0)"><use href="#mopd-multi-teacher-system-topology-g22"/></g><g transform="translate(3889.4,0)"><use href="#mopd-multi-teacher-system-topology-g23"/></g><g transform="translate(4445.2,0)"><use href="#mopd-multi-teacher-system-topology-g24"/></g><g transform="translate(5001,0)"><use href="#mopd-multi-teacher-system-topology-g25"/></g><g transform="translate(5573,0)"><use href="#mopd-multi-teacher-system-topology-g26"/></g></g>
+
+      <rect x="56" y="312" width="216" height="40" rx="4" fill="#f2efe7" stroke="#d4cfc4" stroke-width="0.8"/>
+      <text x="164" y="328" fill="#1f1e1c" font-size="11" font-weight="600"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">Group A · Prefill 优化组</text>
+      <text x="164" y="344" fill="#4e4b45" font-size="10.5"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">多轮工具调用 · 高 P + 低时延 P 池</text>
+
+      <rect x="56" y="360" width="216" height="40" rx="4" fill="#f2efe7" stroke="#d4cfc4" stroke-width="0.8"/>
+      <text x="164" y="376" fill="#1f1e1c" font-size="11" font-weight="600"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">Group B · Decode 优化组</text>
+      <text x="164" y="392" fill="#4e4b45" font-size="10.5"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">长思维链生成 · 高 D + 低时延 D 池</text>
+
+      <rect x="56" y="408" width="216" height="36" rx="4" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="0.8" stroke-dasharray="3,2" fill-opacity="0.06" stroke-opacity="0.38"/>
+      <text x="164" y="430" fill="#2b4c7e" font-size="10.5" font-weight="500"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">缓存感知迁移 + WAL 可抢占续解</text>
+
+      <!-- ==================== NODES: ZONE 2 ==================== -->
+      <!-- T1 -->
+      <rect x="364" y="92" width="236" height="80" rx="6" fill="#faf9f5"/>
+      <rect x="364" y="92" width="236" height="80" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="372" y="100" width="44" height="12" rx="2" fill="none" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.40"/>
+      <text x="394" y="109" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
+            text-anchor="middle" letter-spacing="0.08em">ROUTER</text>
+      <text x="482" y="132" fill="#1f1e1c" font-size="12" font-weight="600"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">按域 / 档位教师路由器</text>
+      <text x="482" y="154" fill="#4e4b45" font-size="11"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">按域标签分发轨迹，剥离沙箱耦合</text>
+
+      <!-- T2 (FOCAL 1) -->
+      <rect x="364" y="208" width="236" height="116" rx="6" fill="#faf9f5"/>
+      <rect x="364" y="208" width="236" height="116" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+      <rect x="372" y="216" width="88" height="12" rx="2" fill="none" stroke="#a64b2c" stroke-width="0.8" stroke-opacity="0.50"/>
+      <text x="416" y="225" fill="#a64b2c" font-size="7" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
+            text-anchor="middle" letter-spacing="0.08em">TEACHER PREFILL</text>
+      <text x="482" y="248" fill="#1f1e1c" font-size="12" font-weight="600"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">解耦多教师批处理 Prefill 池</text>
+      <text x="482" y="268" fill="#4e4b45" font-size="10.5"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">纯前向打分 · 支持 Delta 双教师配对</text>
+      <g transform="translate(422.979,291.885) scale(0.0095,-0.0095)" fill="#a64b2c" stroke="none"><use href="#mopd-multi-teacher-system-topology-g2"/><g transform="translate(603,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#mopd-multi-teacher-system-topology-g27"/><g transform="translate(771,-150) scale(0.707)"><use href="#mopd-multi-teacher-system-topology-g28"/></g></g><g transform="translate(1483.5,0)"><use href="#mopd-multi-teacher-system-topology-g29"/></g><g transform="translate(1928.2,0)"><use href="#mopd-multi-teacher-system-topology-g30"/></g><g transform="translate(3266.9,0)"><use href="#mopd-multi-teacher-system-topology-g29"/></g><g transform="translate(3711.5,0)"><use href="#mopd-multi-teacher-system-topology-g2"/><g transform="translate(603,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#mopd-multi-teacher-system-topology-g27"/><g transform="translate(771,-150) scale(0.707)"><use href="#mopd-multi-teacher-system-topology-g31"/></g></g></g><g transform="translate(5389.1,0)"></g><g transform="translate(5667.1,0)"></g><g transform="translate(5945.1,0)"><use href="#mopd-multi-teacher-system-topology-g22"/></g><g transform="translate(6334.1,0)"><use href="#mopd-multi-teacher-system-topology-g4"/><use href="#mopd-multi-teacher-system-topology-g3" transform="translate(500,0)"/><use href="#MJX-4-TEX-N-A0" transform="translate(892,0)"/></g><g transform="translate(7476.1,0)"><use href="#mopd-multi-teacher-system-topology-g2"/><g transform="translate(603,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#mopd-multi-teacher-system-topology-g32"/><g transform="translate(617,-150) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#mopd-multi-teacher-system-topology-g7"/><use href="#mopd-multi-teacher-system-topology-g4" transform="translate(556,0)"/><use href="#mopd-multi-teacher-system-topology-g33" transform="translate(1056,0)"/><use href="#mopd-multi-teacher-system-topology-g9" transform="translate(1450,0)"/></g></g></g></g><g transform="translate(9520.2,0)"><use href="#mopd-multi-teacher-system-topology-g29"/></g><g transform="translate(9964.9,0)"><use href="#mopd-multi-teacher-system-topology-g2"/><g transform="translate(603,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#mopd-multi-teacher-system-topology-g32"/><g transform="translate(617,-150) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#mopd-multi-teacher-system-topology-g34"/><use href="#mopd-multi-teacher-system-topology-g13" transform="translate(556,0)"/><use href="#mopd-multi-teacher-system-topology-g33" transform="translate(1056,0)"/><use href="#mopd-multi-teacher-system-topology-g18" transform="translate(1450,0)"/></g></g></g></g><g transform="translate(12036.5,0)"><use href="#mopd-multi-teacher-system-topology-g26"/></g></g>
+      <text x="482" y="312" fill="#6b675e" font-size="10.5"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">按教师微批排序 · Delta / LoRA 热切换</text>
+
+      <!-- T3 -->
+      <rect x="364" y="356" width="236" height="100" rx="6" fill="#faf9f5"/>
+      <rect x="364" y="356" width="236" height="100" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.04"/>
+      <rect x="372" y="364" width="96" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.45"/>
+      <text x="420" y="373" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
+            text-anchor="middle" letter-spacing="0.08em">PAYLOAD GRANULARITY</text>
+      <text x="482" y="396" fill="#1f1e1c" font-size="12" font-weight="600"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">主流教师监督回传粒度</text>
+      <text x="482" y="416" fill="#4e4b45" font-size="10.5"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">单标量 4 B · Delta 归约 · 隐状态 14 KB</text>
+      <text x="482" y="436" fill="#6b675e" font-size="10.5"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">按支撑集重合度与集群带宽预算选型</text>
+
+      <!-- ==================== NODES: ZONE 3 ==================== -->
+      <!-- O2 -->
+      <rect x="684" y="92" width="232" height="104" rx="6" fill="#faf9f5"/>
+      <rect x="684" y="92" width="232" height="104" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.04"/>
+      <rect x="692" y="100" width="96" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.45"/>
+      <text x="740" y="109" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
+            text-anchor="middle" letter-spacing="0.08em">TELEMETRY &amp; STAGE</text>
+      <text x="800" y="132" fill="#1f1e1c" font-size="12" font-weight="600"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">训练遥测与阶段控制器</text>
+      <text x="800" y="154" fill="#4e4b45" font-size="10.5"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">监控有效 Token 占比与 Logprob Gap</text>
+      <text x="800" y="176" fill="#6b675e" font-size="10.5"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">驱动分阶段扩窗、调权与教师热换</text>
+
+      <!-- O1 (FOCAL 2) -->
+      <rect x="684" y="264" width="232" height="192" rx="6" fill="#faf9f5"/>
+      <rect x="684" y="264" width="232" height="192" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+      <rect x="692" y="272" width="84" height="12" rx="2" fill="none" stroke="#a64b2c" stroke-width="0.8" stroke-opacity="0.50"/>
+      <text x="734" y="281" fill="#a64b2c" font-size="7" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
+            text-anchor="middle" letter-spacing="0.08em">POLICY TRAINER</text>
+      <text x="800" y="308" fill="#1f1e1c" font-size="12" font-weight="600"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">OPD / MOPD 策略更新引擎</text>
+      <g transform="translate(743.137,339.834) scale(0.0095,-0.0095)" fill="#a64b2c" stroke="none"><use href="#mopd-multi-teacher-system-topology-g35"/><g transform="translate(783,530.4) scale(0.707)" data-mjx-texclass="ORD"><use href="#mopd-multi-teacher-system-topology-g22"/><g transform="translate(389,0)"><use href="#mopd-multi-teacher-system-topology-g10"/></g><g transform="translate(909,0)"><use href="#mopd-multi-teacher-system-topology-g26"/></g></g><g transform="translate(783,-269) scale(0.707)"><use href="#mopd-multi-teacher-system-topology-g36"/></g><g transform="translate(1750.8,0)"><use href="#MJX-5-TEX-N-A0"/><use href="#mopd-multi-teacher-system-topology-g22" transform="translate(250,0)"/><use href="#mopd-multi-teacher-system-topology-g37" transform="translate(639,0)"/><use href="#mopd-multi-teacher-system-topology-g38" transform="translate(1417,0)"/><use href="#MJX-5-TEX-N-20" transform="translate(2042,0)"/><use href="#mopd-multi-teacher-system-topology-g15" transform="translate(2292,0)"/><use href="#MJX-5-TEX-N-20" transform="translate(2792,0)"/><use href="#mopd-multi-teacher-system-topology-g39" transform="translate(3042,0)"/><use href="#mopd-multi-teacher-system-topology-g18" transform="translate(3806,0)"/><use href="#mopd-multi-teacher-system-topology-g5" transform="translate(4250,0)"/><use href="#mopd-multi-teacher-system-topology-g9" transform="translate(4528,0)"/><use href="#mopd-multi-teacher-system-topology-g13" transform="translate(4917,0)"/><use href="#mopd-multi-teacher-system-topology-g26" transform="translate(5417,0)"/></g><g transform="translate(7779,0)"><use href="#mopd-multi-teacher-system-topology-g40"/></g><g transform="translate(8779.3,0)"><use href="#mopd-multi-teacher-system-topology-g41"/></g><g transform="translate(9419.3,0)"><g data-mjx-texclass="ORD"><use href="#mopd-multi-teacher-system-topology-g35"/><g transform="translate(514,290) translate(-250 0)"><use href="#mopd-multi-teacher-system-topology-g42"/></g></g><g transform="translate(783,-150) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#mopd-multi-teacher-system-topology-g43"/><use href="#mopd-multi-teacher-system-topology-g44" transform="translate(778,0)"/><use href="#mopd-multi-teacher-system-topology-g45" transform="translate(1514,0)"/></g></g></g></g>
+      <text x="800" y="366" fill="#4e4b45" font-size="10.5"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">双侧 IS / 裁剪 / Score Centering 稳态</text>
+      <text x="800" y="390" fill="#4e4b45" font-size="10.5"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">按教师加载 LM Head + TileLang 融合 KL</text>
+      <text x="800" y="414" fill="#6b675e" font-size="10.5"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">半异步滑动窗口 + 训推一致 / QAT</text>
+      <text x="800" y="438" fill="#6b675e" font-size="10.5"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">兼容 slime · verl · prime-rl · opd2</text>
+
+      <!-- ==================== LEGEND STRIP ==================== -->
+      <line x1="24" y1="552" x2="936" y2="552" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.12"/>
+      <text x="24" y="574" fill="#4e4b45" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
+            letter-spacing="0.14em">LEGEND</text>
+
+      <rect x="108" y="564" width="16" height="12" rx="3" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+      <text x="132" y="574" fill="#4e4b45" font-size="11"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">核心打分 / 更新组件</text>
+
+      <rect x="284" y="564" width="16" height="12" rx="3" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <text x="308" y="574" fill="#4e4b45" font-size="11"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">推理与路由服务</text>
+
+      <rect x="432" y="564" width="16" height="12" rx="3" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.04"/>
+      <text x="456" y="574" fill="#4e4b45" font-size="11"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">配置 / 遥测状态</text>
+
+      <line x1="588" y1="570" x2="616" y2="570" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#mopd-multi-teacher-system-topology-arrow-accent)"/>
+      <text x="624" y="574" fill="#4e4b45" font-size="11"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">教师监督主链</text>
+
+      <line x1="736" y1="570" x2="764" y2="570" stroke="#2b4c7e" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#mopd-multi-teacher-system-topology-arrow-link)"/>
+      <text x="772" y="574" fill="#4e4b45" font-size="11"
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">控制流与权重同步</text>
+    </svg>
