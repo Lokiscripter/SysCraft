@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 584" width="960" height="584" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="moe-r3-pipe-title moe-r3-pipe-desc" id="moe-r3-rollout-trainer-pipeline-root">
+        <title id="moe-r3-pipe-title">MoE R3 端到端数据流与分布式回放管线</title>
+        <desc id="moe-r3-pipe-desc">展示 Rollout 推理引擎（vLLM/SGLang）捕获 routed_experts 索引、经轨迹缓冲区做校验与 THD/CP/SP/VPP 同构切分，最终注入 Megatron-LM 或 VeOmni 的 TopKRouter 前向与重计算反向回放的完整数据流。</desc>
+        <defs>
+      <style>#moe-r3-rollout-trainer-pipeline-root { --color-paper: #faf9f5;
+      --color-ink: #1f1e1c;
+      --color-muted: #4e4b45;
+      --color-accent: #a64b2c;
+      --font-sans: 'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', 'Noto Serif SC', Georgia, serif;
+      --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      #moe-r3-rollout-trainer-pipeline-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #moe-r3-rollout-trainer-pipeline-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#moe-r3-rollout-trainer-pipeline-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="moe-r3-rollout-trainer-pipeline-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+          </marker>
+          <marker id="moe-r3-rollout-trainer-pipeline-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+          </marker>
+          <marker id="moe-r3-rollout-trainer-pipeline-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+          </marker>
+        
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="moe-r3-rollout-trainer-pipeline-g0" d="M39 168Q39 225 58 272T107 350T174 402T244 433T307 442H310Q355 442 388 420T421 355Q421 265 310 237Q261 224 176 223Q139 223 138 221Q138 219 132 186T125 128Q125 81 146 54T209 26T302 45T394 111Q403 121 406 121Q410 121 419 112T429 98T420 82T390 55T344 24T281 -1T205 -11Q126 -11 83 42T39 168ZM373 353Q367 405 305 405Q272 405 244 391T199 357T170 316T154 280T149 261Q149 260 169 260Q282 260 327 284T373 353Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g1" d="M58 -216Q44 -216 34 -208T23 -186Q23 -176 96 116T173 414Q186 442 219 442Q231 441 239 435T249 423T251 413Q251 401 220 279T187 142Q185 131 185 107V99Q185 26 252 26Q261 26 270 27T287 31T302 38T315 45T327 55T338 65T348 77T356 88T365 100L372 110L408 253Q444 395 448 404Q461 431 491 431Q504 431 512 424T523 412T525 402L449 84Q448 79 448 68Q448 43 455 35T476 26Q485 27 496 35Q517 55 537 131Q543 151 547 152Q549 153 557 153H561Q580 153 580 144Q580 138 575 117T555 63T523 13Q510 0 491 -8Q483 -10 467 -10Q446 -10 429 -4T402 11T385 29T376 44T374 51L368 45Q362 39 350 30T324 12T288 -4T246 -11Q199 -11 153 12L129 -85Q108 -167 104 -180T92 -202Q76 -216 58 -216Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g2" d="M28 214Q28 309 93 378T250 448Q340 448 405 380T471 215Q471 120 407 55T250 -10Q153 -10 91 57T28 214ZM250 30Q372 30 372 193V225V250Q372 272 371 288T364 326T348 362T317 390T268 410Q263 411 252 411Q222 411 195 399Q152 377 139 338T126 246V226Q126 130 145 91Q177 30 250 30Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g3" d="M42 46H56Q95 46 103 60V68Q103 77 103 91T103 124T104 167T104 217T104 272T104 329Q104 366 104 407T104 482T104 542T103 586T103 603Q100 622 89 628T44 637H26V660Q26 683 28 683L38 684Q48 685 67 686T104 688Q121 689 141 690T171 693T182 694H185V379Q185 62 186 60Q190 52 198 49Q219 46 247 46H263V0H255L232 1Q209 2 183 2T145 3T107 3T57 1L34 0H26V46H42Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g4" d="M376 495Q376 511 376 535T377 568Q377 613 367 624T316 637H298V660Q298 683 300 683L310 684Q320 685 339 686T376 688Q393 689 413 690T443 693T454 694H457V390Q457 84 458 81Q461 61 472 55T517 46H535V0Q533 0 459 -5T380 -11H373V44L365 37Q307 -11 235 -11Q158 -11 96 50T34 215Q34 315 97 378T244 442Q319 442 376 393V495ZM373 342Q328 405 260 405Q211 405 173 369Q146 341 139 305T131 211Q131 155 138 120T173 59Q203 26 251 26Q322 26 373 103V342Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g5" d="M84 250Q84 372 166 450T360 539Q361 539 377 539T419 540T469 540H568Q583 532 583 520Q583 511 570 501L466 500Q355 499 329 494Q280 482 242 458T183 409T147 354T129 306T124 272V270H568Q583 262 583 250T568 230H124V228Q124 207 134 177T167 112T231 48T328 7Q355 1 466 0H570Q583 -10 583 -20Q583 -32 568 -40H471Q464 -40 446 -40T417 -41Q262 -41 172 45Q84 127 84 250Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g6" d="M434 -231Q434 -244 428 -250H410Q281 -250 230 -184Q225 -177 222 -172T217 -161T213 -148T211 -133T210 -111T209 -84T209 -47T209 0Q209 21 209 53Q208 142 204 153Q203 154 203 155Q189 191 153 211T82 231Q71 231 68 234T65 250T68 266T82 269Q116 269 152 289T203 345Q208 356 208 377T209 529V579Q209 634 215 656T244 698Q270 724 324 740Q361 748 377 749Q379 749 390 749T408 750H428Q434 744 434 732Q434 719 431 716Q429 713 415 713Q362 710 332 689T296 647Q291 634 291 499V417Q291 370 288 353T271 314Q240 271 184 255L170 250L184 245Q202 239 220 230T262 196T290 137Q291 131 291 1Q291 -134 296 -147Q306 -174 339 -192T415 -213Q429 -213 431 -216Q434 -219 434 -231Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g7" d="M96 585Q152 666 249 666Q297 666 345 640T423 548Q460 465 460 320Q460 165 417 83Q397 41 362 16T301 -15T250 -22Q224 -22 198 -16T137 16T82 83Q39 165 39 320Q39 494 96 585ZM321 597Q291 629 250 629Q208 629 178 597Q153 571 145 525T137 333Q137 175 145 125T181 46Q209 16 250 16Q290 16 318 46Q347 76 354 130T362 333Q362 478 354 524T321 597Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g8" d="M78 35T78 60T94 103T137 121Q165 121 187 96T210 8Q210 -27 201 -60T180 -117T154 -158T130 -185T117 -194Q113 -194 104 -185T95 -172Q95 -168 106 -156T131 -126T157 -76T173 -3V9L172 8Q170 7 167 6T161 3T152 1T140 0Q113 0 96 17Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g9" d="M78 60Q78 84 95 102T138 120Q162 120 180 104T199 61Q199 36 182 18T139 0T96 17T78 60ZM525 60Q525 84 542 102T585 120Q609 120 627 104T646 61Q646 36 629 18T586 0T543 17T525 60ZM972 60Q972 84 989 102T1032 120Q1056 120 1074 104T1093 61Q1093 36 1076 18T1033 0T990 17T972 60Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g10" d="M492 213Q472 213 472 226Q472 230 477 250T482 285Q482 316 461 323T364 330H312Q311 328 277 192T243 52Q243 48 254 48T334 46Q428 46 458 48T518 61Q567 77 599 117T670 248Q680 270 683 272Q690 274 698 274Q718 274 718 261Q613 7 608 2Q605 0 322 0H133Q31 0 31 11Q31 13 34 25Q38 41 42 43T65 46Q92 46 125 49Q139 52 144 61Q146 66 215 342T285 622Q285 629 281 629Q273 632 228 634H197Q191 640 191 642T193 659Q197 676 203 680H757Q764 676 764 669Q764 664 751 557T737 447Q735 440 717 440H705Q698 445 698 453L701 476Q704 500 704 528Q704 558 697 578T678 609T643 625T596 632T532 634H485Q397 633 392 631Q388 629 386 622Q385 619 355 499T324 377Q347 376 372 376H398Q464 376 489 391T534 472Q538 488 540 490T557 493Q562 493 565 493T570 492T572 491T574 487T577 483L544 351Q511 218 508 216Q505 213 492 213Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g11" d="M84 237T84 250T98 270H679Q694 262 694 250T679 230H98Q84 237 84 250Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g12" d="M213 578L200 573Q186 568 160 563T102 556H83V602H102Q149 604 189 617T245 641T273 663Q275 666 285 666Q294 666 302 660V361L303 61Q310 54 315 52T339 48T401 46H427V0H416Q395 3 257 3Q121 3 100 0H88V46H114Q136 46 152 46T177 47T193 50T201 52T207 57T213 61V578Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g13" d="M65 731Q65 745 68 747T88 750Q171 750 216 725T279 670Q288 649 289 635T291 501Q292 362 293 357Q306 312 345 291T417 269Q428 269 431 266T434 250T431 234T417 231Q380 231 345 210T298 157Q293 143 292 121T291 -28V-79Q291 -134 285 -156T256 -198Q202 -250 89 -250Q71 -250 68 -247T65 -230Q65 -224 65 -223T66 -218T69 -214T77 -213Q91 -213 108 -210T146 -200T183 -177T207 -139Q208 -134 209 3L210 139Q223 196 280 230Q315 247 330 250Q305 257 280 270Q225 304 212 352L210 362L209 498Q208 635 207 640Q195 680 154 696T77 713Q68 713 67 716T65 731Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g14" d="M94 250Q94 319 104 381T127 488T164 576T202 643T244 695T277 729T302 750H315H319Q333 750 333 741Q333 738 316 720T275 667T226 581T184 443T167 250T184 58T225 -81T274 -167T316 -220T333 -241Q333 -250 318 -250H315H302L274 -226Q180 -141 137 -14T94 250Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g15" d="M40 437Q21 437 21 445Q21 450 37 501T71 602L88 651Q93 669 101 677H569H659Q691 677 697 676T704 667Q704 661 687 553T668 444Q668 437 649 437Q640 437 637 437T631 442L629 445Q629 451 635 490T641 551Q641 586 628 604T573 629Q568 630 515 631Q469 631 457 630T439 622Q438 621 368 343T298 60Q298 48 386 46Q418 46 427 45T436 36Q436 31 433 22Q429 4 424 1L422 0Q419 0 415 0Q410 0 363 1T228 2Q99 2 64 0H49Q43 6 43 9T45 27Q49 40 55 46H83H94Q174 46 189 55Q190 56 191 56Q196 59 201 76T241 233Q258 301 269 344Q339 619 339 625Q339 630 310 630H279Q212 630 191 624Q146 614 121 583T67 467Q60 445 57 441T43 437H40Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g16" d="M60 749L64 750Q69 750 74 750H86L114 726Q208 641 251 514T294 250Q294 182 284 119T261 12T224 -76T186 -143T145 -194T113 -227T90 -246Q87 -249 86 -250H74Q66 -250 63 -250T58 -247T55 -238Q56 -237 66 -225Q221 -64 221 250T66 725Q56 737 55 738Q55 746 60 749Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g17" d="M630 29Q630 9 609 9Q604 9 587 25T493 118L389 222L284 117Q178 13 175 11Q171 9 168 9Q160 9 154 15T147 29Q147 36 161 51T255 146L359 250L255 354Q174 435 161 449T147 471Q147 480 153 485T168 490Q173 490 175 489Q178 487 284 383L389 278L493 382Q570 459 587 475T609 491Q630 491 630 471Q630 464 620 453T522 355L418 250L522 145Q606 61 618 48T630 29Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g18" d="M228 637Q194 637 192 641Q191 643 191 649Q191 673 202 682Q204 683 217 683Q271 680 344 680Q485 680 506 683H518Q524 677 524 674T522 656Q517 641 513 637H475Q406 636 394 628Q387 624 380 600T313 336Q297 271 279 198T252 88L243 52Q243 48 252 48T311 46H328Q360 46 379 47T428 54T478 72T522 106T564 161Q580 191 594 228T611 270Q616 273 628 273H641Q647 264 647 262T627 203T583 83T557 9Q555 4 553 3T537 0T494 -1Q483 -1 418 -1T294 0H116Q32 0 32 10Q32 17 34 24Q39 43 44 45Q48 46 59 46H65Q92 46 125 49Q139 52 144 61Q147 65 216 339T285 628Q285 635 228 637Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g19" d="M285 628Q285 635 228 637Q205 637 198 638T191 647Q191 649 193 661Q199 681 203 682Q205 683 214 683H219Q260 681 355 681Q389 681 418 681T463 682T483 682Q500 682 500 674Q500 669 497 660Q496 658 496 654T495 648T493 644T490 641T486 639T479 638T470 637T456 637Q416 636 405 634T387 623L306 305Q307 305 490 449T678 597Q692 611 692 620Q692 635 667 637Q651 637 651 648Q651 650 654 662T659 677Q662 682 676 682Q680 682 711 681T791 680Q814 680 839 681T869 682Q889 682 889 672Q889 650 881 642Q878 637 862 637Q787 632 726 586Q710 576 656 534T556 455L509 418L518 396Q527 374 546 329T581 244Q656 67 661 61Q663 59 666 57Q680 47 717 46H738Q744 38 744 37T741 19Q737 6 731 0H720Q680 3 625 3Q503 3 488 0H478Q472 6 472 9T474 27Q478 40 480 43T491 46H494Q544 46 544 71Q544 75 517 141T485 216L427 354L359 301L291 248L268 155Q245 63 245 58Q245 51 253 49T303 46H334Q340 37 340 35Q340 19 333 5Q328 0 317 0Q314 0 280 1T180 2Q118 2 85 2T49 1Q31 1 31 11Q31 13 34 25Q38 41 42 43T65 46Q92 46 125 49Q139 52 144 61Q147 65 216 339T285 628Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g20" d="M23 287Q24 290 25 295T30 317T40 348T55 381T75 411T101 433T134 442Q209 442 230 378L240 387Q302 442 358 442Q423 442 460 395T497 281Q497 173 421 82T249 -10Q227 -10 210 -4Q199 1 187 11T168 28L161 36Q160 35 139 -51T118 -138Q118 -144 126 -145T163 -148H188Q194 -155 194 -157T191 -175Q188 -187 185 -190T172 -194Q170 -194 161 -194T127 -193T65 -192Q-5 -192 -24 -194H-32Q-39 -187 -39 -183Q-37 -156 -26 -148H-6Q28 -147 33 -136Q36 -130 94 103T155 350Q156 355 156 364Q156 405 131 405Q109 405 94 377T71 316T59 280Q57 278 43 278H29Q23 284 23 287ZM178 102Q200 26 252 26Q282 26 310 49T356 107Q374 141 392 215T411 325V331Q411 405 350 405Q339 405 328 402T306 393T286 380T269 365T254 350T243 336T235 326L232 322Q232 321 229 308T218 264T204 212Q178 106 178 102Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g21" d="M26 385Q19 392 19 395Q19 399 22 411T27 425Q29 430 36 430T87 431H140L159 511Q162 522 166 540T173 566T179 586T187 603T197 615T211 624T229 626Q247 625 254 615T261 596Q261 589 252 549T232 470L222 433Q222 431 272 431H323Q330 424 330 420Q330 398 317 385H210L174 240Q135 80 135 68Q135 26 162 26Q197 26 230 60T283 144Q285 150 288 151T303 153H307Q322 153 322 145Q322 142 319 133Q314 117 301 95T267 48T216 6T155 -11Q125 -11 98 4T59 56Q57 64 57 83V101L92 241Q127 382 128 383Q128 385 77 385H26Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g22" d="M56 347Q56 360 70 367H707Q722 359 722 347Q722 336 708 328L390 327H72Q56 332 56 347ZM56 153Q56 168 72 173H708Q722 163 722 153Q722 140 707 133H70Q56 140 56 153Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g23" d="M329 409Q373 453 429 453Q459 453 472 434T485 396Q485 382 476 371T449 360Q416 360 412 390Q410 404 415 411Q415 412 416 414V415Q388 412 363 393Q355 388 355 386Q355 385 359 381T368 369T379 351T388 325T392 292Q392 230 343 187T222 143Q172 143 123 171Q112 153 112 133Q112 98 138 81Q147 75 155 75T227 73Q311 72 335 67Q396 58 431 26Q470 -13 470 -72Q470 -139 392 -175Q332 -206 250 -206Q167 -206 107 -175Q29 -140 29 -75Q29 -39 50 -15T92 18L103 24Q67 55 67 108Q67 155 96 193Q52 237 52 292Q52 355 102 398T223 442Q274 442 318 416L329 409ZM299 343Q294 371 273 387T221 404Q192 404 171 388T145 343Q142 326 142 292Q142 248 149 227T179 192Q196 182 222 182Q244 182 260 189T283 207T294 227T299 242Q302 258 302 292T299 343ZM403 -75Q403 -50 389 -34T348 -11T299 -2T245 0H218Q151 0 138 -6Q118 -15 107 -34T95 -74Q95 -84 101 -97T122 -127T170 -155T250 -167Q319 -167 361 -139T403 -75Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g24" d="M137 305T115 305T78 320T63 359Q63 394 97 421T218 448Q291 448 336 416T396 340Q401 326 401 309T402 194V124Q402 76 407 58T428 40Q443 40 448 56T453 109V145H493V106Q492 66 490 59Q481 29 455 12T400 -6T353 12T329 54V58L327 55Q325 52 322 49T314 40T302 29T287 17T269 6T247 -2T221 -8T190 -11Q130 -11 82 20T34 107Q34 128 41 147T68 188T116 225T194 253T304 268H318V290Q318 324 312 340Q290 411 215 411Q197 411 181 410T156 406T148 403Q170 388 170 359Q170 334 154 320ZM126 106Q126 75 150 51T209 26Q247 26 276 49T315 109Q317 116 318 175Q318 233 317 233Q309 233 296 232T251 223T193 203T147 166T126 106Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g25" d="M27 422Q80 426 109 478T141 600V615H181V431H316V385H181V241Q182 116 182 100T189 68Q203 29 238 29Q282 29 292 100Q293 108 293 146V181H333V146V134Q333 57 291 17Q264 -10 221 -10Q187 -10 162 2T124 33T105 68T98 100Q97 107 97 248V385H18V422H27Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g26" d="M41 46H55Q94 46 102 60V68Q102 77 102 91T102 124T102 167T103 217T103 272T103 329Q103 366 103 407T103 482T102 542T102 586T102 603Q99 622 88 628T43 637H25V660Q25 683 27 683L37 684Q47 685 66 686T103 688Q120 689 140 690T170 693T181 694H184V367Q244 442 328 442Q451 442 463 329Q464 322 464 190V104Q464 66 466 59T477 49Q498 46 526 46H542V0H534L510 1Q487 2 460 2T422 3Q319 3 310 0H302V46H318Q379 46 379 62Q380 64 380 200Q379 335 378 343Q372 371 358 385T334 402T308 404Q263 404 229 370Q202 343 195 315T187 232V168V108Q187 78 188 68T191 55T200 49Q221 46 249 46H265V0H257L234 1Q210 2 183 2T145 3Q42 3 33 0H25V46H41Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g27" d="M28 218Q28 273 48 318T98 391T163 433T229 448Q282 448 320 430T378 380T406 316T415 245Q415 238 408 231H126V216Q126 68 226 36Q246 30 270 30Q312 30 342 62Q359 79 369 104L379 128Q382 131 395 131H398Q415 131 415 121Q415 117 412 108Q393 53 349 21T250 -11Q155 -11 92 58T28 218ZM333 275Q322 403 238 411H236Q228 411 220 410T195 402T166 381T143 340T127 274V267H333V275Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g28" d="M36 46H50Q89 46 97 60V68Q97 77 97 91T98 122T98 161T98 203Q98 234 98 269T98 328L97 351Q94 370 83 376T38 385H20V408Q20 431 22 431L32 432Q42 433 60 434T96 436Q112 437 131 438T160 441T171 442H174V373Q213 441 271 441H277Q322 441 343 419T364 373Q364 352 351 337T313 322Q288 322 276 338T263 372Q263 381 265 388T270 400T273 405Q271 407 250 401Q234 393 226 386Q179 341 179 207V154Q179 141 179 127T179 101T180 81T180 66V61Q181 59 183 57T188 54T193 51T200 49T207 48T216 47T225 47T235 46T245 46H276V0H267Q249 3 140 3Q37 3 28 0H20V46H36Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g29" d="M180 96T180 250T205 541T266 770T353 944T444 1069T527 1150H555Q561 1144 561 1141Q561 1137 545 1120T504 1072T447 995T386 878T330 721T288 513T272 251Q272 133 280 56Q293 -87 326 -209T399 -405T475 -531T536 -609T561 -640Q561 -643 555 -649H527Q483 -612 443 -568T353 -443T266 -270T205 -41Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g30" d="M131 289Q131 321 147 354T203 415T300 442Q362 442 390 415T419 355Q419 323 402 308T364 292Q351 292 340 300T328 326Q328 342 337 354T354 372T367 378Q368 378 368 379Q368 382 361 388T336 399T297 405Q249 405 227 379T204 326Q204 301 223 291T278 274T330 259Q396 230 396 163Q396 135 385 107T352 51T289 7T195 -10Q118 -10 86 19T53 87Q53 126 74 143T118 160Q133 160 146 151T160 120Q160 94 142 76T111 58Q109 57 108 57T107 55Q108 52 115 47T146 34T201 27Q237 27 263 38T301 66T318 97T323 122Q323 150 302 164T254 181T195 196T148 231Q131 256 131 289Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g31" d="M35 200Q35 302 74 415T180 610T319 704Q320 704 327 704T339 705Q393 701 423 656Q462 596 462 495Q462 380 417 261T302 66T168 -10H161Q125 -10 99 10T60 63T41 130T35 200ZM383 566Q383 668 330 668Q294 668 260 623T204 521T170 421T157 371Q206 370 254 370L351 371Q352 372 359 404T375 484T383 566ZM113 132Q113 26 166 26Q181 26 198 36T239 74T287 161T335 307L340 324H145Q145 321 136 286T120 208T113 132Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g32" d="M137 683Q138 683 209 688T282 694Q294 694 294 685Q294 674 258 534Q220 386 220 383Q220 381 227 388Q288 442 357 442Q411 442 444 415T478 336Q478 285 440 178T402 50Q403 36 407 31T422 26Q450 26 474 56T513 138Q516 149 519 151T535 153Q555 153 555 145Q555 144 551 130Q535 71 500 33Q466 -10 419 -10H414Q367 -10 346 17T325 74Q325 90 361 192T398 345Q398 404 354 404H349Q266 404 205 306L198 293L164 158Q132 28 127 16Q114 -11 83 -11Q69 -11 59 -2T48 16Q48 30 121 320L195 616Q195 629 188 632T149 637H128Q122 643 122 645T124 664Q129 683 137 683Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g33" d="M35 1138Q35 1150 51 1150H56H69Q113 1113 153 1069T243 944T330 771T391 541T416 250T391 -40T330 -270T243 -443T152 -568T69 -649H56Q43 -649 39 -647T35 -637Q65 -607 110 -548Q283 -316 316 56Q324 133 324 251Q324 368 316 445Q278 877 48 1123Q36 1137 35 1138Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g34" d="M46 676Q46 679 51 683H781Q786 679 786 676Q786 674 617 326T444 -26Q439 -33 416 -33T388 -26Q385 -22 216 326T46 676ZM697 596Q697 597 445 597T193 596Q195 591 319 336T445 80L697 596Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g35" d="M436 683Q450 683 486 682T553 680Q604 680 638 681T677 682Q695 682 695 674Q695 670 692 659Q687 641 683 639T661 637Q636 636 621 632T600 624T597 615Q597 603 613 377T629 138L631 141Q633 144 637 151T649 170T666 200T690 241T720 295T759 362Q863 546 877 572T892 604Q892 619 873 628T831 637Q817 637 817 647Q817 650 819 660Q823 676 825 679T839 682Q842 682 856 682T895 682T949 681Q1015 681 1034 683Q1048 683 1048 672Q1048 666 1045 655T1038 640T1028 637Q1006 637 988 631T958 617T939 600T927 584L923 578L754 282Q586 -14 585 -15Q579 -22 561 -22Q546 -22 542 -17Q539 -14 523 229T506 480L494 462Q472 425 366 239Q222 -13 220 -15T215 -19Q210 -22 197 -22Q178 -22 176 -15Q176 -12 154 304T131 622Q129 631 121 633T82 637H58Q51 644 51 648Q52 671 64 683H76Q118 680 176 680Q301 680 313 683H323Q329 677 329 674T327 656Q322 641 318 637H297Q236 634 232 620Q262 160 266 136L501 550L499 587Q496 629 489 632Q483 636 447 637Q428 637 422 639T416 648Q416 650 418 660Q419 664 420 669T421 676T424 680T428 682T436 683Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g36" d="M148 78Q148 16 189 -17T286 -50Q319 -50 348 -33T396 10T426 59T444 101L471 204Q498 306 521 372Q575 532 649 605L659 614H591Q517 613 494 607Q433 591 400 550T360 477Q353 454 325 437T275 419Q256 419 260 435Q280 523 376 597T583 681Q603 683 713 683H830Q839 674 839 671Q839 654 810 634T754 614Q735 614 721 601Q688 571 654 495T600 351T561 209T541 132Q507 29 412 -45T213 -119Q141 -119 94 -77T47 33Q47 55 50 69T58 90T71 103Q105 131 135 131Q152 131 152 120Q152 119 151 114T149 99T148 78Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g37" d="M166 -215T159 -215T147 -212T141 -204T139 -197Q139 -190 144 -183L306 133H70Q56 140 56 153Q56 168 72 173H327L406 327H72Q56 332 56 347Q56 360 70 367H426Q597 702 602 707Q605 716 618 716Q625 716 630 712T636 703T638 696Q638 692 471 367H707Q722 359 722 347Q722 336 708 328L451 327L371 173H708Q722 163 722 153Q722 140 707 133H351Q175 -210 170 -212Q166 -215 159 -215Z"/>
+          <path id="moe-r3-rollout-trainer-pipeline-g38" d="M266 654H280H282Q500 654 524 418Q529 370 529 320Q529 125 456 52Q397 -10 287 -10Q110 -10 63 154Q45 212 45 316Q45 504 113 585Q140 618 185 636T266 654ZM374 548Q347 604 286 604Q247 604 218 575Q197 552 193 511T188 311Q188 159 196 116Q202 87 225 64T287 41Q339 41 367 87Q379 107 382 152T386 329Q386 518 374 548Z"/>
+        </defs>
+
+        <!-- Opaque warm-alabaster canvas -->
+        <rect x="0" y="0" width="960" height="584" rx="8" fill="#faf9f5"/>
+
+        <!-- 3 Architectural Zone Containers (drawn behind connectors and nodes) -->
+        <!-- Zone 1: Rollout Engine -->
+        <rect x="24" y="20" width="268" height="484" rx="8" fill="#f2efe7" fill-opacity="0.55" stroke="#d4cfc4" stroke-width="1"/>
+        <text x="40" y="42" font-family="'Geist Mono', ui-monospace, monospace" font-size="8.5" font-weight="600" letter-spacing="0.14em" fill="#4e4b45">1 · ROLLOUT ENGINE</text>
+        <text x="40" y="60" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#1f1e1c">vLLM / SGLang 路由捕获</text>
+
+        <!-- Zone 2: Trajectory Buffer & Alignment -->
+        <rect x="332" y="20" width="284" height="484" rx="8" fill="#f2efe7" fill-opacity="0.55" stroke="#d4cfc4" stroke-width="1"/>
+        <text x="348" y="42" font-family="'Geist Mono', ui-monospace, monospace" font-size="8.5" font-weight="600" letter-spacing="0.14em" fill="#2b4c7e">2 · BUFFER &amp; ALIGNMENT</text>
+        <text x="348" y="60" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#1f1e1c">verl / slime 打包与 4D 切分</text>
+
+        <!-- Zone 3: Training Engine -->
+        <rect x="656" y="20" width="280" height="484" rx="8" fill="rgba(166,75,44,0.04)" stroke="#d9c4bc" stroke-width="1"/>
+        <text x="672" y="42" font-family="'Geist Mono', ui-monospace, monospace" font-size="8.5" font-weight="600" letter-spacing="0.14em" fill="#a64b2c">3 · TRAINING ENGINE</text>
+        <text x="672" y="60" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#1f1e1c">Megatron-LM / VeOmni 回放</text>
+
+        <!-- ==================== CONNECTORS (ORTHOGONAL ONLY, DRAWN BEFORE NODES) ==================== -->
+        <!-- N1 -> N2 -->
+        <line x1="158" y1="184" x2="158" y2="232" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#moe-r3-rollout-trainer-pipeline-arrow)"/>
+        <rect x="166" y="196" width="96" height="16" rx="2" fill="#faf9f5"/>
+        <text x="214" y="207" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="8" fill="#4e4b45">KV BLOCK HASH</text>
+
+        <!-- N2 -> N3 -->
+        <line x1="158" y1="336" x2="158" y2="384" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#moe-r3-rollout-trainer-pipeline-arrow)"/>
+        <rect x="166" y="348" width="92" height="16" rx="2" fill="#faf9f5"/>
+        <text x="212" y="359" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="8" fill="#4e4b45">UINT8 / UINT16</text>
+
+        <!-- N3 -> N4 (orthogonal elbow through x=312 gutter) -->
+        <path d="M 272 432 H 304 Q 312 432 312 424 V 164 Q 312 156 320 156 H 352" fill="none" stroke="#2b4c7e" stroke-width="1.4" marker-end="url(#moe-r3-rollout-trainer-pipeline-arrow-link)"/>
+        <rect x="276" y="284" width="72" height="16" rx="2" fill="#faf9f5"/>
+        <text x="312" y="295" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="8" font-weight="600" fill="#2b4c7e">[T-1, L, K]</text>
+
+        <!-- N4 -> N5 -->
+        <line x1="474" y1="224" x2="474" y2="288" stroke="#2b4c7e" stroke-width="1.4" marker-end="url(#moe-r3-rollout-trainer-pipeline-arrow-link)"/>
+        <rect x="482" y="244" width="92" height="16" rx="2" fill="#faf9f5"/>
+        <text x="528" y="255" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="8" font-weight="600" fill="#2b4c7e">PAD + ALIGN</text>
+
+        <!-- N5 -> N6 (focal accent elbow through x=636 gutter) -->
+        <path d="M 596 368 H 628 Q 636 368 636 360 V 144 Q 636 136 644 136 H 676" fill="none" stroke="#a64b2c" stroke-width="1.5" marker-end="url(#moe-r3-rollout-trainer-pipeline-arrow-accent)"/>
+        <rect x="600" y="244" width="72" height="16" rx="2" fill="#faf9f5"/>
+        <text x="636" y="255" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="8" font-weight="600" fill="#a64b2c">SET TARGET</text>
+
+        <!-- N6 -> N7 (forward probs + idx) -->
+        <line x1="784" y1="208" x2="784" y2="248" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#moe-r3-rollout-trainer-pipeline-arrow-accent)"/>
+        <rect x="792" y="218" width="84" height="16" rx="2" fill="#f7f2ee"/>
+        <text x="834" y="229" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="8" font-weight="600" fill="#a64b2c">PROBS + IDX</text>
+
+        <!-- N7 -> N8 (backward recompute trigger) -->
+        <line x1="784" y1="344" x2="784" y2="392" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#moe-r3-rollout-trainer-pipeline-arrow)"/>
+        <rect x="792" y="356" width="88" height="16" rx="2" fill="#faf9f5"/>
+        <text x="836" y="367" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="8" fill="#4e4b45">RECOMPUTE</text>
+
+        <!-- N6 -> N8 right-side FIFO queue channel (dashed, x=912 gutter inside Zone 3) -->
+        <path d="M 892 156 H 904 Q 912 156 912 164 V 428 Q 912 436 904 436 H 892" fill="none" stroke="#4e4b45" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#moe-r3-rollout-trainer-pipeline-arrow)"/>
+        <rect x="896" y="288" width="32" height="16" rx="2" fill="#f7f2ee"/>
+        <text x="912" y="299" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="8" fill="#4e4b45">FIFO</text>
+
+        <!-- ==================== NODE BOXES (8 NODES, 4PX GRID) ==================== -->
+        <!-- N1: Rollout Capture -->
+        <rect x="44" y="80" width="228" height="104" rx="6" fill="#faf9f5"/>
+        <rect x="44" y="80" width="228" height="104" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <text x="56" y="100" font-family="'Geist Mono', ui-monospace, monospace" font-size="8" font-weight="500" letter-spacing="0.1em" fill="#6b675e">INFERENCE CAPTURE</text>
+        <text x="56" y="122" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#1f1e1c">门控 Top-k 逻辑索引采集</text>
+        <text x="56" y="144" font-family="'Geist Mono', ui-monospace, monospace" font-size="9" fill="#4e4b45">return_routed_experts</text>
+        <text x="56" y="164" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#4e4b45">裁共享列 · DP/A2A 还原 · PP 接力</text>
+
+        <!-- N2: Prefix Cache Row Store -->
+        <rect x="44" y="232" width="228" height="104" rx="6" fill="#faf9f5"/>
+        <rect x="44" y="232" width="228" height="104" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <text x="56" y="252" font-family="'Geist Mono', ui-monospace, monospace" font-size="8" font-weight="500" letter-spacing="0.1em" fill="#6b675e">PREFIX CACHE / AUX STORE</text>
+        <text x="56" y="274" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#1f1e1c">主机行缓冲与共享对象存储</text>
+        <text x="56" y="296" font-family="'Geist Mono', ui-monospace, monospace" font-size="9" fill="#4e4b45">routed_experts_prompt_start</text>
+        <text x="56" y="316" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#4e4b45">绑定前缀缓存 · cache_salt 复用</text>
+
+        <!-- N3: Output Artifact -->
+        <rect x="44" y="384" width="228" height="96" rx="6" fill="#faf9f5"/>
+        <rect x="44" y="384" width="228" height="96" rx="6" fill="rgba(31,30,28,0.04)" stroke="#4e4b45" stroke-width="1"/>
+        <text x="56" y="404" font-family="'Geist Mono', ui-monospace, monospace" font-size="8" font-weight="500" letter-spacing="0.1em" fill="#6b675e">ROLLOUT ARTIFACT</text>
+        <text x="56" y="426" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#1f1e1c">紧凑轨迹路由负载</text>
+        <g transform="translate(91.168,454.984) scale(0.0105,-0.0105)" fill="#1f1e1c" stroke="none"><use href="#moe-r3-rollout-trainer-pipeline-g0"/><g transform="translate(499,506.3) scale(0.707)" data-mjx-texclass="ORD"><use href="#moe-r3-rollout-trainer-pipeline-g1"/></g><g transform="translate(499,-317.1) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#moe-r3-rollout-trainer-pipeline-g2"/><use href="#moe-r3-rollout-trainer-pipeline-g3" transform="translate(500,0)"/><use href="#moe-r3-rollout-trainer-pipeline-g4" transform="translate(778,0)"/></g></g><g transform="translate(1770.1,0)"><use href="#moe-r3-rollout-trainer-pipeline-g5"/></g><g transform="translate(2714.8,0)"><use href="#moe-r3-rollout-trainer-pipeline-g6"/></g><g transform="translate(3214.8,0)"><use href="#moe-r3-rollout-trainer-pipeline-g7"/></g><g transform="translate(3714.8,0)"><use href="#moe-r3-rollout-trainer-pipeline-g8"/></g><g transform="translate(4159.5,0)"><use href="#moe-r3-rollout-trainer-pipeline-g9"/></g><g transform="translate(5498.2,0)"><use href="#moe-r3-rollout-trainer-pipeline-g8"/></g><g transform="translate(5942.8,0)"><use href="#moe-r3-rollout-trainer-pipeline-g10"/></g><g data-mjx-texclass="ORD" transform="translate(6706.8,0)"><use href="#moe-r3-rollout-trainer-pipeline-g11"/></g><g transform="translate(7484.8,0)"><use href="#moe-r3-rollout-trainer-pipeline-g12"/></g><g transform="translate(7984.8,0)"><use href="#moe-r3-rollout-trainer-pipeline-g13"/><g transform="translate(533,363) scale(0.707)" data-mjx-texclass="ORD"><use href="#moe-r3-rollout-trainer-pipeline-g14"/><g transform="translate(389,0)"><use href="#moe-r3-rollout-trainer-pipeline-g15"/></g><g transform="translate(1093,0)"><use href="#moe-r3-rollout-trainer-pipeline-g11"/></g><g transform="translate(1871,0)"><use href="#moe-r3-rollout-trainer-pipeline-g12"/></g><g transform="translate(2371,0)"><use href="#moe-r3-rollout-trainer-pipeline-g16"/></g><g transform="translate(2760,0)"><use href="#moe-r3-rollout-trainer-pipeline-g17"/></g><g transform="translate(3538,0)"><use href="#moe-r3-rollout-trainer-pipeline-g18"/></g><g transform="translate(4219,0)"><use href="#moe-r3-rollout-trainer-pipeline-g17"/></g><g transform="translate(4997,0)"><use href="#moe-r3-rollout-trainer-pipeline-g19"/></g></g></g></g>
+        <text x="56" y="472" font-family="'Geist Mono', ui-monospace, monospace" font-size="8.5" fill="#6b675e">Qwen3-30B: 384 B/tok (0.4% KV)</text>
+
+        <!-- N4: Validation & Storage -->
+        <rect x="352" y="96" width="244" height="128" rx="6" fill="#faf9f5"/>
+        <rect x="352" y="96" width="244" height="128" rx="6" fill="#ffffff" stroke="#2b4c7e" stroke-width="1.1"/>
+        <text x="364" y="116" font-family="'Geist Mono', ui-monospace, monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#2b4c7e">VALIDATION &amp; PREFETCH</text>
+        <text x="364" y="138" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#1f1e1c">完整性校验与尾位对齐</text>
+        <text x="364" y="160" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#4e4b45">• 校验 (T-1, L, K) 形状与 ID 边界</text>
+        <text x="364" y="182" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#4e4b45">• 末位补零占位对齐完整输入长度</text>
+        <text x="364" y="204" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#4e4b45">• 磁盘 TensorRef 预取 / Pinned CPU</text>
+
+        <!-- N5: 4D Parallel Packing & Sharding -->
+        <rect x="352" y="288" width="244" height="160" rx="6" fill="#faf9f5"/>
+        <rect x="352" y="288" width="244" height="160" rx="6" fill="rgba(43,76,126,0.06)" stroke="#2b4c7e" stroke-width="1.2"/>
+        <text x="364" y="308" font-family="'Geist Mono', ui-monospace, monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#2b4c7e">ISOMORPHIC 4D SHARDING</text>
+        <text x="364" y="330" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#1f1e1c">与 input_ids 同构打包切分</text>
+        <text x="364" y="354" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#4e4b45">• THD Packing + quant_align_size</text>
+        <text x="364" y="376" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#4e4b45">• CP 对齐 (zigzag / contiguous)</text>
+        <text x="364" y="398" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#4e4b45">• SP scatter 与混合层 / VPP 重排</text>
+        <text x="364" y="424" font-family="'Geist Mono', ui-monospace, monospace" font-size="8.5" fill="#2b4c7e">set_router_replay_data()</text>
+
+        <!-- N6: TopKRouter Replay Hook (Focal Node!) -->
+        <rect x="676" y="80" width="216" height="128" rx="6" fill="#faf9f5"/>
+        <rect x="676" y="80" width="216" height="128" rx="6" fill="rgba(166,75,44,0.09)" stroke="#a64b2c" stroke-width="1.5"/>
+        <text x="688" y="100" font-family="'Geist Mono', ui-monospace, monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#a64b2c">TOPKROUTER REPLAY HOOK</text>
+        <text x="688" y="120" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#1f1e1c">前向回放与可微门控概率</text>
+        <g transform="translate(721.953,148.75) scale(0.011,-0.011)" fill="#a64b2c" stroke="none"><use href="#moe-r3-rollout-trainer-pipeline-g20"/><g transform="translate(536,-150) scale(0.707)"><use href="#moe-r3-rollout-trainer-pipeline-g21"/></g><g transform="translate(1119,0)"><use href="#moe-r3-rollout-trainer-pipeline-g22"/></g><g data-mjx-texclass="ORD" transform="translate(2174.8,0)"><use href="#moe-r3-rollout-trainer-pipeline-g23"/><use href="#moe-r3-rollout-trainer-pipeline-g24" transform="translate(500,0)"/><use href="#moe-r3-rollout-trainer-pipeline-g25" transform="translate(1000,0)"/><use href="#moe-r3-rollout-trainer-pipeline-g26" transform="translate(1389,0)"/><use href="#moe-r3-rollout-trainer-pipeline-g27" transform="translate(1945,0)"/><use href="#moe-r3-rollout-trainer-pipeline-g28" transform="translate(2389,0)"/></g><g transform="translate(4955.8,0)"></g><g transform="translate(4955.5,0)"><g transform="translate(0 -0.5)"><use href="#moe-r3-rollout-trainer-pipeline-g29"/></g><g transform="translate(597,0)"><use href="#moe-r3-rollout-trainer-pipeline-g30"/><g transform="translate(502,-150) scale(0.707)"><use href="#moe-r3-rollout-trainer-pipeline-g31"/></g></g><g transform="translate(1480.6,0)"><use href="#moe-r3-rollout-trainer-pipeline-g14"/></g><g transform="translate(1869.6,0)"><use href="#moe-r3-rollout-trainer-pipeline-g32"/><g transform="translate(609,-150) scale(0.707)"><use href="#moe-r3-rollout-trainer-pipeline-g21"/></g></g><g transform="translate(2783.9,0)"><use href="#moe-r3-rollout-trainer-pipeline-g16"/></g><g transform="translate(3172.9,0)"><use href="#moe-r3-rollout-trainer-pipeline-g8"/></g><g transform="translate(3450.9,0)"></g><g transform="translate(3784.6,0)"><use href="#moe-r3-rollout-trainer-pipeline-g0"/><g transform="translate(499,506.3) scale(0.707)" data-mjx-texclass="ORD"><use href="#moe-r3-rollout-trainer-pipeline-g1"/></g><g transform="translate(499,-317.1) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#moe-r3-rollout-trainer-pipeline-g2"/><use href="#moe-r3-rollout-trainer-pipeline-g3" transform="translate(500,0)"/><use href="#moe-r3-rollout-trainer-pipeline-g4" transform="translate(778,0)"/></g><g transform="translate(1334,0)"><use href="#moe-r3-rollout-trainer-pipeline-g8"/></g><g transform="translate(1612,0)"><use href="#moe-r3-rollout-trainer-pipeline-g21"/></g></g></g><g transform="translate(5728.7,0) translate(0 -0.5)"><use href="#moe-r3-rollout-trainer-pipeline-g33"/></g></g></g>
+        <text x="688" y="174" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#4e4b45">• replay_mask 局部回退原生路由</text>
+        <g transform="translate(758.795,195.695) scale(0.0095,-0.0095)" fill="#a64b2c" stroke="none"><use href="#moe-r3-rollout-trainer-pipeline-g34"/><g transform="translate(866,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#moe-r3-rollout-trainer-pipeline-g35"/><g transform="translate(977,-150) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#moe-r3-rollout-trainer-pipeline-g23"/><use href="#moe-r3-rollout-trainer-pipeline-g24" transform="translate(500,0)"/><use href="#moe-r3-rollout-trainer-pipeline-g25" transform="translate(1000,0)"/><use href="#moe-r3-rollout-trainer-pipeline-g27" transform="translate(1389,0)"/></g></g></g><g data-mjx-texclass="ORD" transform="translate(2558.7,0)"><use href="#moe-r3-rollout-trainer-pipeline-g36"/></g><g transform="translate(3675.5,0)"><use href="#moe-r3-rollout-trainer-pipeline-g37"/></g><g data-mjx-texclass="ORD" transform="translate(4731.3,0)"><use href="#moe-r3-rollout-trainer-pipeline-g38"/></g></g>
+
+        <!-- N7: EP Dispatch & Expert Compute -->
+        <rect x="676" y="248" width="216" height="96" rx="6" fill="#faf9f5"/>
+        <rect x="676" y="248" width="216" height="96" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <text x="688" y="268" font-family="'Geist Mono', ui-monospace, monospace" font-size="8" font-weight="500" letter-spacing="0.1em" fill="#6b675e">EP DISPATCH &amp; MLP</text>
+        <text x="688" y="290" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#1f1e1c">专家并行分发与前向计算</text>
+        <text x="688" y="314" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#4e4b45">DeepEP / Flex 分发 · 分块回放</text>
+        <text x="688" y="332" font-family="'Geist Mono', ui-monospace, monospace" font-size="8.5" fill="#6b675e">ChunkedRouterReplay</text>
+
+        <!-- N8: Backward Recompute Replay -->
+        <rect x="676" y="392" width="216" height="96" rx="6" fill="#faf9f5"/>
+        <rect x="676" y="392" width="216" height="96" rx="6" fill="rgba(31,30,28,0.04)" stroke="#4e4b45" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="688" y="412" font-family="'Geist Mono', ui-monospace, monospace" font-size="8" font-weight="500" letter-spacing="0.1em" fill="#6b675e">REPLAY_BACKWARD</text>
+        <text x="688" y="434" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#1f1e1c">激活重计算反向回放</text>
+        <text x="688" y="456" font-family="'Geist Mono', ui-monospace, monospace" font-size="8.5" fill="#4e4b45">replay_backward_list.pop(0)</text>
+        <text x="688" y="476" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#4e4b45">断言前反向消费严格配对</text>
+
+        <!-- Bottom Legend Strip -->
+        <line x1="24" y1="524" x2="936" y2="524" stroke="#d4cfc4" stroke-width="1"/>
+        <line x1="36" y1="548" x2="68" y2="548" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#moe-r3-rollout-trainer-pipeline-arrow)"/>
+        <text x="76" y="552" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#4e4b45">引擎内部数据流</text>
+
+        <line x1="196" y1="548" x2="228" y2="548" stroke="#2b4c7e" stroke-width="1.4" marker-end="url(#moe-r3-rollout-trainer-pipeline-arrow-link)"/>
+        <text x="236" y="552" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#2b4c7e">跨阶段索引传输与 4D 切分</text>
+
+        <line x1="420" y1="548" x2="452" y2="548" stroke="#a64b2c" stroke-width="1.5" marker-end="url(#moe-r3-rollout-trainer-pipeline-arrow-accent)"/>
+        <text x="460" y="552" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#a64b2c">回放注入核心路径</text>
+
+        <line x1="596" y1="548" x2="628" y2="548" stroke="#4e4b45" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#moe-r3-rollout-trainer-pipeline-arrow)"/>
+        <text x="636" y="552" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#4e4b45">激活重计算 FIFO 缓存队列</text>
+      </svg>
