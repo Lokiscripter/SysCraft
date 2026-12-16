@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 548" width="960" height="548" role="img" aria-labelledby="m4-opt-title m4-opt-desc" id="m4-rl-optimizer-triad-root">
+  <title id="m4-opt-title">3T FP4 在线 RL 与 MOPD 的三类底层数值失稳机制与修复路径</title>
+  <desc id="m4-opt-desc">对比 MiniMax-M4 在 3T 规模 FP4 在线 RL 与半异步 MOPD 中遇到的三类数值失稳机制：FP4 亚网格更新死区、LM Head 未采样词表残差放大、以及 Muon 归一化动量过冲，并列出各自修复手段与工程边界。</desc>
+  <defs>
+    <style>
+      #m4-rl-optimizer-triad-root {
+        color: #1f1e1c;
+        font-family: 'Inter', 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+      }
+      .mono {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+    </style>
+    <marker id="m4-opt-arrow-terracotta" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+    </marker>
+    <marker id="m4-opt-arrow-blue" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+    </marker>
+    <marker id="m4-opt-arrow-green" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2d6a4f"/>
+    </marker>
+  </defs>
+
+  <!-- Opaque warm-alabaster canvas background for light & dark mode -->
+  <rect x="0" y="0" width="960" height="548" rx="10" fill="#faf9f5"/>
+
+  <!-- Top Header Banner -->
+  <rect x="24" y="20" width="912" height="60" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <rect x="38" y="31" width="186" height="16" rx="3" fill="none" stroke="#1f1e1c" stroke-width="0.9" stroke-opacity="0.32"/>
+  <text x="131" y="42" fill="#4e4b45" font-size="8.5" class="mono" text-anchor="middle" letter-spacing="0.06em">NUMERICAL STABILITY TRIAD</text>
+  <text x="240" y="44" fill="#1f1e1c" font-size="14" font-weight="600">3T FP4 在线 RL 与 MOPD：三类底层数值失稳机制及定点修复</text>
+  <text x="38" y="67" fill="#4e4b45" font-size="11.5">在线策略闭环缺少离线 SFT 的恢复梯度。预训练中被大 batch 掩盖的量化死区、尾词残差与动量惯性，都会在步间滚雪球放大。</text>
+
+  <!-- ==================== COLUMN 1: FP4 SUB-GRID DEADZONE ==================== -->
+  <rect x="24" y="96" width="290" height="384" rx="8" fill="#ffffff" stroke="#d9c4bc" stroke-width="1.2"/>
+  <!-- Header strip (single clean top-rounded path) -->
+  <path d="M24,104 a8,8 0 0 1 8,-8 h274 a8,8 0 0 1 8,8 v44 h-290 z" fill="#a64b2c" fill-opacity="0.08"/>
+  <line x1="24" y1="148" x2="314" y2="148" stroke="#d9c4bc" stroke-width="1"/>
+  <rect x="36" y="106" width="142" height="15" rx="3" fill="none" stroke="#a64b2c" stroke-width="0.9" stroke-opacity="0.55"/>
+  <text x="107" y="116.5" fill="#a64b2c" font-size="8" class="mono" text-anchor="middle" letter-spacing="0.05em">01 · ROUTED MoE (FP4)</text>
+  <text x="36" y="138" fill="#1f1e1c" font-size="13" font-weight="600">FP4 亚网格更新死区</text>
+
+  <!-- Trigger Box -->
+  <rect x="36" y="160" width="266" height="66" rx="6" fill="#faf9f5" stroke="#e2ddd2" stroke-width="1"/>
+  <text x="46" y="177" fill="#6b675e" font-size="9.5" font-weight="600">触发条件</text>
+  <text x="46" y="196" fill="#1f1e1c" font-size="11">RL 学习率极小，单步 FP32 主权重增量</text>
+  <text x="46" y="214" fill="#a64b2c" font-size="11" class="mono">|Δw| &lt; 0.5 × Δ_FP4 (量化桶半宽)</text>
+
+  <line x1="169" y1="226" x2="169" y2="246" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#m4-opt-arrow-terracotta)"/>
+
+  <!-- Failure Mode Box -->
+  <rect x="36" y="248" width="266" height="66" rx="6" fill="#a64b2c" fill-opacity="0.05" stroke="#d9c4bc" stroke-width="1"/>
+  <text x="46" y="265" fill="#a64b2c" font-size="9.5" font-weight="600">失稳后果</text>
+  <text x="46" y="284" fill="#1f1e1c" font-size="11">若从预量化权重冷启动，384 个专家</text>
+  <text x="46" y="302" fill="#1f1e1c" font-size="11">码字几乎不翻转，Rollout 策略停滞。</text>
+
+  <line x1="169" y1="314" x2="169" y2="334" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#m4-opt-arrow-terracotta)"/>
+
+  <!-- Fix Box -->
+  <rect x="36" y="336" width="266" height="74" rx="6" fill="#f2efe7" stroke="#c8c1b4" stroke-width="1"/>
+  <text x="46" y="353" fill="#1f1e1c" font-size="9.5" font-weight="600">M4 定点修复</text>
+  <text x="46" y="372" fill="#1f1e1c" font-size="11">1. 高精度 SFT 主权重初始化，保留余量</text>
+  <text x="46" y="390" fill="#1f1e1c" font-size="11">2. FP4 同步期启用随机舍入 (SR)，</text>
+  <text x="58" y="404" fill="#4e4b45" font-size="10.5">使期望 E[SR(w + Δw)] = w + Δw</text>
+
+  <!-- Boundary Footer -->
+  <text x="36" y="432" fill="#6b675e" font-size="9.5" font-weight="600">工程边界</text>
+  <text x="36" y="449" fill="#4e4b45" font-size="10.5">SR 会引入零均值舍入抖动。M4 按领域</text>
+  <text x="36" y="465" fill="#4e4b45" font-size="10.5">实测增益独立开关，而非全局硬开。</text>
+
+  <!-- ==================== COLUMN 2: ADAMW EPSILON NOISE GATE ==================== -->
+  <rect x="335" y="96" width="290" height="384" rx="8" fill="#ffffff" stroke="#c2cedf" stroke-width="1.2"/>
+  <!-- Header strip -->
+  <path d="M335,104 a8,8 0 0 1 8,-8 h274 a8,8 0 0 1 8,8 v44 h-290 z" fill="#2b4c7e" fill-opacity="0.08"/>
+  <line x1="335" y1="148" x2="625" y2="148" stroke="#c2cedf" stroke-width="1"/>
+  <rect x="347" y="106" width="176" height="15" rx="3" fill="none" stroke="#2b4c7e" stroke-width="0.9" stroke-opacity="0.55"/>
+  <text x="435" y="116.5" fill="#2b4c7e" font-size="8" class="mono" text-anchor="middle" letter-spacing="0.05em">02 · LM HEAD / EMBED / NORM</text>
+  <text x="347" y="138" fill="#1f1e1c" font-size="13" font-weight="600">未采样词表残差被极小 ε 放大</text>
+
+  <!-- Trigger Box -->
+  <rect x="347" y="160" width="266" height="66" rx="6" fill="#faf9f5" stroke="#e2ddd2" stroke-width="1"/>
+  <text x="357" y="177" fill="#6b675e" font-size="9.5" font-weight="600">触发条件</text>
+  <text x="357" y="196" fill="#1f1e1c" font-size="11">每位置仅 1 个采样词获直接监督，其余</text>
+  <text x="357" y="214" fill="#2b4c7e" font-size="11" class="mono">~200K 行受残差 A_t·π(k)·h_t</text>
+
+  <line x1="480" y1="226" x2="480" y2="246" stroke="#2b4c7e" stroke-width="1.4" marker-end="url(#m4-opt-arrow-blue)"/>
+
+  <!-- Failure Mode Box -->
+  <rect x="347" y="248" width="266" height="66" rx="6" fill="#2b4c7e" fill-opacity="0.05" stroke="#c2cedf" stroke-width="1"/>
+  <text x="357" y="265" fill="#2b4c7e" font-size="9.5" font-weight="600">失稳后果</text>
+  <text x="357" y="284" fill="#1f1e1c" font-size="11">沿用预训练 ε = 1e-15，残差除以自身</text>
+  <text x="357" y="302" fill="#1f1e1c" font-size="11">RMS 变满额步长，诱发漂移与复读循环。</text>
+
+  <line x1="480" y1="314" x2="480" y2="334" stroke="#2b4c7e" stroke-width="1.4" marker-end="url(#m4-opt-arrow-blue)"/>
+
+  <!-- Fix Box -->
+  <rect x="347" y="336" width="266" height="74" rx="6" fill="#f2efe7" stroke="#c8c1b4" stroke-width="1"/>
+  <text x="357" y="353" fill="#1f1e1c" font-size="9.5" font-weight="600">M4 定点修复</text>
+  <text x="357" y="372" fill="#1f1e1c" font-size="11">将 AdamW ε 上调至约 1e-7：</text>
+  <text x="357" y="390" fill="#1f1e1c" font-size="11">• √v ≪ ε 时由 ε 压制低幅值残差</text>
+  <text x="357" y="404" fill="#4e4b45" font-size="10.5">• √v ≫ ε 时保持正常自适应步长</text>
+
+  <!-- Boundary Footer -->
+  <text x="347" y="432" fill="#6b675e" font-size="9.5" font-weight="600">工程边界</text>
+  <text x="347" y="449" fill="#4e4b45" font-size="10.5">ε 窗口必须落在残差噪声与真实信号之间。</text>
+  <text x="347" y="465" fill="#4e4b45" font-size="10.5">设得过大将压制罕见语法/工具 token 更新。</text>
+
+  <!-- ==================== COLUMN 3: MUON MOMENTUM OVERSHOOT ==================== -->
+  <rect x="646" y="96" width="290" height="384" rx="8" fill="#ffffff" stroke="#bfd6ca" stroke-width="1.2"/>
+  <!-- Header strip -->
+  <path d="M646,104 a8,8 0 0 1 8,-8 h274 a8,8 0 0 1 8,8 v44 h-290 z" fill="#2d6a4f" fill-opacity="0.08"/>
+  <line x1="646" y1="148" x2="936" y2="148" stroke="#bfd6ca" stroke-width="1"/>
+  <rect x="658" y="106" width="168" height="15" rx="3" fill="none" stroke="#2d6a4f" stroke-width="0.9" stroke-opacity="0.55"/>
+  <text x="742" y="116.5" fill="#2d6a4f" font-size="8" class="mono" text-anchor="middle" letter-spacing="0.05em">03 · MUON 2D TRUNK (MOPD)</text>
+  <text x="658" y="138" fill="#1f1e1c" font-size="13" font-weight="600">归一化动量过冲与偏置放大</text>
+
+  <!-- Trigger Box -->
+  <rect x="658" y="160" width="266" height="66" rx="6" fill="#faf9f5" stroke="#e2ddd2" stroke-width="1"/>
+  <text x="668" y="177" fill="#6b675e" font-size="9.5" font-weight="600">触发条件</text>
+  <text x="668" y="196" fill="#1f1e1c" font-size="11">Newton-Schulz 固定每步谱范数。半异步</text>
+  <text x="668" y="214" fill="#2d6a4f" font-size="11" class="mono">g_s = μ_signal + μ_bias + ξ_s</text>
+
+  <line x1="791" y1="226" x2="791" y2="246" stroke="#2d6a4f" stroke-width="1.4" marker-end="url(#m4-opt-arrow-green)"/>
+
+  <!-- Failure Mode Box -->
+  <rect x="658" y="248" width="266" height="66" rx="6" fill="#2d6a4f" fill-opacity="0.05" stroke="#bfd6ca" stroke-width="1"/>
+  <text x="668" y="265" fill="#2d6a4f" font-size="9.5" font-weight="600">失稳后果</text>
+  <text x="668" y="284" fill="#1f1e1c" font-size="11">β = 0.95 压低噪声底噪反放大弱偏置，</text>
+  <text x="668" y="302" fill="#1f1e1c" font-size="11">且强惯性叠加异步滞后触发不可逆过冲。</text>
+
+  <line x1="791" y1="314" x2="791" y2="334" stroke="#2d6a4f" stroke-width="1.4" marker-end="url(#m4-opt-arrow-green)"/>
+
+  <!-- Fix Box -->
+  <rect x="658" y="336" width="266" height="74" rx="6" fill="#f2efe7" stroke="#c8c1b4" stroke-width="1"/>
+  <text x="668" y="353" fill="#1f1e1c" font-size="9.5" font-weight="600">M4 定点修复</text>
+  <text x="668" y="372" fill="#1f1e1c" font-size="11">Muon 动量由 β = 0.95 降至 0.80：</text>
+  <text x="668" y="390" fill="#1f1e1c" font-size="11">• Nesterov 当前步方差能量达 74.0%</text>
+  <text x="668" y="404" fill="#4e4b45" font-size="10.5">• 100 步噪声位移缩至 0.464×（实测）</text>
+
+  <!-- Boundary Footer -->
+  <text x="658" y="432" fill="#6b675e" font-size="9.5" font-weight="600">工程边界</text>
+  <text x="658" y="449" fill="#4e4b45" font-size="10.5">稳态 logprob gap 由 -0.060 缩至 -0.048。</text>
+  <text x="658" y="465" fill="#4e4b45" font-size="10.5">继续降至 β = 0.50（方差占比 96.4%）无增益。</text>
+
+  <!-- Bottom Takeaway Bar -->
+  <rect x="24" y="494" width="912" height="36" rx="6" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <text x="480" y="516" fill="#1f1e1c" font-size="11.5" font-weight="500" text-anchor="middle">共性结论：低精度步长下限、自适应归一化底噪与正交化动量记忆，必须按在线 RL 的稀疏低信噪比重新标定，不能照搬预训练超参。</text>
+</svg>
