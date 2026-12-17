@@ -69,6 +69,17 @@ export function AboutView({ onOpenColumn }: AboutViewProps) {
                 </a>
               </div>
               <div className="aside-kv-row">
+                <span className="aside-k">评论与讨论</span>
+                <a
+                  className="aside-v inline-link"
+                  href={`${BRAND.githubRepo}/discussions`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  GitHub Discussions
+                </a>
+              </div>
+              <div className="aside-kv-row">
                 <span className="aside-k">交流与勘误</span>
                 <a
                   className="aside-v inline-link"

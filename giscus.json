@@ -1,0 +1,9 @@
+{
+  "origins": ["https://syscrafts.dev"],
+  "originsRegex": [
+    "^https://([a-z0-9-]+\\.)?syscrafts\\.workers\\.dev$",
+    "^http://localhost:[0-9]+$",
+    "^http://127\\.0\\.0\\.1:[0-9]+$"
+  ],
+  "defaultCommentOrder": "oldest"
+}

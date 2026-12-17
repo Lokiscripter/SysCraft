@@ -1526,6 +1526,73 @@
   color: var(--ink-primary);
 }
 
+/* Article Comments (Giscus / GitHub Discussions) */
+.reader-comments {
+  margin-top: 48px;
+  padding-top: 32px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.reader-comments-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 20px;
+}
+
+.reader-comments-heading-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.reader-comments-title {
+  font-size: var(--text-heading);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+  color: var(--ink-primary);
+}
+
+.reader-comments-desc {
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+  line-height: 1.55;
+}
+
+.reader-comments-link {
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.reader-comments-host {
+  min-height: 160px;
+}
+
+.reader-comments .giscus,
+.reader-comments .giscus-frame {
+  width: 100%;
+  border: 0;
+  color-scheme: light;
+}
+
+[data-theme='dark'] .reader-comments .giscus,
+[data-theme='dark'] .reader-comments .giscus-frame {
+  color-scheme: dark;
+}
+
+.reader-comments-fallback {
+  padding: 16px 18px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-subtle);
+  font-size: var(--text-sm);
+  color: var(--ink-secondary);
+  line-height: 1.65;
+}
+
 /* Floating Back-to-Top Capsule with Reading Progress Ring */
 .floating-top-btn {
   position: fixed;

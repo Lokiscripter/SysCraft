@@ -3,7 +3,11 @@
 > 日拱一卒，打磨大规模 AI 系统的工程手艺。
 > *Engineering notes on AI Systems, Post-Training & Scaling.*
 
-面向长期经营的 AI 系统工程个人空间与纯 Markdown 知识库（线上地址：[syscrafts.dev](https://syscrafts.dev)）。采用暖纸陶土色视觉规范（含暖黑暗黑模式）、个人主页导览 + 三栏沉浸式阅读器（左可折叠目录树 + 中 `840px` 宽正文区 + 右粘性大纲），并支持按文章关键词（`keywords`）检索筛选与 RSS 订阅（`/rss.xml`）。
+**在线阅读**：[https://syscrafts.dev](https://syscrafts.dev) · **RSS 订阅**：[https://syscrafts.dev/rss.xml](https://syscrafts.dev/rss.xml) · **评论与交流**：[GitHub Discussions](https://github.com/Lokiscripter/SysCraft/discussions)
+
+---
+
+**Syscrafts** 是面向长期维护的 AI 系统工程开源知识库与静态阅读站点，所有内容均以纯 Markdown + 就近图片资产组织。站点提供个人主页导览、三栏沉浸式阅读器（左可折叠目录树 + 中 `860px` 宽正文区 + 右粘性大纲）、亮/暗暖色调阅读主题、关键词筛选、`⌘K` 全站检索、构建期 RSS（`/rss.xml`）以及基于 [Giscus](https://giscus.app) + GitHub Discussions 的文末评论与表态。
 
 ## 内容栏目与目录
 
@@ -51,10 +55,10 @@ npm run lint         # 运行代码静态检查
 npm run deploy       # 构建并通过 Cloudflare cf CLI 部署静态资源到 Workers Static Assets
 ```
 
-生产环境托管于 **Cloudflare Workers Static Assets**（见 [`cloudflare.config.ts`](./cloudflare.config.ts) 与 [`public/_headers`](./public/_headers)），在 Cloudflare Dashboard 的 **Workers Builds** 中关联本仓库并设置 Build command 为 `npm run build`、Deploy command 为 `npx cf deploy ./dist` 即可随 `git push` 自动发布至 `https://syscrafts.dev`。
+生产环境托管于 **Cloudflare Workers Static Assets**（见 [`cloudflare.config.ts`](./cloudflare.config.ts) 与 [`public/_headers`](./public/_headers)），在 Cloudflare Dashboard 的 **Workers Builds** 中关联本仓库并设置 Build command 为 `npm run build`、Deploy command 为 `npx --yes cf deploy ./dist` 即可随 `git push` 自动发布至 [https://syscrafts.dev](https://syscrafts.dev)。
 
-## 品牌与 Agent 协作资产
+## 设计系统与致谢
 
-- 品牌规范：[BRAND.md](./BRAND.md)
-- AI Agent 协作规范与技能：[AGENTS.md](./AGENTS.md) · [`.agents/`](./.agents/)（兼容 DeepSeek Harness / Antigravity / Codex）
-- Open Artifact 设计系统：`designs/syscraft-design-system/`
+- 视觉设计系统基于开源项目 **[Open Artifacts](https://github.com/openartifactsai/open-artifacts)** 构建，设计资产保存在 [`designs/syscraft-design-system/`](./designs/syscraft-design-system/)。
+- 评论与表态由 **[Giscus](https://giscus.app)** 驱动，数据直接托管在本仓库的 [GitHub Discussions](https://github.com/Lokiscripter/SysCraft/discussions)。
+- 仓库内的 Agent 协作规范与工作流见 [`AGENTS.md`](./AGENTS.md) 与 [`.agents/`](./.agents/)。

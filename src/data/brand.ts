@@ -32,6 +32,14 @@ export const BRAND = {
   githubRepoName: 'SysCraft',
 } as const;
 
+export const GISCUS_CONFIG = {
+  repo: 'Lokiscripter/SysCraft',
+  repoId: 'R_kgDOWChjPw',
+  category: 'Announcements',
+  categoryId: 'DIC_kwDOWChjP84DNr6l',
+  discussionsUrl: 'https://github.com/Lokiscripter/SysCraft/discussions',
+} as const;
+
 export const PILLARS: readonly Pillar[] = [
   {
     id: 'model-architecture',

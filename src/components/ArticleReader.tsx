@@ -14,6 +14,7 @@ import { useTocIndicator } from '../lib/useTocIndicator';
 import type { NavTab } from './Header';
 import { DocsSidebar } from './DocsSidebar';
 import { ImageLightbox } from './ImageLightbox';
+import { ArticleComments } from './ArticleComments';
 
 const EMPTY_TOC: TocItem[] = [];
 const RING_RADIUS = 17;
@@ -640,6 +641,12 @@ export function ArticleReader({
                 </div>
               </nav>
             )}
+
+            <ArticleComments
+              key={post.slug}
+              slug={post.slug}
+              onHeightChange={() => scheduleLayoutMeasureRef.current?.()}
+            />
           </article>
 
           {toc.length > 0 && (
