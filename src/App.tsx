@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState, type MouseEvent } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState, type MouseEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { BRAND, type PillarId } from './data/brand';
-import { getPostBySlug } from './data/posts';
+import { getPostBySlug, prefetchPost } from './data/posts';
 import {
   parseCurrentLocationRoute,
   parseRoutePath,
@@ -13,12 +13,28 @@ import {
 } from './lib/router';
 import { Header, type NavTab } from './components/Header';
 import { HomeView } from './components/HomeView';
-import { ColumnsView } from './components/ColumnsView';
-import { ArchiveView } from './components/ArchiveView';
-import { AboutView } from './components/AboutView';
-import { ArticleReader } from './components/ArticleReader';
-import { CommandPalette } from './components/CommandPalette';
 import { Footer } from './components/Footer';
+
+const ColumnsView = lazy(() =>
+  import('./components/ColumnsView').then((m) => ({ default: m.ColumnsView })),
+);
+const ArchiveView = lazy(() =>
+  import('./components/ArchiveView').then((m) => ({ default: m.ArchiveView })),
+);
+const AboutView = lazy(() =>
+  import('./components/AboutView').then((m) => ({ default: m.AboutView })),
+);
+const ArticleReader = lazy(() =>
+  import('./components/ArticleReader').then((m) => ({ default: m.ArticleReader })),
+);
+const CommandPalette = lazy(() =>
+  import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette })),
+);
+
+const INITIAL_ROUTE = resolveInitialRoute();
+if (INITIAL_ROUTE.view === 'post') {
+  prefetchPost(INITIAL_ROUTE.slug);
+}
 
 type ViewTransitionDocument = Document & {
   startViewTransition?: (update: () => void) => { ready: Promise<void> };
@@ -33,7 +49,7 @@ function getInitialTheme(): 'light' | 'dark' {
 }
 
 export function App() {
-  const [route, setRoute] = useState<RouteState>(() => resolveInitialRoute());
+  const [route, setRoute] = useState<RouteState>(INITIAL_ROUTE);
   const [selectedPillar, setSelectedPillar] = useState<PillarId | 'all'>('all');
   const [columnsKeyword, setColumnsKeyword] = useState<string>('');
   const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
@@ -127,6 +143,7 @@ export function App() {
 
   const handleOpenPost = useCallback(
     (slug: string) => {
+      prefetchPost(slug);
       navigate({ view: 'post', slug }, false);
     },
     [navigate],
@@ -223,27 +240,35 @@ export function App() {
 
       <main className="app-main">
         {route.view === 'post' && activePost ? (
-          <ArticleReader
-            key={activePost.slug}
-            post={activePost}
-            onNavigate={handleNavigate}
-            onOpenPost={handleOpenPost}
-            onOpenColumn={handleOpenColumn}
-            onSelectOverview={() => navigate({ view: 'columns', pillar: null })}
-            onSelectKeyword={setColumnsKeyword}
-          />
+          <Suspense fallback={<div className="container" style={{ minHeight: '60vh' }} />}>
+            <ArticleReader
+              key={activePost.slug}
+              post={activePost}
+              onNavigate={handleNavigate}
+              onOpenPost={handleOpenPost}
+              onOpenColumn={handleOpenColumn}
+              onSelectOverview={() => navigate({ view: 'columns', pillar: null })}
+              onSelectKeyword={setColumnsKeyword}
+            />
+          </Suspense>
         ) : route.view === 'columns' ? (
-          <ColumnsView
-            focusPillar={route.pillar}
-            activeKeyword={columnsKeyword}
-            onSelectKeyword={setColumnsKeyword}
-            onOpenPost={handleOpenPost}
-            onSelectOverview={() => navigate({ view: 'columns', pillar: null })}
-          />
+          <Suspense fallback={<div className="container" style={{ minHeight: '60vh' }} />}>
+            <ColumnsView
+              focusPillar={route.pillar}
+              activeKeyword={columnsKeyword}
+              onSelectKeyword={setColumnsKeyword}
+              onOpenPost={handleOpenPost}
+              onSelectOverview={() => navigate({ view: 'columns', pillar: null })}
+            />
+          </Suspense>
         ) : route.view === 'archive' ? (
-          <ArchiveView onOpenPost={handleOpenPost} />
+          <Suspense fallback={<div className="container" style={{ minHeight: '60vh' }} />}>
+            <ArchiveView onOpenPost={handleOpenPost} />
+          </Suspense>
         ) : route.view === 'about' ? (
-          <AboutView onOpenColumn={handleOpenColumn} />
+          <Suspense fallback={<div className="container" style={{ minHeight: '60vh' }} />}>
+            <AboutView onOpenColumn={handleOpenColumn} />
+          </Suspense>
         ) : (
           <HomeView
             selectedPillar={selectedPillar}
@@ -257,13 +282,15 @@ export function App() {
       <Footer onNavigate={handleNavigate} wide={isDocsMode} />
 
       {paletteOpen && (
-        <CommandPalette
-          open={paletteOpen}
-          onClose={() => setPaletteOpen(false)}
-          onOpenPost={handleOpenPost}
-          onOpenColumn={handleOpenColumn}
-          onSelectKeyword={handleJumpKeyword}
-        />
+        <Suspense fallback={null}>
+          <CommandPalette
+            open={paletteOpen}
+            onClose={() => setPaletteOpen(false)}
+            onOpenPost={handleOpenPost}
+            onOpenColumn={handleOpenColumn}
+            onSelectKeyword={handleJumpKeyword}
+          />
+        </Suspense>
       )}
     </div>
   );

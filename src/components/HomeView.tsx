@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowRight } from './Icons';
+import { ArrowRight, Eye } from './Icons';
 import { BRAND, PILLARS, PILLAR_MAP, type PillarId } from '../data/brand';
 import {
   ALL_POSTS,
   formatDisplayDate,
   getKeywordsForPosts,
   getPostsByCategory,
-  prefetchMarkdownEngine,
+  prefetchPost,
   type Post,
 } from '../data/posts';
 import { useHoverTracker } from '../lib/useHoverTracker';
+import { formatViewCount, useAllPostViews } from '../lib/views';
 import { KeywordSelect } from './KeywordSelect';
 import { SystemsSchematic } from './SystemsSchematic';
 
@@ -40,6 +41,7 @@ export function HomeView({
   const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [indicator, setIndicator] = useState({ left: 0, width: 0, ready: false });
   const [selectedKeyword, setSelectedKeyword] = useState<string>('');
+  const viewsMap = useAllPostViews();
   const { indicatorRef: listHoverRef, onItemEnter: onRowEnter, onListLeave } = useHoverTracker();
 
   const updateIndicator = useCallback(() => {
@@ -127,8 +129,8 @@ export function HomeView({
                   type="button"
                   id="hero-read-featured"
                   className="primary-action"
-                  onPointerEnter={prefetchMarkdownEngine}
-                  onFocus={prefetchMarkdownEngine}
+                  onPointerEnter={() => prefetchPost(latestPost.slug)}
+                  onFocus={() => prefetchPost(latestPost.slug)}
                   onClick={() => onOpenPost(latestPost.slug)}
                 >
                   <span>阅读最新文章</span>
@@ -217,7 +219,7 @@ export function HomeView({
         {leadPost && (
           <article
             className="featured-band"
-            onPointerEnter={prefetchMarkdownEngine}
+            onPointerEnter={() => prefetchPost(leadPost.slug)}
             onClick={() => onOpenPost(leadPost.slug)}
           >
             <div className="featured-main">
@@ -227,6 +229,15 @@ export function HomeView({
                 <time dateTime={leadPost.date}>{formatDisplayDate(leadPost.date)}</time>
                 <span className="meta-sep" aria-hidden="true">·</span>
                 <span>约 {leadPost.readingMinutes} 分钟</span>
+                {viewsMap !== null && (
+                  <>
+                    <span className="meta-sep" aria-hidden="true">·</span>
+                    <span className="meta-views" title={`阅读量 ${viewsMap[leadPost.slug] ?? 0}`}>
+                      <Eye size={13} strokeWidth={1.85} aria-hidden="true" />
+                      <span>{formatViewCount(viewsMap[leadPost.slug] ?? 0)}</span>
+                    </span>
+                  </>
+                )}
                 {leadPost.keywords.length > 0 && (
                   <>
                     <span className="meta-sep" aria-hidden="true">·</span>
@@ -262,11 +273,11 @@ export function HomeView({
                 className="article-row stagger-item"
                 style={{ ['--stagger-index' as string]: idx }}
                 onPointerEnter={(e) => {
-                  prefetchMarkdownEngine();
+                  prefetchPost(post.slug);
                   onRowEnter(e.currentTarget);
                 }}
                 onFocus={(e) => {
-                  prefetchMarkdownEngine();
+                  prefetchPost(post.slug);
                   onRowEnter(e.currentTarget);
                 }}
                 onClick={() => onOpenPost(post.slug)}
@@ -284,6 +295,12 @@ export function HomeView({
                   <span className="meta-pillar">{PILLAR_MAP[post.category].shortName}</span>
                   {post.keywords[0] && <span>{post.keywords[0]}</span>}
                   <span>{post.readingMinutes} min</span>
+                  {viewsMap !== null && (
+                    <span className="meta-views" title={`阅读量 ${viewsMap[post.slug] ?? 0}`}>
+                      <Eye size={13} strokeWidth={1.85} aria-hidden="true" />
+                      <span>{formatViewCount(viewsMap[post.slug] ?? 0)}</span>
+                    </span>
+                  )}
                   <ArrowRight size={15} strokeWidth={1.75} className="row-arrow" aria-hidden="true" />
                 </span>
               </button>

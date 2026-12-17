@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ChevronRight, X } from './Icons';
 import { PILLARS, type PillarId } from '../data/brand';
-import { ALL_KEYWORDS, ALL_POSTS, getPostsByCategory, prefetchMarkdownEngine } from '../data/posts';
+import { ALL_KEYWORDS, ALL_POSTS, getPostsByCategory, prefetchPost } from '../data/posts';
 
 interface DocsSidebarProps {
   activeSlug: string | null;
@@ -94,8 +94,8 @@ export function DocsSidebar({
                               type="button"
                               className={`sidebar-post-btn${isActive ? ' is-active' : ''}`}
                               aria-current={isActive ? 'page' : undefined}
-                              onPointerEnter={prefetchMarkdownEngine}
-                              onFocus={prefetchMarkdownEngine}
+                              onPointerEnter={() => prefetchPost(post.slug)}
+                              onFocus={() => prefetchPost(post.slug)}
                               onClick={() => {
                                 onOpenPost(post.slug);
                                 if (closeOnSelect) onCloseMobile();

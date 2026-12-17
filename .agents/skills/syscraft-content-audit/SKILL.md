@@ -19,7 +19,7 @@ description: 对 SysCraft 中 content/ 目录下的 Markdown 文章、配图与�
 - `keywords` 是否存在仅大小写或空格差异的重复词
 - 文章内所有相对图片路径（`./assets/...` 或 `../...`）对应文件是否真实存在
 - 文章内 ```` ```interactive ```` 代码块引用的相对 `.html` 路径是否存在于 `content/<pillar>/assets/` 下（标记已引用，避免误报 `[ORPHAN-ASSET]`）
-- `assets/` 中是否存在未被引用的孤儿资产（图片或 `.html`）、非法文件名（非 ASCII/含空格）、不支持扩展名或超限体积（图片 `> 300 KB` 警告、`> 500 KB` 阻断；交互式 `.html` `> 200 KB` 警告、`> 400 KB` 阻断）
+- `assets/` 中是否存在未被引用的孤儿资产（图片或 `.html`）、非法文件名（非 ASCII/含空格）、不支持扩展名或超限体积（普通位图 `> 300 KB` 警告、`> 500 KB` 阻断；GIF `> 200 KB` 警告；SVG `> 100 KB` 警告；交互式 `.html` `> 200 KB` 警告、`> 400 KB` 阻断）
 - 正文是否误含 `# H1` 标题或空 `alt` 图片 `![]()`
 - 正文内 ```` ```mermaid ```` 代码块是否非空、首个有效图表关键字是否合法（跳过 `%%` 注释与 `---` 初始化指令），以及是否含原始 `<script>` 或 `<div>`/`<span>` HTML 标签
 
@@ -206,6 +206,12 @@ for (const pillar of PILLARS) {
       if (INTERACTIVE_EXTS.test(f)) {
         if (kb > 400) issues.push(`[INTERACTIVE-SIZE] ${full}: ${kb.toFixed(0)} KB（超过 400 KB 上限）`);
         else if (kb > 200) issues.push(`[INTERACTIVE-WARN] ${full}: ${kb.toFixed(0)} KB（建议控制在 120 KB 以内，超过 200 KB 警告）`);
+      } else if (/\.gif$/i.test(f)) {
+        if (kb > 500) issues.push(`[ASSET-SIZE] ${full}: ${kb.toFixed(0)} KB（超过 500 KB 上限）`);
+        else if (kb > 200) issues.push(`[GIF-WARN] ${full}: ${kb.toFixed(0)} KB（动图建议压成动画 WebP < 150 KB 或改用交互式 HTML）`);
+      } else if (/\.svg$/i.test(f)) {
+        if (kb > 500) issues.push(`[ASSET-SIZE] ${full}: ${kb.toFixed(0)} KB（超过 500 KB 上限）`);
+        else if (kb > 100) issues.push(`[SVG-WARN] ${full}: ${kb.toFixed(0)} KB（SVG 建议控制在 80 KB 以内，清理多余元数据）`);
       } else {
         if (kb > 500) issues.push(`[ASSET-SIZE] ${full}: ${kb.toFixed(0)} KB（超过 500 KB 上限）`);
         else if (kb > 300) issues.push(`[ASSET-WARN] ${full}: ${kb.toFixed(0)} KB（建议压到 200 KB 以内）`);
@@ -352,17 +358,22 @@ if (issues.length === 0) {
 
 在自动巡检通过后，针对新增或修改的文章快速复核：
 1. **首关键词质量**：`keywords[0]` 是否最能代表文章主题（决定列表页主标签观感）。
-2. **SVG 暗黑模式可读性**：若新增 SVG 图，确认根元素有显式浅色背景填充，非透明黑字。
-3. **Mermaid 亮/暗双模式渲染**：若正文包含 ```` ```mermaid ```` 图表，在本地预览（`npm run dev` / `npm run preview`）或无头浏览器中切换亮/暗模式，确认无 Mermaid 报错 SVG、标签清晰可读且无文字裁切。
-4. **交互式 HTML 实验台核验**：若正文包含 ```` ```interactive ```` 演示，在本地预览或无头浏览器中切换亮/暗模式并打开「展开全屏」弹窗，确认主题实时同步、自动高度缩放无双滚动条、正文窄栏（~`700px`）与全屏模式（`94vw`）布局均无重叠裁切、控制台零报错，且源码中不含任何内部项目名、私有路径或敏感标识。
-5. **语调检查**：确认无「第一性原理」「彻底讲透」等浮夸措辞。
+2. **Slug 稳定性**：确认未随意修改已发布文章的文件名（否则会破坏 `/post/<slug>` 永久链接、Giscus 评论绑定与 D1 阅读量计数）。
+3. **SVG 暗黑模式可读性**：若新增 SVG 图，确认根元素有显式浅色背景填充与 `viewBox` + `width`/`height`，非透明黑字。
+4. **Mermaid 亮/暗双模式渲染**：若正文包含 ```` ```mermaid ```` 图表，在本地预览（`npm run dev` / `npm run preview`）或无头浏览器中切换亮/暗模式，确认无 Mermaid 报错 SVG、标签清晰可读且无文字裁切。
+5. **交互式 HTML 实验台核验**：若正文包含 ```` ```interactive ```` 演示，在本地预览或无头浏览器中切换亮/暗模式并打开「展开全屏」弹窗，确认主题实时同步、自动高度缩放无双滚动条、正文窄栏（~`700px`）与全屏模式（`94vw`）布局均无重叠裁切、控制台零报错。
+6. **公开仓库脱敏与语调检查**：确认全篇 Markdown、代码注释、SVG 与 HTML 不含内部项目代号、私有路径或敏感凭据，且无「第一性原理」「彻底讲透」等浮夸措辞。
 
 ---
 
-## Step 3：运行最终构建门禁
+## Step 3：运行最终构建与首屏体积门禁
 
 ```bash
 npm run lint && npm run build
 ```
 
-向用户汇总巡检结果：列出已修复项、仍需作者确认的建议项以及构建状态。
+构建完成后顺带核查首屏主包体积预算，防止文章正文或重型依赖被意外打入首页主包：
+- `dist/assets/index-*.js`：`gzip < 130 KB`
+- `dist/assets/index-*.css`：`gzip < 10 KB`
+
+向用户汇总巡检结果：列出已修复项、仍需作者确认的建议项、主包体积与构建状态。

@@ -22,7 +22,9 @@ function isFilePreview(): boolean {
 export function ArticleComments({ slug, onHeightChange }: ArticleCommentsProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const onHeightChangeRef = useRef(onHeightChange);
-  onHeightChangeRef.current = onHeightChange;
+  useEffect(() => {
+    onHeightChangeRef.current = onHeightChange;
+  }, [onHeightChange]);
 
   const offlinePreview = isFilePreview();
 

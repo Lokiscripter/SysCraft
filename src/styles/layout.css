@@ -699,6 +699,19 @@
   user-select: none;
 }
 
+.meta-views {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.meta-views svg {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
 .featured-title {
   font-size: var(--text-heading);
   font-weight: 600;

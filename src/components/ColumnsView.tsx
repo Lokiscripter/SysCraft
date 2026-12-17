@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { PanelLeft } from './Icons';
+import '../styles/reader.css';
+import { Eye, PanelLeft } from './Icons';
 import { PILLARS, type PillarId } from '../data/brand';
-import { ALL_KEYWORDS, formatDisplayDate, getPostsByCategory, prefetchMarkdownEngine } from '../data/posts';
+import { ALL_KEYWORDS, formatDisplayDate, getPostsByCategory, prefetchPost } from '../data/posts';
 import { useTocIndicator } from '../lib/useTocIndicator';
+import { formatViewCount, useAllPostViews } from '../lib/views';
 import { DocsSidebar } from './DocsSidebar';
 import { KeywordSelect } from './KeywordSelect';
 
@@ -22,6 +24,7 @@ export function ColumnsView({
   onSelectOverview,
 }: ColumnsViewProps) {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const viewsMap = useAllPostViews();
   const [activeSection, setActiveSection] = useState<PillarId>(focusPillar ?? PILLARS[0].id);
   const activeSectionRef = useRef<PillarId>(focusPillar ?? PILLARS[0].id);
   const { listRef: tocListRef, railRef: tocRailRef } = useTocIndicator(activeSection);
@@ -212,14 +215,23 @@ export function ColumnsView({
                           key={post.slug}
                           type="button"
                           className="compact-post-item"
-                          onPointerEnter={prefetchMarkdownEngine}
-                          onFocus={prefetchMarkdownEngine}
+                          onPointerEnter={() => prefetchPost(post.slug)}
+                          onFocus={() => prefetchPost(post.slug)}
                           onClick={() => onOpenPost(post.slug)}
                         >
                           <div className="meta-line tabular">
                             <time dateTime={post.date}>{formatDisplayDate(post.date)}</time>
                             <span className="meta-sep" aria-hidden="true">·</span>
                             <span>约 {post.readingMinutes} 分钟</span>
+                            {viewsMap !== null && (
+                              <>
+                                <span className="meta-sep" aria-hidden="true">·</span>
+                                <span className="meta-views" title={`阅读量 ${viewsMap[post.slug] ?? 0}`}>
+                                  <Eye size={13} strokeWidth={1.85} aria-hidden="true" />
+                                  <span>{formatViewCount(viewsMap[post.slug] ?? 0)}</span>
+                                </span>
+                              </>
+                            )}
                             {post.keywords.length > 0 && (
                               <>
                                 <span className="meta-sep" aria-hidden="true">·</span>

@@ -22,3 +22,11 @@
    - 规避 `npm/cli#4828` 导致 Windows 平台 `@rolldown/binding-win32-x64-msvc` 等 optionalDependencies 丢失、破坏本地 `npm run dev` 的问题。
 4. **移除 `lucide-react` 改用零依赖 `src/components/Icons.tsx`**
    - 规避 Vite 开发期加载 2000+ 图标模块造成的冷启动与 HMR 卡顿；后续新增图标继续在 `Icons.tsx` 手写轻量 SVG。
+5. **构建期 Markdown / KaTeX 预渲染 + 虚拟清单（`scripts/vite-plugin-posts.ts`）**
+   - 早期通过 `import.meta.glob('../../content/**/*.md', { eager: true })` 会把全站文章正文同步打入首页主包（22 篇时已达 `1.35 MB` / `504 KB gzip`，随文章数 $O(N)$ 膨胀），且每次直达文章页还需在浏览器端额外下载 `362 KB`（`109 KB gzip`）的 `marked` + `katex` + `highlight.js` 并同步解析。
+   - 改为构建期编译输出轻量 `virtual:syscrafts-manifest` 与单篇预渲染懒分包（配合 `reader.css` 拆分与 `inter-latin-var.woff2` preload），首页主包降为 `~101 KB gzip` 且恒为 $O(1)$，直达文章页零运行时 Markdown/KaTeX 解析 CPU，同时保持 `VITE_SINGLEFILE=1` 单文件预览兼容。
+6. **文章阅读量采用 Cloudflare D1 + 独立轻量 Worker（`workers/views/index.mjs`）**
+   - 利用 Cloudflare Zone Route（`syscrafts.dev/api/views*`）优先级高于同域名 Custom Domain（`syscrafts.dev`）的特性，主站继续保持纯静态 `syscrafts` Worker（静态资源 0 Worker 调用计费、无需改动现有 Workers Builds `npx --yes cf deploy ./dist` 流水线），而 `/api/views*` 同源直连独立 `syscrafts-views` Worker + D1（`syscrafts-views`，APAC 主库 + 全球自动只读副本，免费 500 万读/天 + 10 万写/天）。
+   - 采用 SQLite `ON CONFLICT DO UPDATE ... RETURNING views` 原子自增 + 机器人 UA 过滤 + 边缘 Cache API 30 分钟 IP/slug 哈希去重 + 列表页单次批量 `GET /api/views`（防 N+1 与刷量）。
+7. **评论与表态接入 Giscus（Public 仓库 `Announcements` 分类）**
+   - 绑定 `Lokiscripter/SysCraft` 的 `Announcements` 分类，采用 `data-mapping="specific"` + `data-term={post.slug}` + `data-strict="1"` + `<meta name="giscus:backlink">` 规范回链与 `giscus.json` 来源白名单；因此已发布文章的 `slug` 需保持永久稳定，不可随意更名。

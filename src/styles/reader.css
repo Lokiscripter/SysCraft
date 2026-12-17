@@ -1482,6 +1482,19 @@
   color: var(--ink-primary);
 }
 
+/* Article End View Count & Updated Meta Strip */
+.reader-end-meta {
+  margin-top: 44px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+}
+
 /* Prev / Next Navigation */
 .reader-pager {
   margin-top: 56px;
@@ -1490,6 +1503,10 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
+}
+
+.reader-end-meta + .reader-pager {
+  margin-top: 24px;
 }
 
 .pager-link {

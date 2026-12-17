@@ -1,6 +1,8 @@
+import { Eye } from './Icons';
 import { PILLAR_MAP } from '../data/brand';
-import { ALL_POSTS, prefetchMarkdownEngine, type Post } from '../data/posts';
+import { ALL_POSTS, prefetchPost, type Post } from '../data/posts';
 import { useHoverTracker } from '../lib/useHoverTracker';
+import { formatViewCount, useAllPostViews } from '../lib/views';
 
 interface ArchiveViewProps {
   onOpenPost: (slug: string) => void;
@@ -9,10 +11,12 @@ interface ArchiveViewProps {
 function ArchiveYearGroup({
   year,
   posts,
+  viewsMap,
   onOpenPost,
 }: {
   year: string;
   posts: Post[];
+  viewsMap: Record<string, number> | null;
   onOpenPost: (slug: string) => void;
 }) {
   const { indicatorRef, onItemEnter, onListLeave } = useHoverTracker();
@@ -30,11 +34,11 @@ function ArchiveYearGroup({
             type="button"
             className="archive-row"
             onPointerEnter={(e) => {
-              prefetchMarkdownEngine();
+              prefetchPost(post.slug);
               onItemEnter(e.currentTarget);
             }}
             onFocus={(e) => {
-              prefetchMarkdownEngine();
+              prefetchPost(post.slug);
               onItemEnter(e.currentTarget);
             }}
             onClick={() => onOpenPost(post.slug)}
@@ -47,6 +51,12 @@ function ArchiveYearGroup({
               <span className="meta-pillar">{PILLAR_MAP[post.category].shortName}</span>
               {post.keywords[0] && <span>{post.keywords[0]}</span>}
               <span>{post.readingMinutes} min</span>
+              {viewsMap !== null && (
+                <span className="meta-views" title={`阅读量 ${viewsMap[post.slug] ?? 0}`}>
+                  <Eye size={13} strokeWidth={1.85} aria-hidden="true" />
+                  <span>{formatViewCount(viewsMap[post.slug] ?? 0)}</span>
+                </span>
+              )}
             </span>
           </button>
         ))}
@@ -56,6 +66,7 @@ function ArchiveYearGroup({
 }
 
 export function ArchiveView({ onOpenPost }: ArchiveViewProps) {
+  const viewsMap = useAllPostViews();
   const byYear = ALL_POSTS.reduce<Record<string, Post[]>>((acc, post) => {
     const year = post.date.slice(0, 4) || '2026';
     if (!acc[year]) acc[year] = [];
@@ -77,6 +88,7 @@ export function ArchiveView({ onOpenPost }: ArchiveViewProps) {
             key={year}
             year={year}
             posts={byYear[year]}
+            viewsMap={viewsMap}
             onOpenPost={onOpenPost}
           />
         ))}

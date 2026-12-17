@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, PanelLeft } from './Icons';
+import 'katex/dist/katex.min.css';
+import '../styles/reader.css';
+import { ArrowUp, Eye, PanelLeft } from './Icons';
 import { PILLAR_MAP, type PillarId } from '../data/brand';
 import {
   ALL_POSTS,
@@ -11,6 +13,7 @@ import {
 import type { RenderedMarkdown, TocItem } from '../lib/markdown';
 import { matchInternalRouteHref } from '../lib/router';
 import { useTocIndicator } from '../lib/useTocIndicator';
+import { formatViewCount, useTrackPostView } from '../lib/views';
 import type { NavTab } from './Header';
 import { DocsSidebar } from './DocsSidebar';
 import { ImageLightbox } from './ImageLightbox';
@@ -117,6 +120,7 @@ export function ArticleReader({
   const activeHeadingRef = useRef<string>(initialHeading);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [lightbox, setLightbox] = useState<LightboxImage | null>(null);
+  const viewCount = useTrackPostView(post.slug);
   const { listRef: tocListRef, railRef: tocRailRef } = useTocIndicator(activeHeading);
 
   // Lazy load & cache rendered Markdown + KaTeX + syntax highlighting
@@ -572,6 +576,15 @@ export function ArticleReader({
                 )}
                 <span className="meta-sep" aria-hidden="true">·</span>
                 <span>约 {post.readingMinutes} 分钟</span>
+                {typeof viewCount === 'number' && (
+                  <>
+                    <span className="meta-sep" aria-hidden="true">·</span>
+                    <span className="meta-views" title={`阅读量 ${viewCount}`}>
+                      <Eye size={13} strokeWidth={1.85} aria-hidden="true" />
+                      <span>{formatViewCount(viewCount)} 次阅读</span>
+                    </span>
+                  </>
+                )}
               </div>
 
               <h1 className="reader-title">{post.title}</h1>
@@ -608,6 +621,17 @@ export function ArticleReader({
             ) : (
               <div className="md-prose" aria-busy="true">
                 <p>正在排版正文与数学公式...</p>
+              </div>
+            )}
+
+            {typeof viewCount === 'number' && (
+              <div className="reader-end-meta tabular" aria-label="文章统计信息">
+                <span className="meta-views">
+                  <Eye size={14} strokeWidth={1.85} aria-hidden="true" />
+                  <span>{formatViewCount(viewCount)} 次阅读</span>
+                </span>
+                <span className="meta-sep" aria-hidden="true">·</span>
+                <span>最后更新于 {formatDisplayDate(post.updated)}</span>
               </div>
             )}
 

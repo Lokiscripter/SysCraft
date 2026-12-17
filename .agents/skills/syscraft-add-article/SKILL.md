@@ -18,7 +18,7 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
    - `inference` — 推理引擎（vLLM/SGLang/TRT-LLM）、KV Cache、PD 分离、Batching、投机解码、量化服务
    - `hardware-kernel` — GPU/NPU 访存微架构、Roofline、FlashAttention/线性注意力分块算子、CUDA/Triton/Ascend 算子
    - `craft-notes` — 线上排查复盘、NCCL/Profiler 工具链、日常工程笔记
-2. 为文章设计 ASCII 小写短横线文件名 `<slug>.md`（2–5 个词，例如 `vllm-prefix-caching-kv.md`）。
+2. 为文章设计 ASCII 小写短横线文件名 `<slug>.md`（2–5 个词，例如 `vllm-prefix-caching-kv.md`）。**注意：`slug` 同时绑定正式路由 `/post/<slug>`、Giscus 评论帖与 Cloudflare D1 阅读量主键，文章正式发布后不要随意重命名**。
 3. **核查全站 slug 唯一性**（跨全部 6 个栏目不可重名）：
    ```bash
    find content -maxdepth 2 -name "*.md" | sort
@@ -47,9 +47,10 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
    - **静态 SVG（`./assets/*.svg`）**：复杂多泳道拓扑对比、硬件 Roofline / 显存层次排布，以及需要精密视觉对齐的高密度架构全景图。
    - **Mermaid（```` ```mermaid ```` 代码块）**：拆解核心抽象/接口继承与组合（`classDiagram`）、多端调用与协议时序（`sequenceDiagram`）、简洁状态机与决策流程（`flowchart LR/TD`、`stateDiagram-v2`）——纯文本可 diff、兼容 GitHub/Obsidian，本站自适应亮/暗双模式并支持源码切换与灯箱缩放。
    - **交互式 HTML 实验台（```` ```interactive ```` + `./assets/<topic>-lab.html`）**：需要单步播放、状态演进、多场景切换、参数滑块或节点双向联动的动态算法/系统机制演示（如前缀树建树、调度状态机、权重公式推演）。
-2. **静态配图归档（截图或自绘 SVG）**：
+2. **静态配图归档（截图、动图或自绘 SVG）**：
    - 将图片放入对应栏目的 `content/<pillar>/assets/` 目录，重命名为 ASCII 小写短横线格式：`<topic>-<diagram>.{svg,webp}`（禁止保留 `image.png`、`Pasted image ...`、空格或中文文件名）。
-   - 自绘 **SVG** 必须带有不透明浅色背景底板（如 `#FAF9F5` / `#FFFFFF`）与显式 `viewBox` + `width`/`height`，保证暗黑模式与缩放清晰可读；截图/Profiler 优先压缩为 **WebP**（建议 `< 200 KB`，严禁提交多 MB 原始截图）。
+   - 自绘 **SVG** 必须带有不透明浅色背景底板（如 `#FAF9F5` / `#FFFFFF`）与显式 `viewBox` + `width`/`height`，体积建议 `< 80 KB`（`> 100 KB` 巡检警告，避免冗余编辑器元数据）；截图/Profiler 优先压缩为 **WebP**（建议 `< 200 KB`，严禁提交多 MB 原始截图）。
+   - **动图规范**：复杂算法推演优先做交互式 HTML；确需循环动图时优先压成 **动画 WebP（`< 150 KB`）**，避免新增超过 `200 KB` 的 `.gif`。
    - 在正文中统一使用相对路径并补齐有意义的中文/双语 `alt` 图注（自动触发 `<figure><figcaption>`、懒加载与可缩放灯箱）：
      ```markdown
      ![图注说明文字](./assets/<topic>-<diagram>.svg)
@@ -97,8 +98,8 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
    - 若正文嵌入交互式 HTML 实验台，使用标准 ```` ```interactive title="..." height="..." ```` 围栏指向 `./assets/<topic>-lab.html`，确认体积合规、零外部强依赖且已完成脱敏。
    - 检查行内/块级 KaTeX 公式（`$...$` / `$$...$$`），避免普通正文里成对出现未转义的货币 `$`。
    - 适当使用 `> [!NOTE]` / `> [!TIP]` / `> [!IMPORTANT]` / `> [!WARNING]` 突出关键结论，超长日志/脚本用 `<details><summary>` 折叠。
-   - 若正文涉及论文、技术报告、官方博客或开源框架，文末统一附加 `## 参考文献`（遵循 `content-authoring.md` 格式并核验编号/链接真实有效）；避免交叉链接临时测试文章。
-   - 审校语调：平实务实，删除夸张宣传语（如「第一性原理」「彻底讲透」）。
+   - 若正文涉及论文、技术报告、官方博客或开源框架，文末统一附加 `## 参考文献`（遵循 `content-authoring.md` 格式并核验编号/链接真实有效）；站内交叉链接统一使用 `/post/<slug>`，避免链接临时测试文章。
+   - **公开仓库脱敏与语调审校**：本仓库已公开，入库前排查正文、代码注释、SVG 与 HTML 中不含内部项目代号、私有域名/路径或密钥；语调平实务实，删除夸张宣传语（如「第一性原理」「彻底讲透」）。
 
 ---
 
@@ -111,18 +112,18 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
    ```
 2. 若正文包含 ```` ```mermaid ```` 代码块，确认语法无误（可运行 `syscraft-content-audit` 的静态巡检脚本），并在本地预览（`npm run dev` / `npm run preview`）或无头浏览器中验证亮/暗双模式下均无 Mermaid 语法报错、正常渲染为 SVG 且文字清晰无裁切。
 3. 若正文包含 ```` ```interactive ```` 交互式 HTML 实验台，先通过 `syscraft-content-audit` 静态巡检确认路径与体积无误，并在本地预览或无头浏览器中实测：亮/暗双主题实时同步、自动高度缩放（无双滚动条）、正文窄栏与全屏弹窗（`展开全屏`）布局完整、控件交互正常且控制台零报错。
-4. 运行代码检查与完整静态构建：
+4. 运行代码检查与完整静态构建（文章将在构建期完成 Markdown / KaTeX / 高亮预渲染，并自动写入 `rss.xml` 与 `sitemap.xml`）：
    ```bash
    npm run lint && npm run build
    ```
-5. 确认 `git status -s` 中**没有**意外修改 `package-lock.json`。
+5. 确认首页主包 `dist/assets/index-*.js` 未出现异常膨胀（保持 `gzip < 130 KB`），且 `git status -s` 中**没有**意外修改 `package-lock.json`。
 
 ---
 
 ## Step 6：向用户清晰汇报
 
 交付时用简洁清单汇报：
-- 新增文件路径与路由 slug（`#/post/<slug>`）
+- 新增文件路径与正式访问路由（`/post/<slug>` → `https://syscrafts.dev/post/<slug>`）
 - 归属栏目（`category`）与最终 `keywords`（注明复用了哪些已有词、新增了哪些词）
 - 归档的图片与交互式 HTML 路径及体积，以及 Mermaid / 交互演示渲染校验结果（如有）
-- `npm run lint && npm run build` 验证结果
+- `npm run lint && npm run build` 验证结果与主包体积状态

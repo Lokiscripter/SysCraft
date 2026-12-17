@@ -8,8 +8,8 @@
 
 ## 1. 技术栈与项目结构
 
-- **技术栈**：Vite 8 + React 19 + TypeScript 7 + 原生 CSS（Design Tokens）+ `marked` / `katex` / `highlight.js`
-- **内容驱动**：所有文章为 `content/<pillar>/*.md`，构建期由 [`src/data/posts.ts`](src/data/posts.ts) 通过 `import.meta.glob` 自动发现，图片通过相对路径自动解析打包，**不使用 Git LFS**。
+- **技术栈**：Vite 8 + React 19 + TypeScript 7 + 原生 CSS（Design Tokens）+ 构建期 `marked` / `katex` / `highlight.js` 预渲染 + Cloudflare Workers / D1 + Giscus
+- **内容驱动**：所有文章为 `content/<pillar>/*.md`，构建期由 [`scripts/vite-plugin-posts.ts`](scripts/vite-plugin-posts.ts) 与 [`scripts/markdown-compiler.ts`](scripts/markdown-compiler.ts) 自动发现、提取元数据清单并按篇预渲染为懒加载分包，图片通过相对路径自动解析打包，**不使用 Git LFS**。
 
 ```text
 SysCraft/
@@ -17,7 +17,7 @@ SysCraft/
 ├── .agents/
 │   ├── rules/
 │   │   ├── content-authoring.md        # 新增/编辑技术文章、Frontmatter、关键词与配图规范
-│   │   └── engineering-standards.md    # 前端开发、视觉/性能红线与 Windows 兼容约束
+│   │   └── engineering-standards.md    # 前端开发、性能预算红线与 Windows 兼容约束
 │   ├── skills/
 │   │   ├── syscraft-add-article/       # 端到端「新增/入库技术文章」标准工作流
 │   │   └── syscraft-content-audit/     # 发布前全站文章体检与静态校验工作流
@@ -29,12 +29,20 @@ SysCraft/
 │   ├── inference/
 │   ├── hardware-kernel/
 │   └── craft-notes/
+├── scripts/
+│   ├── markdown-compiler.ts            # 构建期 Markdown / KaTeX / 代码高亮编译器
+│   ├── vite-plugin-posts.ts            # 构建期虚拟清单、按篇预渲染懒分包与字体 Preload
+│   └── vite-plugin-feeds.ts            # 构建期 rss.xml 与 sitemap.xml 生成器
+├── workers/
+│   └── views/index.mjs                 # 独立 Cloudflare Worker + D1 阅读量计数服务（/api/views*）
 ├── src/
-│   ├── data/brand.ts                   # 品牌文案与六大栏目定义（PILLARS）
-│   ├── data/posts.ts                   # Frontmatter 解析、关键词聚合与相对图片解析
-│   ├── lib/markdown.ts                 # Markdown / KaTeX / 代码高亮 / Callout / Figure 渲染引擎
-│   ├── components/                     # 页面视图、阅读器、灯箱、零依赖 SVG 图标（Icons.tsx）
+│   ├── data/brand.ts                   # 品牌文案、社媒链接、Giscus 配置与六大栏目定义（PILLARS）
+│   ├── data/posts.ts                   # 虚拟清单消费、按篇懒加载与悬停并行预取
+│   ├── lib/views.ts                    # 阅读量批量拉取与生产端去重上报 Store
+│   ├── components/                     # 页面视图、阅读器、评论区、灯箱、零依赖 SVG 图标（Icons.tsx）
 │   └── styles/                         # tokens / fonts / base / layout / reader / motion
+├── cloudflare.config.ts                # 主站 Workers Static Assets 部署配置
+├── giscus.json                         # Giscus 评论来源域名白名单
 └── BRAND.md                            # 品牌命名与风格参考
 ```
 

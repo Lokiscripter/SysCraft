@@ -5,7 +5,7 @@ description: 在 SysCraft 中新增、整理、迁移或编辑 content/ 下的�
 
 # SysCraft 技术文档写作与归档规范
 
-本文档定义在 `content/` 下新增或编辑技术文档时的唯一权威规范，对应解析与渲染实现见 [`src/data/posts.ts`](../../src/data/posts.ts) 与 [`src/lib/markdown.ts`](../../src/lib/markdown.ts)。
+本文档定义在 `content/` 下新增或编辑技术文档时的唯一权威规范，对应构建期解析与预渲染实现见 [`scripts/markdown-compiler.ts`](../../scripts/markdown-compiler.ts)、[`scripts/vite-plugin-posts.ts`](../../scripts/vite-plugin-posts.ts) 与 [`src/data/posts.ts`](../../src/data/posts.ts)。
 
 ---
 
@@ -29,10 +29,11 @@ description: 在 SysCraft 中新增、整理、迁移或编辑 content/ 下的�
 - **预训练 vs 后训练**：偏预训练分布式框架、多维并行、集合通信与图编译归 `pre-training`；偏 SFT、PPO / GRPO / DAPO、策略蒸馏（OPD / MOPD）、异步 RL 调度、训推一致性与 Agentic RL 归 `post-training`。
 - **排障复盘与通用工具**：跨场景的集群故障定位、NCCL Hang 排查、Nsight / PyTorch Profiler 方法论与日常笔记归 `craft-notes`。
 
-### 1.2 文件名即 Slug
+### 1.2 文件名即 Slug（发布后不可随意更名）
 
-- 站点路由为 `#/post/<slug>`，`slug` 直接取自 `.md` 文件名（不含 `.md`）。
+- 站点正式路由为 `/post/<slug>`，`slug` 直接取自 `.md` 文件名（不含 `.md`）。
 - **必须全站唯一**（跨越全部 6 个栏目不能重名，否则路由查找会冲突）。
+- **发布后保持永久稳定**：`slug` 同时作为线上永久链接（`/post/<slug>`）、Giscus GitHub Discussions 严格绑定键（`data-term={slug}`）与 Cloudflare D1 阅读量表 `article_views` 主键；文章一旦正式发布，**不要随意重命名 `.md` 文件**，否则会丢失原有链接、评论关联与阅读量计数。
 - 命名格式：**ASCII 小写字母 + 数字 + 短横线（`kebab-case`）**，长度建议 2–5 个核心词，例如 `gpu-hbm-roofline-triton.md`、`async-grpo-dataflow.md`。
 - 禁止使用中文文件名、空格、大写字母或下划线。
 
@@ -129,8 +130,9 @@ rg "^keywords:" content/
 
 | 资产类型 | 推荐格式 | 体积建议 | 注意事项 |
 | :--- | :--- | :--- | :--- |
-| 架构图、数据流图、Roofline/曲线示意图 | **SVG** | `< 80 KB` | **必须自带不透明浅色背景底板**（如 `#FAF9F5` 或 `#FFFFFF` 圆角矩形），禁止纯透明背景 + 黑色细线，避免暗黑模式下看不清；**根节点同时声明 `viewBox` 与显式 `width`/`height`**（如 `viewBox="0 0 960 600" width="960" height="600"`），避免浏览器按默认 `300×150` 尺寸低分辨率光栅化 |
+| 架构图、数据流图、Roofline/曲线示意图 | **SVG** | `< 80 KB`（`> 100 KB` 巡检警告） | **必须自带不透明浅色背景底板**（如 `#FAF9F5` 或 `#FFFFFF` 圆角矩形），禁止纯透明背景 + 黑色细线，避免暗黑模式下看不清；**根节点同时声明 `viewBox` 与显式 `width`/`height`**（如 `viewBox="0 0 960 600" width="960" height="600"`），避免浏览器按默认 `300×150` 尺寸低分辨率光栅化；去除多余编辑器元数据以控制体积 |
 | Profiler 截图、终端截图、监控面板、实测图表 | **WebP**（次选压缩 PNG/JPG） | `< 200 KB`（硬上限 `< 500 KB`） | 宽屏截图建议宽度压到 `1400–1600px`，清晰且不膨胀 Git 仓库 |
+| 轻量循环动效示意 | **动画 WebP**（不推荐大体积 GIF） | `< 150 KB`（`.gif > 200 KB` 巡检警告） | 复杂步骤推演优先采用交互式 HTML（4.5 节）；确需录屏动图时优先压成动画 WebP，避免新增数百 KB 的 `.gif` |
 | 动态算法/状态机交互式演示（详见 4.5 节） | **自包含 HTML** | `< 120 KB`（警告 `> 200 KB`，阻断 `> 400 KB`） | 纯原生 HTML/CSS/JS 单文件，零外部 CDN 脚本/字体强依赖；支持 `:root` / `html[data-theme="dark"]` 双主题与 `syscraft-theme` / `syscraft-resize` 协议 |
 
 ### 4.3 正文引用方式
@@ -148,7 +150,7 @@ rg "^keywords:" content/
 ```
 
 **站点自动能力**：
-- `resolvePostImage` 自动将 `./assets/...` 编译为带 hash 的 Vite 静态资源 URL（`https://...` 外链同样兼容）。
+- 构建期插件（[`scripts/vite-plugin-posts.ts`](../../scripts/vite-plugin-posts.ts)）自动将 `./assets/...` 编译为按文章隔离的带 hash Vite 静态资源 URL（`https://...` 外链同样兼容），不会把其他文章的图片映射打进首页主包。
 - 自动注入 `loading="lazy" decoding="async"`。
 - 单独成段且带有非空 `alt` 文本的图片会自动渲染为语义化 `<figure><figcaption>`，并支持点击打开可滚轮缩放（50%–400%）与拖拽平移的交互式灯箱。因此**务必为每张配图编写有意义的中文或双语 `alt` 图注**，不要留空 `![](...)` 或写无意义的 `![image](./assets/...)`。
 
@@ -231,11 +233,11 @@ rg "^keywords:" content/
      ...
      ```
      ````
-   - 当前 `src/lib/markdown.ts` 已注册高亮语言：`python` (`py`)、`cpp` (`c++`, `cuda`)、`bash` (`sh`, `shell`)、`typescript` (`ts`)、`json`、`yaml` (`yml`)、`text` (`plaintext`)。使用未注册语言会回退为纯文本显示。
+   - 当前 [`scripts/markdown-compiler.ts`](../../scripts/markdown-compiler.ts) 已在构建期注册高亮语言：`python` (`py`)、`cpp` (`c++`, `cuda`)、`bash` (`sh`, `shell`)、`typescript` (`ts`)、`json`、`yaml` (`yml`)、`text` (`plaintext`)。使用未注册语言会回退为纯文本显示。
    - `mermaid` 代码块由站点渲染器接管为自适应亮/暗模式的交互式矢量图（支持源码切换与灯箱缩放），详见第 4.4 节。
    - `interactive` 代码块由站点按需懒加载 `./assets/*.html` 并挂载为沙箱交互实验台（支持亮/暗同步、自适应高度与全屏弹窗），详见第 4.5 节。
 3. **数学公式（KaTeX）**：
-   - 行内公式用 `$...$`（起止 `$` 紧贴内容、不要紧跟空格），块级公式用独立行 `$$...$$`。
+   - 行内公式用 `$...$`（起止 `$` 紧贴内容、不要紧跟空格），块级公式用独立行 `$$...$$`；公式在构建期预渲染为 HTML，零浏览器运行时 KaTeX JS 开销。
    - 代码块和行内代码内的 `$` 已受保护；但**普通段落中若出现两个普通美元符号**（例如价格 `$100` 和 `$200`），会被误解析为行内公式，请改写为 `USD 100` 或用反斜杠转义 `\$`。
 4. **GitHub 风格 Callout**：支持以下 4 种（可选在标记同行追加自定义标题）：
    - `> [!NOTE]`（默认标题：说明）
@@ -251,12 +253,13 @@ rg "^keywords:" content/
      1. Author(s). **[Paper or Article Title](https://...)**. Venue / arXiv:XXXX.XXXXX, YYYY. — 一句话说明该文献与本文的对应点。
      ```
    - **核验底线**：所有标题、作者、年份、arXiv 编号与官方链接必须核验真实有效，严禁凭记忆编造编号或放死链；仅列出正文实际参考或延伸阅读必需的条目，不凑数。
-   - **站内交叉链接**：仅在确认目标文章为长期保留的正式文章时添加 `#/post/<slug>` 链接，避免链接到临时或待清理文章。
+   - **站内交叉链接**：仅在确认目标文章为长期保留的正式文章时添加 `/post/<slug>` 链接（构建期亦兼容旧 `#/post/<slug>` 写法），避免链接到临时或待清理文章。
 
 ---
 
-## 6. 行文风格与写作底线
+## 6. 行文风格、脱敏与公开底线
 
 - **工程导向，直奔因果**：讲清楚系统权衡、瓶颈量化与可复用的定位/调优思路，不只是罗列 API。
 - **平实克制**：避免浮夸营销措辞（如「第一性原理」「彻底讲透」「天花板」「吊打」「降维打击」等），用数据和机制说话。
+- **公开仓库脱敏底线**：本仓库为 GitHub Public 仓库，入库前务必排查 Markdown 正文、代码注释、SVG 与交互式 HTML，确保不含内部项目代号、私有仓库路径、内网地址、密钥/Token 或未公开实验数据。
 - **读者视角**：`content/` 下只放面向读者的技术内容，不要把仓库开发手册、设计规范或 Agent 提示词写成文章放进 `content/`。
