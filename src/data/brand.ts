@@ -32,7 +32,7 @@ export const BRAND = {
   githubRepoName: 'SysCraft',
   xUrl: 'https://x.com/lokiscripter',
   xHandle: '@lokiscripter',
-  linkedinUrl: 'https://www.linkedin.com/in/zuming-li-6086b140b/',
+  linkedinUrl: 'https://www.linkedin.com/in/zuming-li/',
   linkedinLabel: 'Zuming Li',
 } as const;
 
