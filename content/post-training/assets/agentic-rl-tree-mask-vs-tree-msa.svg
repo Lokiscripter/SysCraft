@@ -1,0 +1,393 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" role="img" aria-labelledby="tm-title tm-desc" id="tree-mask-vs-msa-root">
+  <title id="tm-title">树状轨迹进入 RL 训练的两种计算范式：DFS 线性化去重 vs 前缀树共享打包注意力</title>
+  <desc id="tm-desc">对比同一棵分支/压缩轨迹树进入强化学习训练时的两种计算范式：顶部展示从 Root 经 PB_1 与共享祖先 A_1 分叉出 Branch A、Branch B 与 Branch C 的前缀树结构，以及下游需规避的三类多段 GRPO 梯度陷阱；左下 Camp 1 展示 DFS 按叶线性化为三条平铺训练行、通过跨叶 loss_mask 去重与会话权重 w_i=n_i/S_r 保持梯度无偏，代价为 O(K·L_p+ΣL_b) 前缀重算；右下 Camp 2 展示重路径优先单行打包、还原 position_ids、二维树因果注意力掩码与前缀梯度反向叠加，将前缀计算降至 O(L_p+ΣL_b) 并实现等价梯度下的 1.77×–8.3× 提速。</desc>
+  <defs>
+    <style>
+      #tree-mask-vs-msa-root {
+        color: #1f1e1c;
+        font-family: 'Inter', 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+      }
+      #tree-mask-vs-msa-root .mono {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+    </style>
+    <marker id="tm-arrow-neutral" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#6b675e"/>
+    </marker>
+    <marker id="tm-arrow-terracotta" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+    </marker>
+    <marker id="tm-arrow-blue" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+    </marker>
+    <marker id="tm-arrow-green" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2d6a4f"/>
+    </marker>
+  </defs>
+
+  <!-- Opaque warm-alabaster base canvas (dark-mode safe) -->
+  <rect x="0" y="0" width="960" height="600" rx="8" fill="#faf9f5"/>
+
+  <!-- ==================== TOP HEADER BANNER ==================== -->
+  <rect x="24" y="12" width="912" height="46" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <rect x="36" y="20" width="174" height="16" rx="3" fill="none" stroke="#1f1e1c" stroke-width="0.9" stroke-opacity="0.32"/>
+  <text x="123" y="31" fill="#4e4b45" font-size="7.8" class="mono" text-anchor="middle" letter-spacing="0.06em">AGENTIC RL · TREE TRAINING</text>
+  <text x="222" y="32" fill="#1f1e1c" font-size="13" font-weight="600">树状轨迹进入 RL 训练的两种计算范式：DFS 线性化去重 vs 前缀树共享打包注意力</text>
+  <text x="36" y="49" fill="#4e4b45" font-size="10">同一棵分支 / 压缩轨迹树进入训练器时，在「算子零侵入、按叶掩码去重」与「前缀单次前/反向、树因果打包注意力」之间的核心权衡。</text>
+
+  <!-- ==================== TOP ZONE: INPUT TRAJECTORY TREE + GRPO HAZARDS ==================== -->
+  <rect x="24" y="66" width="912" height="136" rx="8" fill="#f2efe7" fill-opacity="0.62" stroke="#d4cfc4" stroke-width="1"/>
+  <rect x="36" y="73" width="150" height="15" rx="3" fill="none" stroke="#6b675e" stroke-width="0.9" stroke-opacity="0.60"/>
+  <text x="111" y="83.5" fill="#6b675e" font-size="7.5" font-weight="600" class="mono" text-anchor="middle" letter-spacing="0.06em">INPUT · TRAJECTORY TREE</text>
+  <text x="196" y="84" fill="#1f1e1c" font-size="11" font-weight="600">单次 Rollout 产生的分支 / 压缩前缀树（session r，3 条叶轨迹）</text>
+
+  <!-- Tree inner card backdrop -->
+  <rect x="36" y="93" width="584" height="100" rx="6" fill="#ffffff" stroke="#d4cfc4" stroke-width="1"/>
+
+  <!-- Right callout: 3 Multi-Segment GRPO Hazards -->
+  <rect x="630" y="93" width="294" height="100" rx="6" fill="#faf9f5"/>
+  <rect x="630" y="93" width="294" height="100" rx="6" fill="#a64b2c" fill-opacity="0.055" stroke="#a64b2c" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="641" y="107" fill="#a64b2c" font-size="7.4" font-weight="600" class="mono" letter-spacing="0.06em">3 MULTI-SEGMENT GRPO HAZARDS PREVENTED</text>
+  <text x="641" y="122" fill="#1f1e1c" font-size="9.8" font-weight="600">两条路线下游均须规避的三类多段梯度陷阱</text>
+  <text x="641" y="140" fill="#1f1e1c" font-size="9">① 祖先重复梯度 <tspan fill="#a64b2c" font-size="8.2" font-weight="600" class="mono">(c_t×)</tspan><tspan fill="#4e4b45">：共享 A_1 跨叶叠加</tspan></text>
+  <text x="641" y="159" fill="#1f1e1c" font-size="9">② 组内多票偏移 <tspan fill="#a64b2c" font-size="8.2" font-weight="600" class="mono">(Cov(K,R)&lt;0)</tspan><tspan fill="#4e4b45">：多段拉偏均值</tspan></text>
+  <text x="641" y="178" fill="#1f1e1c" font-size="9">③ 短尾段杠杆放大 <tspan fill="#a64b2c" font-size="8.2" font-weight="600" class="mono">(1/n_i)</tspan><tspan fill="#4e4b45">：短尾梯度暴涨</tspan></text>
+
+  <!-- ==================== BOTTOM CAMP CONTAINERS ==================== -->
+  <!-- Camp 1 Container: Terracotta Accent -->
+  <rect x="24" y="226" width="448" height="326" rx="8" fill="#a64b2c" fill-opacity="0.035" stroke="#d9c4bc" stroke-width="1.2"/>
+  <path d="M24,234 a8,8 0 0 1 8,-8 h432 a8,8 0 0 1 8,8 v40 h-448 z" fill="#a64b2c" fill-opacity="0.08"/>
+  <line x1="24" y1="274" x2="472" y2="274" stroke="#d9c4bc" stroke-width="1"/>
+  <rect x="34" y="232" width="124" height="15" rx="3" fill="none" stroke="#a64b2c" stroke-width="0.9" stroke-opacity="0.65"/>
+  <text x="96" y="242.5" fill="#a64b2c" font-size="7.4" font-weight="600" class="mono" text-anchor="middle" letter-spacing="0.06em">CAMP 01 · DFS LINEAR</text>
+  <text x="166" y="243" fill="#1f1e1c" font-size="11" font-weight="600">DFS 线性化 + 跨叶 loss_mask 去重 &amp; 会话加权</text>
+  <text x="34" y="264" fill="#4e4b45" font-size="7.8" class="mono">Miles v2 · slime · SkyRL skycap · verl Tree · NeMo Forest · Prime-RL</text>
+
+  <!-- Camp 2 Container: Slate Blue / Forest Green Accent -->
+  <rect x="488" y="226" width="448" height="326" rx="8" fill="#2b4c7e" fill-opacity="0.035" stroke="#c2cedf" stroke-width="1.2"/>
+  <path d="M488,234 a8,8 0 0 1 8,-8 h432 a8,8 0 0 1 8,8 v40 h-448 z" fill="#2b4c7e" fill-opacity="0.08"/>
+  <line x1="488" y1="274" x2="936" y2="274" stroke="#c2cedf" stroke-width="1"/>
+  <rect x="498" y="232" width="136" height="15" rx="3" fill="none" stroke="#2b4c7e" stroke-width="0.9" stroke-opacity="0.65"/>
+  <text x="566" y="242.5" fill="#2b4c7e" font-size="7.4" font-weight="600" class="mono" text-anchor="middle" letter-spacing="0.06em">CAMP 02 · TREE ATTN</text>
+  <text x="642" y="243" fill="#1f1e1c" font-size="11" font-weight="600">前缀树共享打包注意力（Tree Attention）</text>
+  <text x="498" y="264" fill="#2b4c7e" font-size="7.8" class="mono">Tree-MSA (MiniMax-M4) · Tree Training · AReaL-DTA · PrefixFlow · psRL</text>
+
+  <!-- ==================== CONNECTORS (ORTHOGONAL ONLY, DRAWN BEFORE NODES) ==================== -->
+  <g id="tm-connectors">
+    <!-- Top Zone Tree Edges -->
+    <line x1="86" y1="135" x2="104" y2="135" stroke="#6b675e" stroke-width="1.2" marker-end="url(#tm-arrow-neutral)"/>
+    <line x1="196" y1="135" x2="214" y2="135" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#tm-arrow-terracotta)"/>
+
+    <!-- A_1 -> Tool_A (upper fork) -->
+    <path d="M 328,135 H 338 Q 346,135 346,127 V 120 Q 346,112 354,112 H 364"
+          fill="none" stroke="#2b4c7e" stroke-width="1.3" marker-end="url(#tm-arrow-blue)"/>
+    <!-- A_1 -> Tool_B (lower fork) -->
+    <path d="M 328,135 H 338 Q 346,135 346,143 V 150.5 Q 346,158.5 354,158.5 H 364"
+          fill="none" stroke="#2d6a4f" stroke-width="1.3" marker-end="url(#tm-arrow-green)"/>
+
+    <!-- Tool_A -> A_2a -->
+    <line x1="430" y1="112" x2="472" y2="112" stroke="#2b4c7e" stroke-width="1.3" marker-end="url(#tm-arrow-blue)"/>
+
+    <!-- Tool_B -> A_2b (upper sub-fork) -->
+    <path d="M 430,158.5 H 446 Q 452,158.5 452,152.5 V 149 Q 452,143 458,143 H 472"
+          fill="none" stroke="#2d6a4f" stroke-width="1.3" marker-end="url(#tm-arrow-green)"/>
+    <!-- Tool_B -> A_2c (lower sub-fork) -->
+    <path d="M 430,158.5 H 446 Q 452,158.5 452,164.5 V 168 Q 452,174 458,174 H 472"
+          fill="none" stroke="#2d6a4f" stroke-width="1.3" marker-end="url(#tm-arrow-green)"/>
+
+    <!-- Top Zone -> Camp 1 & Camp 2 Split Connectors -->
+    <path d="M 480,202 V 208 Q 480,214 474,214 H 254 Q 248,214 248,220 V 225"
+          fill="none" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#tm-arrow-terracotta)"/>
+    <rect x="308" y="207" width="114" height="14" rx="2" fill="#faf9f5"/>
+    <text x="365" y="217" fill="#a64b2c" font-size="7.6" font-weight="600" text-anchor="middle">按叶展开 + 掩码去重</text>
+
+    <path d="M 480,202 V 208 Q 480,214 486,214 H 706 Q 712,214 712,220 V 225"
+          fill="none" stroke="#2b4c7e" stroke-width="1.4" marker-end="url(#tm-arrow-blue)"/>
+    <rect x="536" y="207" width="118" height="14" rx="2" fill="#faf9f5"/>
+    <text x="595" y="217" fill="#2b4c7e" font-size="7.6" font-weight="600" text-anchor="middle">重路径打包 + 树状 Mask</text>
+  </g>
+
+  <!-- ==================== TOP ZONE TREE NODES ==================== -->
+  <g id="tm-tree-nodes">
+    <!-- Root -->
+    <rect x="46" y="123" width="40" height="24" rx="4" fill="#f2efe7" stroke="#6b675e" stroke-width="1"/>
+    <text x="66" y="138" fill="#1f1e1c" font-size="8.5" font-weight="600" class="mono" text-anchor="middle">Root</text>
+
+    <!-- PB_1 (300t) -->
+    <rect x="106" y="118" width="90" height="34" rx="5" fill="#f2efe7" stroke="#b8b2a6" stroke-width="1"/>
+    <text x="151" y="132" fill="#1f1e1c" font-size="9" font-weight="600" class="mono" text-anchor="middle">PB_1 (300t)</text>
+    <text x="151" y="145" fill="#6b675e" font-size="8" text-anchor="middle">系统 / 初始提示</text>
+
+    <!-- A_1 (200t, 共享祖先) -->
+    <rect x="216" y="117" width="112" height="36" rx="5" fill="#faf9f5"/>
+    <rect x="216" y="117" width="112" height="36" rx="5" fill="#a64b2c" fill-opacity="0.11" stroke="#a64b2c" stroke-width="1.3"/>
+    <text x="272" y="131.5" fill="#a64b2c" font-size="9.2" font-weight="600" class="mono" text-anchor="middle">A_1 (200t)</text>
+    <text x="272" y="145.5" fill="#a64b2c" font-size="8.4" font-weight="600" text-anchor="middle">共享祖先 · 生成轮</text>
+
+    <!-- Tool_A -->
+    <rect x="366" y="100" width="64" height="24" rx="4" fill="#f2efe7" stroke="#b8b2a6" stroke-width="1"/>
+    <text x="398" y="115" fill="#4e4b45" font-size="8.8" font-weight="600" class="mono" text-anchor="middle">Tool_A</text>
+
+    <!-- A_2a -->
+    <rect x="474" y="100" width="60" height="24" rx="4" fill="#faf9f5"/>
+    <rect x="474" y="100" width="60" height="24" rx="4" fill="#2b4c7e" fill-opacity="0.10" stroke="#2b4c7e" stroke-width="1.1"/>
+    <text x="504" y="115" fill="#2b4c7e" font-size="9" font-weight="600" class="mono" text-anchor="middle">A_2a</text>
+    <text x="544" y="115" fill="#2b4c7e" font-size="8.6" font-weight="600" class="mono">Branch A</text>
+
+    <!-- Tool_B (shared by B and C) -->
+    <rect x="366" y="146.5" width="64" height="24" rx="4" fill="#faf9f5"/>
+    <rect x="366" y="146.5" width="64" height="24" rx="4" fill="#2d6a4f" fill-opacity="0.08" stroke="#bfd6ca" stroke-width="1"/>
+    <text x="398" y="161.5" fill="#2d6a4f" font-size="8.8" font-weight="600" class="mono" text-anchor="middle">Tool_B</text>
+
+    <!-- A_2b -->
+    <rect x="474" y="131" width="60" height="24" rx="4" fill="#faf9f5"/>
+    <rect x="474" y="131" width="60" height="24" rx="4" fill="#2d6a4f" fill-opacity="0.11" stroke="#2d6a4f" stroke-width="1.1"/>
+    <text x="504" y="146" fill="#2d6a4f" font-size="9" font-weight="600" class="mono" text-anchor="middle">A_2b</text>
+    <text x="544" y="146" fill="#2d6a4f" font-size="8.6" font-weight="600" class="mono">Branch B</text>
+
+    <!-- A_2c -->
+    <rect x="474" y="162" width="60" height="24" rx="4" fill="#faf9f5"/>
+    <rect x="474" y="162" width="60" height="24" rx="4" fill="#2d6a4f" fill-opacity="0.11" stroke="#2d6a4f" stroke-width="1.1"/>
+    <text x="504" y="177" fill="#2d6a4f" font-size="9" font-weight="600" class="mono" text-anchor="middle">A_2c</text>
+    <text x="544" y="177" fill="#2d6a4f" font-size="8.6" font-weight="600" class="mono">Branch C</text>
+  </g>
+
+  <!-- ==================== CAMP 1 CONTENT (BOTTOM-LEFT) ==================== -->
+  <g id="tm-camp1">
+    <!-- Card 1: 3 Flat Training Rows -->
+    <rect x="34" y="282" width="428" height="154" rx="6" fill="#ffffff" stroke="#d9c4bc" stroke-width="1"/>
+    <text x="44" y="298" fill="#1f1e1c" font-size="9.2" font-weight="600">按叶展开为 3 条独立训练行（首叶认领 A_1）</text>
+    <!-- Mini legend -->
+    <rect x="278" y="290" width="9" height="9" rx="2" fill="#a64b2c" fill-opacity="0.18" stroke="#a64b2c" stroke-width="1"/>
+    <text x="291" y="298" fill="#a64b2c" font-size="8" font-weight="500">mask=1</text>
+    <rect x="342" y="290" width="9" height="9" rx="2" fill="#f2efe7" stroke="#b8b2a6" stroke-width="0.9"/>
+    <text x="355" y="298" fill="#6b675e" font-size="8">mask=0 (仅上下文)</text>
+
+    <!-- Row 1 -->
+    <text x="44" y="324" fill="#1f1e1c" font-size="8.2" font-weight="600" class="mono">Row 1</text>
+    <rect x="78" y="308" width="56" height="25" rx="4" fill="#f2efe7" stroke="#c8c1b4" stroke-width="0.9"/>
+    <text x="106" y="323.5" fill="#6b675e" font-size="8.2" class="mono" text-anchor="middle">PB_1:0</text>
+    <rect x="138" y="308" width="84" height="25" rx="4" fill="#a64b2c" fill-opacity="0.14" stroke="#a64b2c" stroke-width="1.2"/>
+    <text x="180" y="323.5" fill="#a64b2c" font-size="8.4" font-weight="600" class="mono" text-anchor="middle">A_1:1</text>
+    <rect x="226" y="308" width="60" height="25" rx="4" fill="#f2efe7" stroke="#c8c1b4" stroke-width="0.9"/>
+    <text x="256" y="323.5" fill="#6b675e" font-size="8.2" class="mono" text-anchor="middle">Tool_A:0</text>
+    <rect x="290" y="308" width="54" height="25" rx="4" fill="#a64b2c" fill-opacity="0.14" stroke="#a64b2c" stroke-width="1.2"/>
+    <text x="317" y="323.5" fill="#a64b2c" font-size="8.4" font-weight="600" class="mono" text-anchor="middle">A_2a:1</text>
+    <line x1="347" y1="320.5" x2="364" y2="320.5" stroke="#a64b2c" stroke-width="1.2" marker-end="url(#tm-arrow-terracotta)"/>
+    <rect x="368" y="309" width="86" height="23" rx="4" fill="#faf9f5" stroke="#d9c4bc" stroke-width="0.9"/>
+    <text x="411" y="323.5" fill="#a64b2c" font-size="7.6" font-weight="600" class="mono" text-anchor="middle">w_1 = n_1 / S_r</text>
+
+    <!-- Row 2 -->
+    <text x="44" y="357" fill="#1f1e1c" font-size="8.2" font-weight="600" class="mono">Row 2</text>
+    <rect x="78" y="341" width="56" height="25" rx="4" fill="#f2efe7" stroke="#c8c1b4" stroke-width="0.9"/>
+    <text x="106" y="356.5" fill="#6b675e" font-size="8.2" class="mono" text-anchor="middle">PB_1:0</text>
+    <rect x="138" y="341" width="84" height="25" rx="4" fill="#f2efe7" stroke="#a64b2c" stroke-width="1" stroke-dasharray="3,2"/>
+    <text x="180" y="356.5" fill="#6b675e" font-size="8" text-anchor="middle"><tspan class="mono">A_1:0</tspan><tspan dx="3">已认领</tspan></text>
+    <rect x="226" y="341" width="60" height="25" rx="4" fill="#f2efe7" stroke="#c8c1b4" stroke-width="0.9"/>
+    <text x="256" y="356.5" fill="#6b675e" font-size="8.2" class="mono" text-anchor="middle">Tool_B:0</text>
+    <rect x="290" y="341" width="54" height="25" rx="4" fill="#a64b2c" fill-opacity="0.14" stroke="#a64b2c" stroke-width="1.2"/>
+    <text x="317" y="356.5" fill="#a64b2c" font-size="8.4" font-weight="600" class="mono" text-anchor="middle">A_2b:1</text>
+    <line x1="347" y1="353.5" x2="364" y2="353.5" stroke="#a64b2c" stroke-width="1.2" marker-end="url(#tm-arrow-terracotta)"/>
+    <rect x="368" y="342" width="86" height="23" rx="4" fill="#faf9f5" stroke="#d9c4bc" stroke-width="0.9"/>
+    <text x="411" y="356.5" fill="#a64b2c" font-size="7.6" font-weight="600" class="mono" text-anchor="middle">w_2 = n_2 / S_r</text>
+
+    <!-- Row 3 -->
+    <text x="44" y="390" fill="#1f1e1c" font-size="8.2" font-weight="600" class="mono">Row 3</text>
+    <rect x="78" y="374" width="56" height="25" rx="4" fill="#f2efe7" stroke="#c8c1b4" stroke-width="0.9"/>
+    <text x="106" y="389.5" fill="#6b675e" font-size="8.2" class="mono" text-anchor="middle">PB_1:0</text>
+    <rect x="138" y="374" width="84" height="25" rx="4" fill="#f2efe7" stroke="#a64b2c" stroke-width="1" stroke-dasharray="3,2"/>
+    <text x="180" y="389.5" fill="#6b675e" font-size="8" text-anchor="middle"><tspan class="mono">A_1:0</tspan><tspan dx="3">已认领</tspan></text>
+    <rect x="226" y="374" width="60" height="25" rx="4" fill="#f2efe7" stroke="#c8c1b4" stroke-width="0.9"/>
+    <text x="256" y="389.5" fill="#6b675e" font-size="8.2" class="mono" text-anchor="middle">Tool_B:0</text>
+    <rect x="290" y="374" width="54" height="25" rx="4" fill="#a64b2c" fill-opacity="0.14" stroke="#a64b2c" stroke-width="1.2"/>
+    <text x="317" y="389.5" fill="#a64b2c" font-size="8.4" font-weight="600" class="mono" text-anchor="middle">A_2c:1</text>
+    <line x1="347" y1="386.5" x2="364" y2="386.5" stroke="#a64b2c" stroke-width="1.2" marker-end="url(#tm-arrow-terracotta)"/>
+    <rect x="368" y="375" width="86" height="23" rx="4" fill="#faf9f5" stroke="#d9c4bc" stroke-width="0.9"/>
+    <text x="411" y="389.5" fill="#a64b2c" font-size="7.6" font-weight="600" class="mono" text-anchor="middle">w_3 = n_3 / S_r</text>
+
+    <!-- Recompute prefix bracket -->
+    <path d="M 78,404 V 410 H 286 V 404" fill="none" stroke="#a64b2c" stroke-width="1" stroke-opacity="0.7"/>
+    <text x="182" y="425" fill="#a64b2c" font-size="8.2" font-weight="500" text-anchor="middle">共享前缀 (PB_1, A_1, Tool_B) 跨行重复前/反向计算</text>
+    <text x="411" y="425" fill="#4e4b45" font-size="8" class="mono" text-anchor="middle">Σw_i = 1</text>
+
+    <!-- Camp 1 Sub-cards: Conservation & GRPO Deduplication -->
+    <rect x="34" y="444" width="210" height="46" rx="5" fill="#ffffff" stroke="#d9c4bc" stroke-width="1"/>
+    <text x="43" y="456" fill="#a64b2c" font-size="7.2" font-weight="600" class="mono" letter-spacing="0.06em">CROSS-LEAF CONSERVATION</text>
+    <text x="43" y="471" fill="#1f1e1c" font-size="9.4" font-weight="600">Σ loss_mask = S_r（零重复）</text>
+    <text x="43" y="483.5" fill="#6b675e" font-size="8.1">共享祖先仅首叶置 1，消除 c_t× 梯度放大</text>
+
+    <rect x="252" y="444" width="210" height="46" rx="5" fill="#ffffff" stroke="#d9c4bc" stroke-width="1"/>
+    <text x="261" y="456" fill="#a64b2c" font-size="7.2" font-weight="600" class="mono" letter-spacing="0.06em">SESSION-LEVEL GRPO</text>
+    <text x="261" y="471" fill="#1f1e1c" font-size="9.4" font-weight="600">同 rollout_id 组内 1 票</text>
+    <text x="261" y="483.5" fill="#6b675e" font-size="8.1">广播优势 A_r + w_i 或 token-mean 归一</text>
+
+    <!-- Camp 1 Cost Strip -->
+    <rect x="34" y="498" width="428" height="44" rx="5" fill="#faf9f5"/>
+    <rect x="34" y="498" width="428" height="44" rx="5" fill="#a64b2c" fill-opacity="0.07" stroke="#d9c4bc" stroke-width="1"/>
+    <text x="44" y="510" fill="#a64b2c" font-size="7.2" font-weight="600" class="mono" letter-spacing="0.06em">COMPUTE &amp; ENGINEERING COST</text>
+    <text x="44" y="524" fill="#1f1e1c" font-size="9.2" font-weight="600">前缀重算开销 <tspan fill="#a64b2c" class="mono" font-size="8.8">O(K·L_p + ΣL_b)</tspan> · 零内核改造</text>
+    <text x="44" y="536.5" fill="#4e4b45" font-size="8.2">直接复用标准 FlashAttention / Megatron / FSDP / CP，长前缀高分叉下冗余上升</text>
+  </g>
+
+  <!-- ==================== CAMP 2 CONTENT (BOTTOM-RIGHT) ==================== -->
+  <g id="tm-camp2">
+    <!-- Card 1: Heavy-Path-First Packed Tape + Restored position_ids -->
+    <rect x="498" y="282" width="428" height="64" rx="6" fill="#ffffff" stroke="#c2cedf" stroke-width="1"/>
+    <text x="508" y="296" fill="#1f1e1c" font-size="9" font-weight="600">单行重路径优先打包（Heavy-Path-First）+ 还原 RoPE position_ids</text>
+
+    <!-- 7 Packed Tape Segments (x=508..916) -->
+    <rect x="508" y="303" width="58" height="22" rx="3" fill="#2b4c7e" fill-opacity="0.08" stroke="#c2cedf" stroke-width="1"/>
+    <text x="537" y="317" fill="#2b4c7e" font-size="8.5" font-weight="600" class="mono" text-anchor="middle">PB_1</text>
+
+    <rect x="569" y="303" width="56" height="22" rx="3" fill="#2b4c7e" fill-opacity="0.16" stroke="#2b4c7e" stroke-width="1.2"/>
+    <text x="597" y="317" fill="#2b4c7e" font-size="8.5" font-weight="600" class="mono" text-anchor="middle">A_1</text>
+
+    <rect x="628" y="303" width="50" height="22" rx="3" fill="#2d6a4f" fill-opacity="0.06" stroke="#bfd6ca" stroke-width="1"/>
+    <text x="653" y="317" fill="#2d6a4f" font-size="8.5" font-weight="600" class="mono" text-anchor="middle">T_A</text>
+
+    <rect x="681" y="303" width="58" height="22" rx="3" fill="#2d6a4f" fill-opacity="0.14" stroke="#2d6a4f" stroke-width="1.1"/>
+    <text x="710" y="317" fill="#2d6a4f" font-size="8.5" font-weight="600" class="mono" text-anchor="middle">A_2a</text>
+
+    <rect x="742" y="303" width="50" height="22" rx="3" fill="#2b4c7e" fill-opacity="0.09" stroke="#2b4c7e" stroke-width="1"/>
+    <text x="767" y="317" fill="#2b4c7e" font-size="8.5" font-weight="600" class="mono" text-anchor="middle">T_B</text>
+
+    <rect x="795" y="303" width="59" height="22" rx="3" fill="#2d6a4f" fill-opacity="0.14" stroke="#2d6a4f" stroke-width="1.1"/>
+    <text x="824.5" y="317" fill="#2d6a4f" font-size="8.5" font-weight="600" class="mono" text-anchor="middle">A_2b</text>
+
+    <rect x="857" y="303" width="59" height="22" rx="3" fill="#2d6a4f" fill-opacity="0.14" stroke="#2d6a4f" stroke-width="1.1"/>
+    <text x="886.5" y="317" fill="#2d6a4f" font-size="8.5" font-weight="600" class="mono" text-anchor="middle">A_2c</text>
+
+    <!-- Restored position_ids row -->
+    <text x="537" y="338.5" fill="#6b675e" font-size="7.3" class="mono" text-anchor="middle">0..299</text>
+    <text x="597" y="338.5" fill="#2b4c7e" font-size="7.3" class="mono" text-anchor="middle">300..499</text>
+    <text x="653" y="338.5" fill="#6b675e" font-size="7.3" class="mono" text-anchor="middle">500..</text>
+    <text x="710" y="338.5" fill="#2d6a4f" font-size="7.3" class="mono" text-anchor="middle">560..</text>
+    <text x="767" y="338.5" fill="#2b4c7e" font-size="7.3" font-weight="600" class="mono" text-anchor="middle">500↺</text>
+    <text x="824.5" y="338.5" fill="#2d6a4f" font-size="7.3" class="mono" text-anchor="middle">580..</text>
+    <text x="886.5" y="338.5" fill="#2d6a4f" font-size="7.3" font-weight="600" class="mono" text-anchor="middle">580↺</text>
+
+    <!-- Left Card 2: 2D Tree-Causal Attention Mask Grid (7x7) -->
+    <rect x="498" y="352" width="210" height="138" rx="6" fill="#ffffff" stroke="#c2cedf" stroke-width="1"/>
+    <text x="508" y="366" fill="#2b4c7e" font-size="8.6" font-weight="600">2D Tree-Causal Mask <tspan fill="#6b675e" font-size="7.4" font-weight="400" class="mono">(Q行→K列)</tspan></text>
+
+    <!-- Column headers (K): x centers = 553, 575, 597, 619, 641, 663, 685 -->
+    <text x="553" y="378" fill="#2b4c7e" font-size="7.1" font-weight="600" class="mono" text-anchor="middle">PB1</text>
+    <text x="575" y="378" fill="#2b4c7e" font-size="7.1" font-weight="600" class="mono" text-anchor="middle">A1</text>
+    <text x="597" y="378" fill="#2d6a4f" font-size="7.1" font-weight="600" class="mono" text-anchor="middle">TA</text>
+    <text x="619" y="378" fill="#2d6a4f" font-size="7.1" font-weight="600" class="mono" text-anchor="middle">A2a</text>
+    <text x="641" y="378" fill="#2b4c7e" font-size="7.1" font-weight="600" class="mono" text-anchor="middle">TB</text>
+    <text x="663" y="378" fill="#2d6a4f" font-size="7.1" font-weight="600" class="mono" text-anchor="middle">A2b</text>
+    <text x="685" y="378" fill="#2d6a4f" font-size="7.1" font-weight="600" class="mono" text-anchor="middle">A2c</text>
+
+    <!-- Row 0: PB1 (y=383..394.5) -->
+    <text x="539" y="391.5" fill="#2b4c7e" font-size="7.1" font-weight="600" class="mono" text-anchor="end">PB1</text>
+    <rect x="543.5" y="383" width="19" height="11.5" rx="2" fill="#2b4c7e" fill-opacity="0.82"/>
+    <rect x="565.5" y="383" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+    <rect x="587.5" y="383" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+    <rect x="609.5" y="383" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+    <rect x="631.5" y="383" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+    <rect x="653.5" y="383" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+    <rect x="675.5" y="383" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+
+    <!-- Row 1: A1 (y=397..408.5) -->
+    <text x="539" y="405.5" fill="#2b4c7e" font-size="7.1" font-weight="600" class="mono" text-anchor="end">A1</text>
+    <rect x="543.5" y="397" width="19" height="11.5" rx="2" fill="#2b4c7e" fill-opacity="0.82"/>
+    <rect x="565.5" y="397" width="19" height="11.5" rx="2" fill="#2b4c7e" fill-opacity="0.82"/>
+    <rect x="587.5" y="397" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+    <rect x="609.5" y="397" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+    <rect x="631.5" y="397" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+    <rect x="653.5" y="397" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+    <rect x="675.5" y="397" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+
+    <!-- Row 2: TA (y=411..422.5) -->
+    <text x="539" y="419.5" fill="#2d6a4f" font-size="7.1" font-weight="600" class="mono" text-anchor="end">TA</text>
+    <rect x="543.5" y="411" width="19" height="11.5" rx="2" fill="#2b4c7e" fill-opacity="0.82"/>
+    <rect x="565.5" y="411" width="19" height="11.5" rx="2" fill="#2b4c7e" fill-opacity="0.82"/>
+    <rect x="587.5" y="411" width="19" height="11.5" rx="2" fill="#2d6a4f" fill-opacity="0.72"/>
+    <rect x="609.5" y="411" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+    <rect x="631.5" y="411" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+    <rect x="653.5" y="411" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+    <rect x="675.5" y="411" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+
+    <!-- Row 3: A2a (y=425..436.5) -->
+    <text x="539" y="433.5" fill="#2d6a4f" font-size="7.1" font-weight="600" class="mono" text-anchor="end">A2a</text>
+    <rect x="543.5" y="425" width="19" height="11.5" rx="2" fill="#2b4c7e" fill-opacity="0.82"/>
+    <rect x="565.5" y="425" width="19" height="11.5" rx="2" fill="#2b4c7e" fill-opacity="0.82"/>
+    <rect x="587.5" y="425" width="19" height="11.5" rx="2" fill="#2d6a4f" fill-opacity="0.72"/>
+    <rect x="609.5" y="425" width="19" height="11.5" rx="2" fill="#2d6a4f" fill-opacity="0.72"/>
+    <rect x="631.5" y="425" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+    <rect x="653.5" y="425" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+    <rect x="675.5" y="425" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+
+    <!-- Row 4: TB (y=439..450.5) — attends shared [PB1, A1, TB]; MASKED off from [TA, A2a] -->
+    <text x="539" y="447.5" fill="#2b4c7e" font-size="7.1" font-weight="600" class="mono" text-anchor="end">TB</text>
+    <rect x="543.5" y="439" width="19" height="11.5" rx="2" fill="#2b4c7e" fill-opacity="0.82"/>
+    <rect x="565.5" y="439" width="19" height="11.5" rx="2" fill="#2b4c7e" fill-opacity="0.82"/>
+    <rect x="587.5" y="439" width="19" height="11.5" rx="2" fill="#a64b2c" fill-opacity="0.14" stroke="#d9c4bc" stroke-width="0.7"/>
+    <text x="597" y="447.5" fill="#a64b2c" font-size="7.5" font-weight="600" text-anchor="middle">×</text>
+    <rect x="609.5" y="439" width="19" height="11.5" rx="2" fill="#a64b2c" fill-opacity="0.14" stroke="#d9c4bc" stroke-width="0.7"/>
+    <text x="619" y="447.5" fill="#a64b2c" font-size="7.5" font-weight="600" text-anchor="middle">×</text>
+    <rect x="631.5" y="439" width="19" height="11.5" rx="2" fill="#2b4c7e" fill-opacity="0.82"/>
+    <rect x="653.5" y="439" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+    <rect x="675.5" y="439" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+
+    <!-- Row 5: A2b (y=453..464.5) — attends shared [PB1, A1, TB] + own [A2b]; MASKED off from [TA, A2a] -->
+    <text x="539" y="461.5" fill="#2d6a4f" font-size="7.1" font-weight="600" class="mono" text-anchor="end">A2b</text>
+    <rect x="543.5" y="453" width="19" height="11.5" rx="2" fill="#2b4c7e" fill-opacity="0.82"/>
+    <rect x="565.5" y="453" width="19" height="11.5" rx="2" fill="#2b4c7e" fill-opacity="0.82"/>
+    <rect x="587.5" y="453" width="19" height="11.5" rx="2" fill="#a64b2c" fill-opacity="0.14" stroke="#d9c4bc" stroke-width="0.7"/>
+    <text x="597" y="461.5" fill="#a64b2c" font-size="7.5" font-weight="600" text-anchor="middle">×</text>
+    <rect x="609.5" y="453" width="19" height="11.5" rx="2" fill="#a64b2c" fill-opacity="0.14" stroke="#d9c4bc" stroke-width="0.7"/>
+    <text x="619" y="461.5" fill="#a64b2c" font-size="7.5" font-weight="600" text-anchor="middle">×</text>
+    <rect x="631.5" y="453" width="19" height="11.5" rx="2" fill="#2b4c7e" fill-opacity="0.82"/>
+    <rect x="653.5" y="453" width="19" height="11.5" rx="2" fill="#2d6a4f" fill-opacity="0.72"/>
+    <rect x="675.5" y="453" width="19" height="11.5" rx="2" fill="#f2efe7"/>
+
+    <!-- Row 6: A2c (y=467..478.5) — attends shared [PB1, A1, TB] + own [A2c]; MASKED off from [TA, A2a] AND [A2b] -->
+    <text x="539" y="475.5" fill="#2d6a4f" font-size="7.1" font-weight="600" class="mono" text-anchor="end">A2c</text>
+    <rect x="543.5" y="467" width="19" height="11.5" rx="2" fill="#2b4c7e" fill-opacity="0.82"/>
+    <rect x="565.5" y="467" width="19" height="11.5" rx="2" fill="#2b4c7e" fill-opacity="0.82"/>
+    <rect x="587.5" y="467" width="19" height="11.5" rx="2" fill="#a64b2c" fill-opacity="0.14" stroke="#d9c4bc" stroke-width="0.7"/>
+    <text x="597" y="475.5" fill="#a64b2c" font-size="7.5" font-weight="600" text-anchor="middle">×</text>
+    <rect x="609.5" y="467" width="19" height="11.5" rx="2" fill="#a64b2c" fill-opacity="0.14" stroke="#d9c4bc" stroke-width="0.7"/>
+    <text x="619" y="475.5" fill="#a64b2c" font-size="7.5" font-weight="600" text-anchor="middle">×</text>
+    <rect x="631.5" y="467" width="19" height="11.5" rx="2" fill="#2b4c7e" fill-opacity="0.82"/>
+    <rect x="653.5" y="467" width="19" height="11.5" rx="2" fill="#a64b2c" fill-opacity="0.14" stroke="#d9c4bc" stroke-width="0.7"/>
+    <text x="663" y="475.5" fill="#a64b2c" font-size="7.5" font-weight="600" text-anchor="middle">×</text>
+    <rect x="675.5" y="467" width="19" height="11.5" rx="2" fill="#2d6a4f" fill-opacity="0.72"/>
+
+    <!-- Right Card 2: Mask Legend & Backward Gradient Superposition -->
+    <rect x="716" y="352" width="210" height="138" rx="6" fill="#ffffff" stroke="#c2cedf" stroke-width="1"/>
+    <text x="725" y="366" fill="#2b4c7e" font-size="7.2" font-weight="600" class="mono" letter-spacing="0.06em">TREE ISOLATION &amp; LOSS</text>
+
+    <rect x="725" y="373" width="10" height="8.5" rx="2" fill="#2b4c7e" fill-opacity="0.82"/>
+    <text x="740" y="380.5" fill="#1f1e1c" font-size="8.4">共享祖先可见 (PB_1, A_1, T_B)</text>
+
+    <rect x="725" y="388" width="10" height="8.5" rx="2" fill="#2d6a4f" fill-opacity="0.72"/>
+    <text x="740" y="395.5" fill="#1f1e1c" font-size="8.4">各分支私有段可见 (A / B / C)</text>
+
+    <rect x="725" y="403" width="10" height="8.5" rx="2" fill="#a64b2c" fill-opacity="0.15" stroke="#d9c4bc" stroke-width="0.8"/>
+    <text x="730" y="410" fill="#a64b2c" font-size="7" font-weight="600" text-anchor="middle">×</text>
+    <text x="740" y="410.5" fill="#a64b2c" font-size="8.4" font-weight="500">跨分支屏蔽 (B/C⊥A 且 B⊥C)</text>
+
+    <text x="725" y="424.5" fill="#6b675e" font-size="8">按映射 φ(i,t) 还原逐叶 Loss 与梯度</text>
+
+    <!-- Backward Gradient Superposition Sub-box -->
+    <rect x="724" y="433" width="194" height="50" rx="4" fill="#2d6a4f" fill-opacity="0.07" stroke="#bfd6ca" stroke-width="0.9"/>
+    <text x="731" y="445" fill="#2d6a4f" font-size="7" font-weight="600" class="mono" letter-spacing="0.05em">BACKWARD GRADIENT SUPERPOSITION</text>
+    <text x="821" y="461" fill="#1f1e1c" font-size="7.7" font-weight="600" class="mono" text-anchor="middle">∂L/∂(K_p,V_p) = Σ_b ∂L_b/∂(K_p,V_p)</text>
+    <text x="731" y="475.5" fill="#4e4b45" font-size="8">单次反向沿树自动叠加前缀梯度</text>
+
+    <!-- Camp 2 Speedup Strip -->
+    <rect x="498" y="498" width="428" height="44" rx="5" fill="#faf9f5"/>
+    <rect x="498" y="498" width="428" height="44" rx="5" fill="#2b4c7e" fill-opacity="0.07" stroke="#c2cedf" stroke-width="1"/>
+    <text x="508" y="510" fill="#2b4c7e" font-size="7.2" font-weight="600" class="mono" letter-spacing="0.06em">COMPUTE &amp; SPEEDUP PROFILE</text>
+    <text x="508" y="524" fill="#1f1e1c" font-size="9.2" font-weight="600">前缀仅前/反向 1 次 <tspan fill="#2b4c7e" class="mono" font-size="8.8">O(L_p + ΣL_b)</tspan> · 等价梯度 · <tspan fill="#2d6a4f" class="mono" font-size="8.8">1.77×–8.3×</tspan> 提速</text>
+    <text x="508" y="536.5" fill="#4e4b45" font-size="8.2">需树因果 Attention 内核（FA3 / Flex / MSA2）与树感知 CP 扫描负载均衡</text>
+  </g>
+
+  <!-- ==================== BOTTOM HAIRLINE TAKEAWAY BAR ==================== -->
+  <rect x="24" y="560" width="912" height="30" rx="6" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <text x="480" y="578.5" fill="#1f1e1c" font-size="10" font-weight="500" text-anchor="middle">工程取舍：Camp 1 算子零侵入、跨框架落地快且保证梯度无偏；长前缀高分叉下重算开销主导时，切入 Camp 2 换取前缀共享吞吐收益。</text>
+</svg>
