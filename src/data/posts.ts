@@ -270,6 +270,75 @@ export function resolvePostImage(postFilePath: string, rawHref: string): string 
   return resolved ? `${resolved}${suffix}` : trimmed;
 }
 
+const contentInteractiveModules = import.meta.glob('../../content/**/assets/*.html', {
+  query: '?raw',
+  import: 'default',
+}) as Record<string, () => Promise<string>>;
+
+const CONTENT_INTERACTIVE_MAP = new Map<string, () => Promise<string>>(
+  Object.entries(contentInteractiveModules).map(([rawKey, loader]) => [
+    rawKey.replace(/^\.\.\/\.\.\//, ''),
+    loader,
+  ]),
+);
+
+const interactiveHtmlCache = new Map<string, Promise<string>>();
+
+export function resolvePostInteractivePath(
+  postFilePath: string,
+  rawHref: string,
+): string | null {
+  const trimmed = rawHref.trim();
+  if (!trimmed) return null;
+  if (/^(?:https?:|data:|blob:|\/\/|#)/i.test(trimmed)) {
+    return null;
+  }
+
+  const suffixMatch = trimmed.match(/^([^?#]+)([?#].*)?$/);
+  const pathPart = suffixMatch?.[1] ?? trimmed;
+
+  const lookupKey = (candidatePath: string): string | null => {
+    if (CONTENT_INTERACTIVE_MAP.has(candidatePath)) return candidatePath;
+    try {
+      const decoded = decodeURIComponent(candidatePath);
+      if (decoded !== candidatePath && CONTENT_INTERACTIVE_MAP.has(decoded)) {
+        return decoded;
+      }
+    } catch {
+      // Ignore malformed URI sequences
+    }
+    return null;
+  };
+
+  if (pathPart.startsWith('/')) {
+    return lookupKey(pathPart.replace(/^\/+/, ''));
+  }
+
+  const normalized = normalizeRelativePath(postFilePath, pathPart);
+  return lookupKey(normalized) ?? lookupKey(pathPart);
+}
+
+export async function loadPostInteractiveHtml(
+  postFilePath: string,
+  rawHref: string,
+): Promise<string | null> {
+  const resolvedPath = resolvePostInteractivePath(postFilePath, rawHref);
+  if (!resolvedPath) return null;
+
+  const cached = interactiveHtmlCache.get(resolvedPath);
+  if (cached) return cached;
+
+  const loader = CONTENT_INTERACTIVE_MAP.get(resolvedPath);
+  if (!loader) return null;
+
+  const pending = loader().catch((err) => {
+    interactiveHtmlCache.delete(resolvedPath);
+    throw err;
+  });
+  interactiveHtmlCache.set(resolvedPath, pending);
+  return pending;
+}
+
 const renderedCache = new Map<string, RenderedMarkdown>();
 let markdownModulePromise: Promise<typeof import('../lib/markdown')> | null = null;
 

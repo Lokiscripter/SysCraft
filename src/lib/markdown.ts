@@ -171,6 +171,95 @@ function renderMermaidFrameHtml(rawText: string, infoTitle: string): string {
 </figure>\n`;
 }
 
+const INTERACTIVE_DEFAULT_HEIGHT = 680;
+const INTERACTIVE_MIN_HEIGHT = 320;
+const INTERACTIVE_MAX_HEIGHT = 1400;
+
+function parseInteractiveBlock(
+  rawText: string,
+  rawInfo: string,
+  infoTitle: string,
+): { src: string; title: string; height: number } {
+  const heightMatch = rawInfo.match(/\bheight=(?:"([^"]+)"|'([^']+)'|(\d+(?:px)?))/i);
+  const rawHeightStr = (heightMatch?.[1] ?? heightMatch?.[2] ?? heightMatch?.[3] ?? '').trim();
+  const parsedHeight = Number.parseInt(rawHeightStr.replace(/px$/i, ''), 10);
+  const height = Number.isFinite(parsedHeight)
+    ? Math.min(INTERACTIVE_MAX_HEIGHT, Math.max(INTERACTIVE_MIN_HEIGHT, parsedHeight))
+    : INTERACTIVE_DEFAULT_HEIGHT;
+
+  let captionFromComment = '';
+  let src = '';
+  const lines = rawText.replace(/\r\n/g, '\n').split('\n');
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (trimmed.startsWith('%%')) {
+      if (!captionFromComment) {
+        const captionMatch = trimmed.match(/^%%\s*(?:caption|title)\s*[:：]\s*(.+?)\s*$/i);
+        if (captionMatch) {
+          captionFromComment = captionMatch[1].trim();
+        }
+      }
+      continue;
+    }
+    src = trimmed;
+    break;
+  }
+
+  const title = infoTitle.trim() || captionFromComment;
+  return { src, title, height };
+}
+
+function renderInteractiveFrameHtml(rawText: string, rawInfo: string, infoTitle: string): string {
+  const { src, title, height } = parseInteractiveBlock(rawText, rawInfo, infoTitle);
+  const escapedSrc = escapeHtml(src);
+  const escapedTitle = escapeHtml(title);
+  const titleMeta = title
+    ? `<span class="md-interactive-sep" aria-hidden="true">·</span><span class="md-interactive-title">${escapedTitle}</span>`
+    : '';
+  const pathMeta = src ? `<code class="md-interactive-path">${escapedSrc}</code>` : '';
+  const figcaptionHtml = title
+    ? `\n  <figcaption class="md-figcaption">${escapedTitle}</figcaption>`
+    : '';
+
+  return `<figure class="md-interactive-frame" data-interactive-src="${escapedSrc}" data-interactive-title="${escapedTitle}" data-interactive-height="${height}" data-state="loading">
+  <div class="md-interactive-card">
+    <div class="md-interactive-bar">
+      <div class="md-interactive-meta">
+        <span class="md-interactive-badge">interactive</span>${titleMeta}
+      </div>
+      <div class="md-interactive-actions">
+        <button type="button" class="md-interactive-btn md-interactive-expand" aria-label="展开全屏交互视图" title="展开全屏" disabled>
+          <span class="md-interactive-btn-icon" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+          </span>
+          <span class="md-interactive-btn-label">展开全屏</span>
+        </button>
+        <button type="button" class="md-interactive-btn md-interactive-open" aria-label="在新窗口打开交互演示" title="新窗口打开" disabled>
+          <span class="md-interactive-btn-icon" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+          </span>
+          <span class="md-interactive-btn-label">新窗口打开</span>
+        </button>
+        <button type="button" class="md-interactive-btn md-interactive-reset" aria-label="重置交互演示状态" title="重置" disabled>
+          <span class="md-interactive-btn-icon" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          </span>
+          <span class="md-interactive-btn-label">重置</span>
+        </button>
+      </div>
+    </div>
+    <div class="md-interactive-stage" style="min-height:${height}px">
+      <div class="md-interactive-placeholder" aria-live="polite">
+        <span class="md-interactive-status">正在加载交互演示…</span>
+        ${pathMeta}
+      </div>
+      <div class="md-interactive-error" role="alert" hidden></div>
+    </div>
+  </div>${figcaptionHtml}
+</figure>\n`;
+}
+
 export function renderMarkdown(
   source: string,
   options?: RenderMarkdownOptions,
@@ -295,6 +384,9 @@ export function renderMarkdown(
       const cleanLang = rawInfo.split(/\s+/)[0]?.toLowerCase() || 'text';
       if (cleanLang === 'mermaid') {
         return renderMermaidFrameHtml(text, filename);
+      }
+      if (cleanLang === 'interactive') {
+        return renderInteractiveFrameHtml(text, rawInfo, filename);
       }
       const displayLang = cleanLang === 'py' ? 'python' : cleanLang === 'sh' ? 'bash' : cleanLang;
       const barLabel = filename ? `${filename} · ${displayLang}` : displayLang;

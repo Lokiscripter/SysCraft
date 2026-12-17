@@ -1,6 +1,6 @@
 ---
 name: syscraft-content-audit
-description: 对 SysCraft 中 content/ 目录下的 Markdown 文章与配图资产进行发布前体检，检查 Frontmatter 合规性、slug 唯一性、关键词大小写一致性、图片死链与体积、正文格式及构建状态。当用户要求"检查文章规范"、"体检内容库"、"排查图片死链"或准备批量发布文章前使用。
+description: 对 SysCraft 中 content/ 目录下的 Markdown 文章、配图与交互式 HTML 资产进行发布前体检，检查 Frontmatter 合规性、slug 唯一性、关键词大小写一致性、图片/交互演示死链与体积、Mermaid 语法、正文格式及构建状态。当用户要求"检查文章规范"、"体检内容库"、"排查图片死链"或准备批量发布文章前使用。
 ---
 
 # SysCraft 内容库体检流程
@@ -18,7 +18,8 @@ description: 对 SysCraft 中 content/ 目录下的 Markdown 文章与配图资�
 - 全站 `slug` 是否存在重复、`featured: true` 数量是否超过 1 篇
 - `keywords` 是否存在仅大小写或空格差异的重复词
 - 文章内所有相对图片路径（`./assets/...` 或 `../...`）对应文件是否真实存在
-- `assets/` 中是否存在未被引用的孤儿图片、非法文件名（非 ASCII/含空格）或超大图片（`> 300 KB` 警告、`> 500 KB` 阻断）
+- 文章内 ```` ```interactive ```` 代码块引用的相对 `.html` 路径是否存在于 `content/<pillar>/assets/` 下（标记已引用，避免误报 `[ORPHAN-ASSET]`）
+- `assets/` 中是否存在未被引用的孤儿资产（图片或 `.html`）、非法文件名（非 ASCII/含空格）、不支持扩展名或超限体积（图片 `> 300 KB` 警告、`> 500 KB` 阻断；交互式 `.html` `> 200 KB` 警告、`> 400 KB` 阻断）
 - 正文是否误含 `# H1` 标题或空 `alt` 图片 `![]()`
 - 正文内 ```` ```mermaid ```` 代码块是否非空、首个有效图表关键字是否合法（跳过 `%%` 注释与 `---` 初始化指令），以及是否含原始 `<script>` 或 `<div>`/`<span>` HTML 标签
 
@@ -29,6 +30,8 @@ import path from "node:path";
 
 const PILLARS = new Set(["model-architecture", "pre-training", "post-training", "inference", "hardware-kernel", "craft-notes"]);
 const IMAGE_EXTS = /\.(png|jpe?g|webp|gif|svg|avif)$/i;
+const INTERACTIVE_EXTS = /\.html$/i;
+const ASSET_EXTS = /\.(png|jpe?g|webp|gif|svg|avif|html)$/i;
 const MERMAID_KEYWORDS = new Set([
   "flowchart", "graph", "sequenceDiagram", "classDiagram",
   "stateDiagram", "stateDiagram-v2", "erDiagram", "gantt",
@@ -42,16 +45,17 @@ const referencedAssets = new Set();
 const allAssets = new Set();
 let featuredCount = 0;
 
-function checkMermaidBlocks(file, body) {
+function checkSpecialFences(file, dir, body) {
   const lines = body.split("\n");
   let inFence = false;
   let fenceChar = "";
   let fenceLen = 0;
-  let isMermaid = false;
-  let blockIdx = 0;
+  let fenceKind = "";
+  let mermaidIdx = 0;
+  let interactiveIdx = 0;
   let blockLines = [];
 
-  const validateBlock = (idx, contentLines) => {
+  const validateMermaidBlock = (idx, contentLines) => {
     let i = 0;
     let firstLine = "";
     while (i < contentLines.length) {
@@ -107,6 +111,41 @@ function checkMermaidBlocks(file, body) {
     }
   };
 
+  const validateInteractiveBlock = (idx, contentLines) => {
+    let rawHref = "";
+    for (const line of contentLines) {
+      const t = line.trim();
+      if (!t || t.startsWith("%%")) continue;
+      rawHref = t;
+      break;
+    }
+    if (!rawHref) {
+      issues.push(`[BROKEN-INTERACTIVE] ${file} (block #${idx}): interactive 代码块缺少有效的相对 HTML 路径`);
+      return;
+    }
+    if (/^(?:https?:|data:|blob:|\/\/|#)/i.test(rawHref)) {
+      issues.push(`[BROKEN-INTERACTIVE] ${file} (block #${idx}): interactive 仅支持本地相对 HTML 资产 -> ${rawHref}`);
+      return;
+    }
+    const cleanHref = rawHref.split(/[?#]/)[0];
+    const resolved = path.normalize(path.join(dir, cleanHref)).replace(/\\/g, "/");
+    if (!INTERACTIVE_EXTS.test(resolved)) {
+      issues.push(`[BROKEN-INTERACTIVE] ${file} (block #${idx}): interactive 引用路径必须以 .html 结尾 -> ${rawHref}`);
+      return;
+    }
+    if (!/^content\/[^/]+\/assets\/[^/]+\.html$/.test(resolved)) {
+      issues.push(`[BROKEN-INTERACTIVE] ${file} (block #${idx}): interactive HTML 必须存放在 content/<pillar>/assets/ 目录下 -> ${rawHref}`);
+      return;
+    }
+    if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
+      issues.push(`[BROKEN-INTERACTIVE] ${file} (block #${idx}): 引用的交互式 HTML 不存在 -> ${rawHref}`);
+      return;
+    }
+    if (ASSET_EXTS.test(resolved)) {
+      referencedAssets.add(resolved);
+    }
+  };
+
   for (const line of lines) {
     if (!inFence) {
       const open = line.match(/^\s*(`{3,})\s*([^\s`]*)[^`]*$/) || line.match(/^\s*(~{3,})\s*([^\s~]*).*$/);
@@ -114,26 +153,36 @@ function checkMermaidBlocks(file, body) {
         inFence = true;
         fenceChar = open[1][0];
         fenceLen = open[1].length;
-        isMermaid = open[2].toLowerCase() === "mermaid";
-        if (isMermaid) {
-          blockIdx += 1;
+        const lang = open[2].toLowerCase();
+        if (lang === "mermaid") {
+          fenceKind = "mermaid";
+          mermaidIdx += 1;
           blockLines = [];
+        } else if (lang === "interactive") {
+          fenceKind = "interactive";
+          interactiveIdx += 1;
+          blockLines = [];
+        } else {
+          fenceKind = "";
         }
       }
     } else {
       const closeRe = new RegExp(`^\\s*${fenceChar}{${fenceLen},}\\s*$`);
       if (closeRe.test(line)) {
-        if (isMermaid) validateBlock(blockIdx, blockLines);
+        if (fenceKind === "mermaid") validateMermaidBlock(mermaidIdx, blockLines);
+        else if (fenceKind === "interactive") validateInteractiveBlock(interactiveIdx, blockLines);
         inFence = false;
-        isMermaid = false;
+        fenceKind = "";
         blockLines = [];
-      } else if (isMermaid) {
+      } else if (fenceKind) {
         blockLines.push(line);
       }
     }
   }
-  if (inFence && isMermaid) {
-    issues.push(`[MERMAID-SYNTAX] ${file} (block #${blockIdx}): Mermaid 代码块未闭合`);
+  if (inFence && fenceKind === "mermaid") {
+    issues.push(`[MERMAID-SYNTAX] ${file} (block #${mermaidIdx}): Mermaid 代码块未闭合`);
+  } else if (inFence && fenceKind === "interactive") {
+    issues.push(`[BROKEN-INTERACTIVE] ${file} (block #${interactiveIdx}): interactive 代码块未闭合`);
   }
 }
 
@@ -150,9 +199,17 @@ for (const pillar of PILLARS) {
       if (!/^[a-z0-9.-]+$/.test(f)) {
         issues.push(`[ASSET-NAME] ${full}: 文件名请使用 ASCII 小写字母、数字与短横线`);
       }
+      if (!ASSET_EXTS.test(f)) {
+        issues.push(`[ASSET-EXT] ${full}: 不支持的资产格式（仅支持图片与 .html）`);
+      }
       const kb = fs.statSync(full).size / 1024;
-      if (kb > 500) issues.push(`[ASSET-SIZE] ${full}: ${kb.toFixed(0)} KB（超过 500 KB 上限）`);
-      else if (kb > 300) issues.push(`[ASSET-WARN] ${full}: ${kb.toFixed(0)} KB（建议压到 200 KB 以内）`);
+      if (INTERACTIVE_EXTS.test(f)) {
+        if (kb > 400) issues.push(`[INTERACTIVE-SIZE] ${full}: ${kb.toFixed(0)} KB（超过 400 KB 上限）`);
+        else if (kb > 200) issues.push(`[INTERACTIVE-WARN] ${full}: ${kb.toFixed(0)} KB（建议控制在 120 KB 以内，超过 200 KB 警告）`);
+      } else {
+        if (kb > 500) issues.push(`[ASSET-SIZE] ${full}: ${kb.toFixed(0)} KB（超过 500 KB 上限）`);
+        else if (kb > 300) issues.push(`[ASSET-WARN] ${full}: ${kb.toFixed(0)} KB（建议压到 200 KB 以内）`);
+      }
     }
   }
 
@@ -239,8 +296,8 @@ for (const pillar of PILLARS) {
       }
     }
 
-    // Mermaid static checks
-    checkMermaidBlocks(file, body);
+    // Mermaid & Interactive HTML static checks
+    checkSpecialFences(file, dir, body);
 
     // Body checks (strip fenced code blocks first)
     const bodyNoCode = body.replace(/```[\s\S]*?```/g, "");
@@ -280,7 +337,7 @@ for (const asset of allAssets) {
 }
 
 if (issues.length === 0) {
-  console.log("PASS: 所有文章 Frontmatter、关键词、配图与 Mermaid 图表均符合规范。");
+  console.log("PASS: 所有文章 Frontmatter、关键词、配图、Mermaid 与交互式 HTML 均符合规范。");
 } else {
   console.log(`发现 ${issues.length} 项待关注问题:`);
   for (const i of issues) console.log(" - " + i);
@@ -297,7 +354,8 @@ if (issues.length === 0) {
 1. **首关键词质量**：`keywords[0]` 是否最能代表文章主题（决定列表页主标签观感）。
 2. **SVG 暗黑模式可读性**：若新增 SVG 图，确认根元素有显式浅色背景填充，非透明黑字。
 3. **Mermaid 亮/暗双模式渲染**：若正文包含 ```` ```mermaid ```` 图表，在本地预览（`npm run dev` / `npm run preview`）或无头浏览器中切换亮/暗模式，确认无 Mermaid 报错 SVG、标签清晰可读且无文字裁切。
-4. **语调检查**：确认无「第一性原理」「彻底讲透」等浮夸措辞。
+4. **交互式 HTML 实验台核验**：若正文包含 ```` ```interactive ```` 演示，在本地预览或无头浏览器中切换亮/暗模式并打开「展开全屏」弹窗，确认主题实时同步、自动高度缩放无双滚动条、正文窄栏（~`700px`）与全屏模式（`94vw`）布局均无重叠裁切、控制台零报错，且源码中不含任何内部项目名、私有路径或敏感标识。
+5. **语调检查**：确认无「第一性原理」「彻底讲透」等浮夸措辞。
 
 ---
 

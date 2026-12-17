@@ -285,6 +285,52 @@ export function ArticleReader({
     };
   }, [post.slug, rendered]);
 
+  // Lazy-load and mount interactive HTML embeds ONLY when the article DOM contains .md-interactive-frame
+  useEffect(() => {
+    const container = proseRef.current;
+    if (!container || !rendered) return;
+
+    const frames = Array.from(container.querySelectorAll<HTMLElement>('.md-interactive-frame'));
+    if (frames.length === 0) return;
+
+    let cancelled = false;
+    let dispose: (() => void) | null = null;
+
+    void (async () => {
+      try {
+        const { mountInteractiveFrames } = await import('../lib/interactive');
+        if (cancelled) return;
+        dispose = mountInteractiveFrames({
+          frames,
+          postFilePath: post.filePath,
+          onLayoutChange: () => {
+            scheduleLayoutMeasureRef.current?.();
+          },
+        });
+      } catch {
+        if (cancelled) return;
+        for (const frame of frames) {
+          frame.setAttribute('data-state', 'error');
+          const stage = frame.querySelector<HTMLElement>('.md-interactive-stage');
+          const placeholder = frame.querySelector<HTMLElement>('.md-interactive-placeholder');
+          const errorEl = frame.querySelector<HTMLElement>('.md-interactive-error');
+          if (stage) stage.style.minHeight = '';
+          if (placeholder) placeholder.hidden = true;
+          if (errorEl) {
+            errorEl.textContent = '交互演示运行时模块加载失败，请刷新页面重试';
+            errorEl.hidden = false;
+          }
+        }
+        scheduleLayoutMeasureRef.current?.();
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      dispose?.();
+    };
+  }, [post.slug, post.filePath, rendered]);
+
   // Delegated click & keyboard handler for code copy, Mermaid controls, heading anchors, smooth <details>, and Lightbox
   useEffect(() => {
     const container = proseRef.current;

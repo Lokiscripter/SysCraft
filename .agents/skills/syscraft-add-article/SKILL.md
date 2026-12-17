@@ -39,13 +39,14 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
 
 ---
 
-## Step 3：图表选型与配图归档（静态图 / Mermaid）
+## Step 3：图表选型与资产归档（静态图 / Mermaid / 交互式 HTML）
 
-根据图表形态选择合适的呈现方式（**不使用 Git LFS**）：
+根据呈现诉求选择最合适的形态（**不使用 Git LFS**）：
 
-1. **Mermaid vs 静态 SVG 分工**：
-   - **优先用 Mermaid（```` ```mermaid ```` 代码块）**：拆解核心抽象/接口继承与组合（`classDiagram`）、多端协议与调用时序（`sequenceDiagram`）、简洁状态机与生命周期流程（`flowchart LR/TD`、`stateDiagram-v2`）——纯文本可 diff、兼容 GitHub/Obsidian，本站自适应亮/暗双模式并支持源码切换与灯箱缩放。
-   - **优先用自绘 SVG（`./assets/*.svg`）**：复杂多泳道拓扑对比、硬件 Roofline / 显存层次排布，以及需要精密视觉对齐的高密度架构全景图。
+1. **三层视觉呈现分工**：
+   - **静态 SVG（`./assets/*.svg`）**：复杂多泳道拓扑对比、硬件 Roofline / 显存层次排布，以及需要精密视觉对齐的高密度架构全景图。
+   - **Mermaid（```` ```mermaid ```` 代码块）**：拆解核心抽象/接口继承与组合（`classDiagram`）、多端调用与协议时序（`sequenceDiagram`）、简洁状态机与决策流程（`flowchart LR/TD`、`stateDiagram-v2`）——纯文本可 diff、兼容 GitHub/Obsidian，本站自适应亮/暗双模式并支持源码切换与灯箱缩放。
+   - **交互式 HTML 实验台（```` ```interactive ```` + `./assets/<topic>-lab.html`）**：需要单步播放、状态演进、多场景切换、参数滑块或节点双向联动的动态算法/系统机制演示（如前缀树建树、调度状态机、权重公式推演）。
 2. **静态配图归档（截图或自绘 SVG）**：
    - 将图片放入对应栏目的 `content/<pillar>/assets/` 目录，重命名为 ASCII 小写短横线格式：`<topic>-<diagram>.{svg,webp}`（禁止保留 `image.png`、`Pasted image ...`、空格或中文文件名）。
    - 自绘 **SVG** 必须带有不透明浅色背景底板（如 `#FAF9F5` / `#FFFFFF`）与显式 `viewBox` + `width`/`height`，保证暗黑模式与缩放清晰可读；截图/Profiler 优先压缩为 **WebP**（建议 `< 200 KB`，严禁提交多 MB 原始截图）。
@@ -56,6 +57,16 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
 3. **Mermaid 图表写法**：
    - 统一使用标准围栏 ```` ```mermaid ````（兼顾 GitHub / Obsidian 兼容）；如需图注，在块内首行添加 `%% caption: 图注文字`（本站自动渲染为 `<figcaption>`，亦兼容 ```` ```mermaid title="图注文字" ````）。
    - 节点文本含括号 `()`、方括号 `[]`、冒号 `:` 等特殊符号时用双引号包裹（如 `A["BaseEnvironment (ABC)"]`）；避免在节点标签中写 `<br/>` 以外的原始 HTML 标签，并控制单图密度。
+4. **交互式 HTML 实验台归档与写法**：
+   - 将完全自包含的原生 HTML/CSS/JS 单文件归档至 `content/<pillar>/assets/<topic>-lab.html`（ASCII 小写短横线命名，零外部 CDN 脚本/字体强依赖，目标 `< 120 KB`，超过 `200 KB` 警告，超过 `400 KB` 阻断）。
+   - 同时适配 `:root`（Warm Alabaster 浅色）与 `html[data-theme="dark"]`（Warm Charcoal 暗色），监听父页面 `{ type: 'syscraft-theme', theme }` 消息并通过 `ResizeObserver` 上报 `{ type: 'syscraft-resize', id: window.__SYSCRAFT_FRAME_ID__, height }`；布局需兼顾正文窄栏（~`700px`）与全屏弹窗（`94vw`）。
+   - 完成脱敏排查：确保源码中不含任何内部项目名、私有仓库路径或敏感标识。
+   - 正文使用标准 ```` ```interactive ```` 围栏引用（`height` 可选，默认 `680`）：
+     ````markdown
+     ```interactive title="演示图注标题" height="720"
+     ./assets/<topic>-lab.html
+     ```
+     ````
 
 ---
 
@@ -83,6 +94,7 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
    - 正文**移除 `# H1`**，章节从 `##` 和 `###` 起步（供右侧 TOC 提取）。
    - 代码块标明已支持语言（`python`/`cpp`/`cuda`/`bash`/`typescript`/`json`/`yaml`/`text`），按需附加 `title="filename"`。
    - 若正文需要展示核心抽象、组件关系或调用时序，使用标准 ```` ```mermaid ````（`classDiagram` / `sequenceDiagram` / `flowchart`，首行可选 `%% caption: ...`），确认特殊符号节点已加双引号且不含原始 `<div>`/`<span>`/`<script>` 标签。
+   - 若正文嵌入交互式 HTML 实验台，使用标准 ```` ```interactive title="..." height="..." ```` 围栏指向 `./assets/<topic>-lab.html`，确认体积合规、零外部强依赖且已完成脱敏。
    - 检查行内/块级 KaTeX 公式（`$...$` / `$$...$$`），避免普通正文里成对出现未转义的货币 `$`。
    - 适当使用 `> [!NOTE]` / `> [!TIP]` / `> [!IMPORTANT]` / `> [!WARNING]` 突出关键结论，超长日志/脚本用 `<details><summary>` 折叠。
    - 若正文涉及论文、技术报告、官方博客或开源框架，文末统一附加 `## 参考文献`（遵循 `content-authoring.md` 格式并核验编号/链接真实有效）；避免交叉链接临时测试文章。
@@ -90,19 +102,20 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
 
 ---
 
-## Step 5：校验图片、Mermaid 图表并运行构建门禁
+## Step 5：校验图片、Mermaid、交互演示并运行构建门禁
 
-1. 核对本文引用的所有 `./assets/...` 本地图片均真实存在：
+1. 核对本文引用的所有 `./assets/...` 本地图片与交互式 HTML 资产均真实存在：
    ```bash
    rg -o '\./assets/[^)"'"'"'\s]+' content/<pillar>/<slug>.md | sort -u
    ls -lh content/<pillar>/assets/
    ```
 2. 若正文包含 ```` ```mermaid ```` 代码块，确认语法无误（可运行 `syscraft-content-audit` 的静态巡检脚本），并在本地预览（`npm run dev` / `npm run preview`）或无头浏览器中验证亮/暗双模式下均无 Mermaid 语法报错、正常渲染为 SVG 且文字清晰无裁切。
-3. 运行代码检查与完整静态构建：
+3. 若正文包含 ```` ```interactive ```` 交互式 HTML 实验台，先通过 `syscraft-content-audit` 静态巡检确认路径与体积无误，并在本地预览或无头浏览器中实测：亮/暗双主题实时同步、自动高度缩放（无双滚动条）、正文窄栏与全屏弹窗（`展开全屏`）布局完整、控件交互正常且控制台零报错。
+4. 运行代码检查与完整静态构建：
    ```bash
    npm run lint && npm run build
    ```
-4. 确认 `git status -s` 中**没有**意外修改 `package-lock.json`。
+5. 确认 `git status -s` 中**没有**意外修改 `package-lock.json`。
 
 ---
 
@@ -111,5 +124,5 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
 交付时用简洁清单汇报：
 - 新增文件路径与路由 slug（`#/post/<slug>`）
 - 归属栏目（`category`）与最终 `keywords`（注明复用了哪些已有词、新增了哪些词）
-- 归档的图片路径与体积，以及 Mermaid 图表渲染校验情况（如有）
+- 归档的图片与交互式 HTML 路径及体积，以及 Mermaid / 交互演示渲染校验结果（如有）
 - `npm run lint && npm run build` 验证结果

@@ -127,10 +127,11 @@ rg "^keywords:" content/
 
 ### 4.2 格式、体积与暗黑模式适配
 
-| 图片类型 | 推荐格式 | 体积建议 | 注意事项 |
+| 资产类型 | 推荐格式 | 体积建议 | 注意事项 |
 | :--- | :--- | :--- | :--- |
 | 架构图、数据流图、Roofline/曲线示意图 | **SVG** | `< 80 KB` | **必须自带不透明浅色背景底板**（如 `#FAF9F5` 或 `#FFFFFF` 圆角矩形），禁止纯透明背景 + 黑色细线，避免暗黑模式下看不清；**根节点同时声明 `viewBox` 与显式 `width`/`height`**（如 `viewBox="0 0 960 600" width="960" height="600"`），避免浏览器按默认 `300×150` 尺寸低分辨率光栅化 |
 | Profiler 截图、终端截图、监控面板、实测图表 | **WebP**（次选压缩 PNG/JPG） | `< 200 KB`（硬上限 `< 500 KB`） | 宽屏截图建议宽度压到 `1400–1600px`，清晰且不膨胀 Git 仓库 |
+| 动态算法/状态机交互式演示（详见 4.5 节） | **自包含 HTML** | `< 120 KB`（警告 `> 200 KB`，阻断 `> 400 KB`） | 纯原生 HTML/CSS/JS 单文件，零外部 CDN 脚本/字体强依赖；支持 `:root` / `html[data-theme="dark"]` 双主题与 `syscraft-theme` / `syscraft-resize` 协议 |
 
 ### 4.3 正文引用方式
 
@@ -153,7 +154,7 @@ rg "^keywords:" content/
 
 ### 4.4 Mermaid 图表规范（UML / 流程图 / 时序图）
 
-本站支持原生渲染 ```` ```mermaid ```` 代码块（自适应亮/暗双模式、源码/图表视图切换、一键复制与点击灯箱缩放），与静态 SVG 资产形成互补分工：
+本站支持原生渲染 ```` ```mermaid ```` 代码块（自适应亮/暗双模式、源码/图表视图切换、一键复制与点击灯箱缩放），与静态 SVG、交互式 HTML 实验台形成三层互补分工（完整选型见 4.5 节）：
 
 - **优先用 Mermaid**（```` ```mermaid ```` 代码块）：组件/接口继承与组合关系（`classDiagram`）、多端调用与协议时序（`sequenceDiagram`）、简洁状态机与生命周期流程（`flowchart LR/TD`、`stateDiagram-v2`）——文本可 diff、易于随代码演进维护，且原生兼容 GitHub / Obsidian 与本站渲染器。
 - **优先用自绘 SVG（`./assets/*.svg`）**：复杂多泳道拓扑对比、硬件 Roofline / 显存层次排布，以及需要精密视觉对齐的高密度架构全景图。
@@ -177,6 +178,47 @@ rg "^keywords:" content/
 3. **控制单图密度**：控制节点数量与横向宽度，避免超宽横向图在阅读区被缩到难以辨认（节点较多时可改用纵向 `flowchart TD` 或拆分为多张聚焦图）。
 4. **发布前渲染核验**：文章包含 Mermaid 图表时，发布前应在本地预览（`npm run dev` / `npm run preview`）或无头浏览器中确认亮/暗双模式下均无语法报错、正常渲染为 SVG 且文字清晰无裁切。
 
+### 4.5 交互式 HTML 演示（```` ```interactive ````）
+
+针对需要动态演示状态演进与参数联动的系统机制，本站原生支持 ```` ```interactive ```` 代码块，与静态 SVG、Mermaid 共同构成三层视觉分工：
+
+- **静态 SVG（`./assets/*.svg`）**：复杂多泳道拓扑、硬件 Roofline / 显存排布、高密度架构对照图。
+- **Mermaid（```` ```mermaid ````）**：组件 UML 类图、调用时序图、简洁状态机与决策流程图。
+- **交互式 HTML 实验台（```` ```interactive ```` + `./assets/<slug>-lab.html`）**：需要单步播放、状态演进、多场景切换、参数滑块或节点双向联动的动态算法/系统机制演示（如前缀树建树、调度状态机、权重公式推演）。
+
+**Markdown 语法与内置能力**：
+
+````markdown
+```interactive title="演示图注标题" height="720"
+./assets/<topic>-lab.html
+```
+````
+
+- 围栏属性支持 `title="..."`（或单引号，渲染于顶部工具栏与底部 `<figcaption>`）及可选 `height="720"`（初始展示高度，默认 `680`，钳位在 `320–1400` 像素）；代码块正文取首个非空有效路径行（自动忽略 `%%` 注释行）。
+- 阅读器按需通过 Vite 非 eager 懒加载分包引入交互式 HTML（对首页与不含交互演示的文章**零体积开销**，且原生兼容 `vite dev`、`vite build` 与 `VITE_SINGLEFILE=1` 单文件构建），并在 `sandbox="allow-scripts" loading="lazy"` 的 `srcdoc` `<iframe>` 内隔离运行，同时自动提供「展开全屏」（`94vw × 90vh` 模态弹窗）、「新窗口打开」与「重置」操作。
+
+**资产规范与运行时协议**：
+
+1. **归档、命名与体积**：存放于对应栏目 `content/<pillar>/assets/`，文件名使用 ASCII 小写短横线且以 `.html` 结尾（推荐 `<topic>-lab.html`）。单文件体积目标 `< 120 KB`，超过 `200 KB` 巡检警告，超过 `400 KB` 阻断提交。
+2. **完全自包含（零外部强依赖）**：使用纯原生 HTML / CSS / SVG / JS 编写，**禁止**引入外部 CDN 脚本或远程字体强依赖（统一使用本地/系统字体栈），确保离线阅读与单文件构建均可稳定运行。
+3. **双主题同步协议**：样式同时支持 `:root`（Warm Alabaster 浅色主题）与 `html[data-theme="dark"]`（Warm Charcoal 暗色主题）；站点挂载时会注入初始 `data-theme`，并在切换主题时向 iframe 发送 `{ type: 'syscraft-theme', theme: 'light' | 'dark' }` 消息：
+   ```js
+   window.addEventListener('message', (e) => {
+     if (e.data && e.data.type === 'syscraft-theme' && (e.data.theme === 'dark' || e.data.theme === 'light')) {
+       document.documentElement.setAttribute('data-theme', e.data.theme);
+     }
+   });
+   ```
+4. **自适应高度协议**：挂载时站点会注入 `window.__SYSCRAFT_FRAME_ID__`，实验台应通过 `ResizeObserver` 监听内容高度变化并向父页面上报 `{ type: 'syscraft-resize', id: window.__SYSCRAFT_FRAME_ID__, height }`，消除双滚动条并触发阅读器自动重算右侧 TOC 锚点：
+   ```js
+   const reportHeight = () => {
+     const h = Math.ceil(document.documentElement.scrollHeight);
+     window.parent?.postMessage({ type: 'syscraft-resize', id: window.__SYSCRAFT_FRAME_ID__ || '', height: h }, '*');
+   };
+   ```
+5. **双宽度响应式布局**：布局须同时适配**正文内联窄栏**（约 `700px`，窄屏自动将画布与检视面板纵向堆叠）与**全屏展开弹窗**（`94vw`，最大 `1480px`，宽屏展开为多列工作区）。
+6. **脱敏与公开边界检查**：交互式 HTML 属于公开构建产物，入库前务必排查并清除任何内部项目名称、私有仓库路径或敏感配置/标识符，仅保留公开通用的系统与算法术语。
+
 ---
 
 ## 5. Markdown 正文排版规范
@@ -191,6 +233,7 @@ rg "^keywords:" content/
      ````
    - 当前 `src/lib/markdown.ts` 已注册高亮语言：`python` (`py`)、`cpp` (`c++`, `cuda`)、`bash` (`sh`, `shell`)、`typescript` (`ts`)、`json`、`yaml` (`yml`)、`text` (`plaintext`)。使用未注册语言会回退为纯文本显示。
    - `mermaid` 代码块由站点渲染器接管为自适应亮/暗模式的交互式矢量图（支持源码切换与灯箱缩放），详见第 4.4 节。
+   - `interactive` 代码块由站点按需懒加载 `./assets/*.html` 并挂载为沙箱交互实验台（支持亮/暗同步、自适应高度与全屏弹窗），详见第 4.5 节。
 3. **数学公式（KaTeX）**：
    - 行内公式用 `$...$`（起止 `$` 紧贴内容、不要紧跟空格），块级公式用独立行 `$$...$$`。
    - 代码块和行内代码内的 `$` 已受保护；但**普通段落中若出现两个普通美元符号**（例如价格 `$100` 和 `$200`），会被误解析为行内公式，请改写为 `USD 100` 或用反斜杠转义 `\$`。
