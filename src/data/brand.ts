@@ -30,6 +30,10 @@ export const BRAND = {
   githubRepo: 'https://github.com/Lokiscripter/SysCraft',
   githubHandle: 'Lokiscripter',
   githubRepoName: 'SysCraft',
+  xUrl: 'https://x.com/lokiscripter',
+  xHandle: '@lokiscripter',
+  linkedinUrl: 'https://www.linkedin.com/in/zuming-li-6086b140b/',
+  linkedinLabel: 'Zuming Li',
 } as const;
 
 export const GISCUS_CONFIG = {
