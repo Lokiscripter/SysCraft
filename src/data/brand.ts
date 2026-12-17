@@ -17,8 +17,9 @@ export interface Pillar {
 }
 
 export const BRAND = {
-  repoName: 'SysCraft',
-  siteTitle: 'SysCraft · Zuming',
+  repoName: 'Syscrafts',
+  siteTitle: 'Syscrafts · Zuming',
+  siteUrl: 'https://syscrafts.dev',
   zhName: 'Zuming 的系统手艺',
   shortZhName: '系统手艺',
   author: 'Zuming',
@@ -28,6 +29,7 @@ export const BRAND = {
   enSlogan: 'Engineering notes on AI Systems, Post-Training & Scaling.',
   githubRepo: 'https://github.com/Lokiscripter/SysCraft',
   githubHandle: 'Lokiscripter',
+  githubRepoName: 'SysCraft',
 } as const;
 
 export const PILLARS: readonly Pillar[] = [

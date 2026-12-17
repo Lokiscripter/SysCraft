@@ -1,9 +1,9 @@
-# SysCraft · Zuming
+# Syscrafts · Zuming
 
 > 日拱一卒，打磨大规模 AI 系统的工程手艺。
 > *Engineering notes on AI Systems, Post-Training & Scaling.*
 
-面向长期经营的 AI 系统工程个人空间与纯 Markdown 知识库。采用暖纸陶土色视觉规范（含暖黑暗黑模式）、个人主页导览 + 三栏沉浸式阅读器（左可折叠目录树 + 中 `840px` 宽正文区 + 右粘性大纲），并支持按文章关键词（`keywords`）检索与筛选。
+面向长期经营的 AI 系统工程个人空间与纯 Markdown 知识库（线上地址：[syscrafts.dev](https://syscrafts.dev)）。采用暖纸陶土色视觉规范（含暖黑暗黑模式）、个人主页导览 + 三栏沉浸式阅读器（左可折叠目录树 + 中 `840px` 宽正文区 + 右粘性大纲），并支持按文章关键词（`keywords`）检索筛选与 RSS 订阅（`/rss.xml`）。
 
 ## 内容栏目与目录
 
@@ -18,7 +18,7 @@
 
 ## 新增 Markdown 文章
 
-只需在 `content/` 下对应栏目目录新建一个标准 `.md` 文件（完全兼容 GitHub / Obsidian 直接阅读），顶部写好 YAML Frontmatter 与 `keywords` 即可自动接入首页、三栏目录树、关键词筛选与 `⌘K` 全站检索：
+只需在 `content/` 下对应栏目目录新建一个标准 `.md` 文件（完全兼容 GitHub / Obsidian 直接阅读），顶部写好 YAML Frontmatter 与 `keywords` 即可自动接入首页、三栏目录树、关键词筛选、`⌘K` 全站检索与构建期 RSS（`rss.xml`）：
 
 ```markdown
 ---
@@ -40,15 +40,18 @@ featured: false
 
 配图推荐就近存放在对应栏目的 `assets/` 目录下（如 `content/hardware-kernel/assets/roofline-hbm.svg`），正文使用标准相对路径 `![图注](./assets/roofline-hbm.svg)` 或 `<img src="./assets/roofline-hbm.svg" />`。构建时 Vite 会自动解析打包，并自动加上 `loading="lazy" decoding="async"` 与点击大图灯箱预览；`https://...` 外链图片同样兼容。
 
-## 本地开发与构建
+## 本地开发、构建与部署
 
 ```bash
 npm install
 npm run dev          # 启动本地开发服务器（默认 http://localhost:5173）
-npm run build        # 类型检查并构建静态站点到 dist/
+npm run build        # 类型检查并构建静态站点、rss.xml 与 sitemap.xml 到 dist/
 npm run preview      # 预览生产构建产物
 npm run lint         # 运行代码静态检查
+npm run deploy       # 构建并通过 Cloudflare cf CLI 部署静态资源到 Workers Static Assets
 ```
+
+生产环境托管于 **Cloudflare Workers Static Assets**（见 [`cloudflare.config.ts`](./cloudflare.config.ts) 与 [`public/_headers`](./public/_headers)），在 Cloudflare Dashboard 的 **Workers Builds** 中关联本仓库并设置 Build command 为 `npm run build`、Deploy command 为 `npx cf deploy ./dist` 即可随 `git push` 自动发布至 `https://syscrafts.dev`。
 
 ## 品牌与 Agent 协作资产
 

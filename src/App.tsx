@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 import { flushSync } from 'react-dom';
-import { BRAND, PILLAR_MAP, type PillarId } from './data/brand';
+import { BRAND, type PillarId } from './data/brand';
 import { getPostBySlug } from './data/posts';
+import {
+  parseCurrentLocationRoute,
+  parseRoutePath,
+  pushRoute,
+  resolveInitialRoute,
+  routeToPath,
+  usesHashRouting,
+  type RouteState,
+} from './lib/router';
 import { Header, type NavTab } from './components/Header';
 import { HomeView } from './components/HomeView';
 import { ColumnsView } from './components/ColumnsView';
@@ -15,33 +24,6 @@ type ViewTransitionDocument = Document & {
   startViewTransition?: (update: () => void) => { ready: Promise<void> };
 };
 
-type RouteState =
-  | { view: 'home' }
-  | { view: 'columns'; pillar: PillarId | null }
-  | { view: 'archive' }
-  | { view: 'about' }
-  | { view: 'post'; slug: string };
-
-function parseHashRoute(hash: string): RouteState {
-  const cleaned = hash.replace(/^#\/?/, '').trim();
-  if (!cleaned) return { view: 'home' };
-
-  const parts = cleaned.split('/').filter(Boolean);
-  if (parts[0] === 'columns') {
-    const maybePillar = parts[1];
-    return {
-      view: 'columns',
-      pillar: maybePillar && maybePillar in PILLAR_MAP ? (maybePillar as PillarId) : null,
-    };
-  }
-  if (parts[0] === 'archive') return { view: 'archive' };
-  if (parts[0] === 'about') return { view: 'about' };
-  if (parts[0] === 'post' && parts[1]) {
-    return { view: 'post', slug: decodeURIComponent(parts[1]) };
-  }
-  return { view: 'home' };
-}
-
 function getInitialTheme(): 'light' | 'dark' {
   if (typeof document !== 'undefined') {
     const attr = document.documentElement.getAttribute('data-theme');
@@ -51,32 +33,69 @@ function getInitialTheme(): 'light' | 'dark' {
 }
 
 export function App() {
-  const [route, setRoute] = useState<RouteState>(() => parseHashRoute(window.location.hash));
+  const [route, setRoute] = useState<RouteState>(() => resolveInitialRoute());
   const [selectedPillar, setSelectedPillar] = useState<PillarId | 'all'>('all');
   const [columnsKeyword, setColumnsKeyword] = useState<string>('');
   const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   useEffect(() => {
-    const onHashChange = () => {
-      setRoute(parseHashRoute(window.location.hash));
+    const onPopState = () => {
+      setRoute(parseCurrentLocationRoute());
     };
+    const onHashChange = () => {
+      if (usesHashRouting()) {
+        setRoute(parseRoutePath(window.location.hash));
+        return;
+      }
+      if (window.location.hash.startsWith('#/')) {
+        const nextRoute = parseRoutePath(window.location.hash);
+        const canonicalPath = routeToPath(nextRoute);
+        try {
+          window.history.replaceState(null, '', canonicalPath);
+        } catch {
+          // Ignore History API errors in restricted preview sandboxes
+        }
+        setRoute(nextRoute);
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
     window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('hashchange', onHashChange);
+    };
   }, []);
 
   useEffect(() => {
+    let nextTitle: string;
     if (route.view === 'post') {
       const post = getPostBySlug(route.slug);
-      document.title = post ? `${post.title} · ${BRAND.repoName}` : `${BRAND.siteTitle}`;
+      nextTitle = post ? `${post.title} · ${BRAND.repoName}` : `${BRAND.siteTitle}`;
     } else if (route.view === 'columns') {
-      document.title = `专栏 · ${BRAND.siteTitle}`;
+      nextTitle = `专栏 · ${BRAND.siteTitle}`;
     } else if (route.view === 'archive') {
-      document.title = `归档 · ${BRAND.siteTitle}`;
+      nextTitle = `归档 · ${BRAND.siteTitle}`;
     } else if (route.view === 'about') {
-      document.title = `关于 · ${BRAND.siteTitle}`;
+      nextTitle = `关于 · ${BRAND.siteTitle}`;
     } else {
-      document.title = `${BRAND.repoName} · ${BRAND.zhName}`;
+      nextTitle = `${BRAND.repoName} · ${BRAND.zhName}`;
+    }
+    document.title = nextTitle;
+
+    const canonicalUrl = `${BRAND.siteUrl}${routeToPath(route)}`;
+    const canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (canonicalLink) {
+      canonicalLink.href = canonicalUrl;
+    }
+    const ogUrl = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+    if (ogUrl) {
+      ogUrl.content = canonicalUrl;
+    }
+    const ogTitle = document.querySelector<HTMLMetaElement>('meta[property="og:title"]');
+    if (ogTitle) {
+      ogTitle.content = nextTitle;
     }
   }, [route]);
 
@@ -91,48 +110,42 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const pushHash = useCallback((nextHash: string, scrollTop = true) => {
-    if (window.location.hash !== nextHash) {
-      window.location.hash = nextHash;
-    } else {
-      setRoute(parseHashRoute(nextHash));
-    }
-    if (scrollTop) {
-      window.scrollTo(0, 0);
-    }
+  const navigate = useCallback((nextRoute: RouteState, scrollTop = true) => {
+    pushRoute(nextRoute, scrollTop);
+    setRoute(nextRoute);
   }, []);
 
   const handleNavigate = useCallback(
     (tab: NavTab) => {
-      if (tab === 'home') pushHash('#/');
-      else if (tab === 'columns') pushHash('#/columns');
-      else if (tab === 'archive') pushHash('#/archive');
-      else if (tab === 'about') pushHash('#/about');
+      if (tab === 'home') navigate({ view: 'home' });
+      else if (tab === 'columns') navigate({ view: 'columns', pillar: null });
+      else if (tab === 'archive') navigate({ view: 'archive' });
+      else if (tab === 'about') navigate({ view: 'about' });
     },
-    [pushHash],
+    [navigate],
   );
 
   const handleOpenPost = useCallback(
     (slug: string) => {
-      pushHash(`#/post/${encodeURIComponent(slug)}`, false);
+      navigate({ view: 'post', slug }, false);
     },
-    [pushHash],
+    [navigate],
   );
 
   const handleOpenColumn = useCallback(
     (pillarId: PillarId) => {
       setColumnsKeyword('');
-      pushHash(`#/columns/${pillarId}`, false);
+      navigate({ view: 'columns', pillar: pillarId }, false);
     },
-    [pushHash],
+    [navigate],
   );
 
   const handleJumpKeyword = useCallback(
     (keyword: string) => {
       setColumnsKeyword(keyword);
-      pushHash('#/columns');
+      navigate({ view: 'columns', pillar: null });
     },
-    [pushHash],
+    [navigate],
   );
 
   const handleToggleTheme = useCallback((event?: MouseEvent<HTMLButtonElement>) => {
@@ -213,9 +226,10 @@ export function App() {
           <ArticleReader
             key={activePost.slug}
             post={activePost}
+            onNavigate={handleNavigate}
             onOpenPost={handleOpenPost}
             onOpenColumn={handleOpenColumn}
-            onSelectOverview={() => pushHash('#/columns')}
+            onSelectOverview={() => navigate({ view: 'columns', pillar: null })}
             onSelectKeyword={setColumnsKeyword}
           />
         ) : route.view === 'columns' ? (
@@ -224,7 +238,7 @@ export function App() {
             activeKeyword={columnsKeyword}
             onSelectKeyword={setColumnsKeyword}
             onOpenPost={handleOpenPost}
-            onSelectOverview={() => pushHash('#/columns')}
+            onSelectOverview={() => navigate({ view: 'columns', pillar: null })}
           />
         ) : route.view === 'archive' ? (
           <ArchiveView onOpenPost={handleOpenPost} />

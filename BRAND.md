@@ -1,4 +1,4 @@
-# SysCraft 品牌配置规范
+# Syscrafts 品牌配置规范
 
 > 定位：面向长期经营的 AI 系统工程个人空间与开源知识库——记录一线工程沉淀，也为同行提供可复用的系统视角与实践指点。
 
@@ -8,10 +8,10 @@
 
 | 场景 | 推荐写法 | 说明 |
 | :--- | :--- | :--- |
-| **开源仓库名** | `SysCraft` | 简洁、专业、去个人化，方便他人 Star、引用与共建 |
-| **部署站点主标题** | `Zuming's SysCraft` 或 `SysCraft · Zuming` | 开源项目名 + 实名署名，沉淀长期个人技术信用 |
+| **项目与品牌名** | `Syscrafts` | 简洁、专业、去个人化，方便他人 Star、引用与共建 |
+| **部署站点主标题** | `Syscrafts · Zuming` 或 `Syscrafts · Zuming 的系统手艺` | 开源项目名 + 实名署名，沉淀长期个人技术信用 |
 | **中文名称** | **Zuming 的系统手艺**（简称：**系统手艺**） | 突出“系统工程是一门打磨出来的手艺”，硬核但不冰冷 |
-| **页眉 / Logo 排版** | `SysCraft`（主标）+ `by Zuming`（小字副标） | 视觉克制，兼顾项目感与个人归属感 |
+| **页眉 / Logo 排版** | `Syscrafts`（主标）+ `by Zuming`（小字副标） | 视觉克制，兼顾项目感与个人归属感 |
 | **社区 / 作者署名** | `Zuming`（正式场合）/ `Zuming (Loki)`（极客社区可选） | 以实名拼音为主，保留 `Loki` / `Jamlee` 作为个人趣味延展 |
 
 ---
@@ -59,6 +59,6 @@
 
 ## 5. 部署与衍生命名建议
 
-- **GitHub 仓库**：`https://github.com/<your-handle>/SysCraft`
-- **独立域名参考**：`syscraft.dev` / `zuming.dev` / `syscraft.zuming.dev`
-- **多平台统一**：GitHub、独立博客、公众号/知乎专栏均沿用 `SysCraft · Zuming`（Zuming 的系统手艺），保持跨平台识别一致。
+- **线上域名**：`https://syscrafts.dev`（Cloudflare Workers Static Assets + Web Analytics）
+- **GitHub 仓库**：`https://github.com/Lokiscripter/SysCraft`
+- **多平台统一**：GitHub、独立博客、公众号/知乎专栏均沿用 `Syscrafts · Zuming`（Zuming 的系统手艺），保持跨平台识别一致。

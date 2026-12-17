@@ -9,7 +9,9 @@ import {
   type Post,
 } from '../data/posts';
 import type { RenderedMarkdown, TocItem } from '../lib/markdown';
+import { matchInternalRouteHref } from '../lib/router';
 import { useTocIndicator } from '../lib/useTocIndicator';
+import type { NavTab } from './Header';
 import { DocsSidebar } from './DocsSidebar';
 import { ImageLightbox } from './ImageLightbox';
 
@@ -86,6 +88,7 @@ function applyMermaidLoadError(frame: HTMLElement, message: string): void {
 
 interface ArticleReaderProps {
   post: Post;
+  onNavigate: (tab: NavTab) => void;
   onOpenPost: (slug: string) => void;
   onOpenColumn: (pillarId: PillarId) => void;
   onSelectOverview: () => void;
@@ -94,6 +97,7 @@ interface ArticleReaderProps {
 
 export function ArticleReader({
   post,
+  onNavigate,
   onOpenPost,
   onOpenColumn,
   onSelectOverview,
@@ -413,6 +417,33 @@ export function ArticleReader({
         return;
       }
 
+      const internalLink = target.closest('a[href]') as HTMLAnchorElement | null;
+      if (
+        internalLink &&
+        event.button === 0 &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.shiftKey &&
+        !event.altKey &&
+        internalLink.target !== '_blank' &&
+        !internalLink.hasAttribute('download')
+      ) {
+        const rawHref = internalLink.getAttribute('href') ?? '';
+        const matched = matchInternalRouteHref(rawHref);
+        if (matched) {
+          event.preventDefault();
+          if (matched.view === 'post') {
+            onOpenPost(matched.slug);
+          } else if (matched.view === 'columns') {
+            if (matched.pillar) onOpenColumn(matched.pillar);
+            else onSelectOverview();
+          } else {
+            onNavigate(matched.view);
+          }
+          return;
+        }
+      }
+
       // Smooth height glide for Markdown <details><summary> blocks
       const summary = target.closest('summary') as HTMLElement | null;
       if (summary && summary.parentElement?.tagName === 'DETAILS') {
@@ -475,7 +506,7 @@ export function ArticleReader({
       container.removeEventListener('click', onClick);
       container.removeEventListener('keydown', onKeyDown);
     };
-  }, [post.slug, rendered]);
+  }, [post.slug, rendered, onNavigate, onOpenPost, onOpenColumn, onSelectOverview]);
 
   const currentIndex = ALL_POSTS.findIndex((item) => item.slug === post.slug);
   const prevPost = currentIndex > 0 ? ALL_POSTS[currentIndex - 1] : null;

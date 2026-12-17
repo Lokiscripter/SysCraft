@@ -1,6 +1,6 @@
-# SysCraft Agent Guide
+# Syscrafts Agent Guide
 
-**SysCraft**（`SysCraft · Zuming 的系统手艺`）是作者 `Zuming (Jamlee)` 维护的 AI 系统工程纯 Markdown 知识库与静态阅读站点。
+**Syscrafts**（`Syscrafts · Zuming 的系统手艺`，线上站点 `https://syscrafts.dev`）是作者 `Zuming (Jamlee)` 维护的 AI 系统工程纯 Markdown 知识库与静态阅读站点。
 
 本文件是面向所有 Coding Agent（**DeepSeek Harness / Antigravity / Codex** 等）的统一项目入口。具体细节拆分在 `.agents/` 目录下，保持单一事实源（Single Source of Truth）。
 

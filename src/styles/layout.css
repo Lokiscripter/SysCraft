@@ -1321,6 +1321,12 @@
   color: var(--ink-secondary);
 }
 
+.footer-rss-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
 .footer-links button:hover,
 .footer-links a:hover {
   color: var(--accent);

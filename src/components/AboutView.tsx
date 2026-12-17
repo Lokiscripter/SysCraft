@@ -65,7 +65,7 @@ export function AboutView({ onOpenColumn }: AboutViewProps) {
                   target="_blank"
                   rel="noreferrer"
                 >
-                  {BRAND.githubHandle}/{BRAND.repoName}
+                  {BRAND.githubHandle}/{BRAND.githubRepoName}
                 </a>
               </div>
               <div className="aside-kv-row">
@@ -77,6 +77,17 @@ export function AboutView({ onOpenColumn }: AboutViewProps) {
                   rel="noreferrer"
                 >
                   GitHub Issues
+                </a>
+              </div>
+              <div className="aside-kv-row">
+                <span className="aside-k">RSS 订阅</span>
+                <a
+                  className="aside-v inline-link"
+                  href="/rss.xml"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  rss.xml
                 </a>
               </div>
             </div>

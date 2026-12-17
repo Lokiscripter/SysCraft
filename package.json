@@ -1,5 +1,5 @@
 {
-  "name": "syscraft",
+  "name": "syscrafts",
   "private": true,
   "version": "0.1.0",
   "description": "Engineering notes on AI Systems: Pre-training, MoE, Post-Training, Inference & Scaling.",
@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:preview": "VITE_SINGLEFILE=1 vite build --outDir dist-preview",
+    "deploy": "npm run build && npx cf deploy ./dist",
     "lint": "oxlint",
     "preview": "vite preview"
   },

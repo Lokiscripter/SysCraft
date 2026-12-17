@@ -137,3 +137,13 @@ export function RotateCcw({ size = 16, strokeWidth = 1.8, ...rest }: IconProps) 
     </svg>
   );
 }
+
+export function Rss({ size = 16, strokeWidth = 1.75, ...rest }: IconProps) {
+  return (
+    <svg {...baseProps(size, strokeWidth, rest)}>
+      <path d="M4 11a9 9 0 0 1 9 9" />
+      <path d="M4 4a16 16 0 0 1 16 16" />
+      <circle cx="5" cy="19" r="1" />
+    </svg>
+  );
+}

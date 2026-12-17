@@ -15,7 +15,7 @@ featured: false
 
 为了压制稀疏路由引入的分布失配，社区先后发展出两类 **Routing Replay（路由回放）** 机制：**Vanilla Routing Replay（R2）** 在训练引擎内记录旧策略的选路并在多步更新中复现，主要用于消除参数滞后引起的专家漂移；**Rollout Routing Replay（R3）** 进一步在推理引擎采样阶段记录每个 token 的实际激活专家 ID，并在训练前向与激活重计算反向中强制回放，直接闭合训推两侧的离散路由差异。
 
-在 SysCraft 的后训练专题中，本文与 [GRPO 算法机制](#/post/grpo-algorithm-mechanics)、[Selective Importance Sampling（SIS）](#/post/selective-importance-sampling-off-policy-rl)、[Score Centering](#/post/score-centering-off-policy-rl-gradient) 以及 [MiniMax-M4 与 Forge V2.0 的比特级训推对齐](#/post/minimax-m4-rl-mopd-forge) 互为补充：后几篇分别从损失裁剪、拒绝采样、梯度中心化与底层确定性内核切入，本文则聚焦 **MoE 稀疏路由层** 的对齐机制、优化偏置与跨框架分布式落地。
+在 Syscrafts 的后训练专题中，本文与 [GRPO 算法机制](#/post/grpo-algorithm-mechanics)、[Selective Importance Sampling（SIS）](#/post/selective-importance-sampling-off-policy-rl)、[Score Centering](#/post/score-centering-off-policy-rl-gradient) 以及 [MiniMax-M4 与 Forge V2.0 的比特级训推对齐](#/post/minimax-m4-rl-mopd-forge) 互为补充：后几篇分别从损失裁剪、拒绝采样、梯度中心化与底层确定性内核切入，本文则聚焦 **MoE 稀疏路由层** 的对齐机制、优化偏置与跨框架分布式落地。
 
 ## 1. 理论根因：Token 级代理为何在 MoE 上失效
 
@@ -244,9 +244,9 @@ elif self.router_replay_action == RouterReplayAction.REPLAY_FORWARD:
 | **`verl-project/verl`**（`main` `91b5caeb`） | RL 编排 | `actor.<engine>.router_replay.mode`（`R2`/`R3`）、`rollout.enable_rollout_routing_replay` | Megatron 与 VeOmni 双引擎、THD + CP（`zigzag`/`contiguous`）+ SP + VPP 对齐、`replay_mask` 局部回退 |
 | **`THUDM/slime`**（`main` `8ec3d9ed`） | RL 编排 | `--use-rollout-routing-replay`、`RoutingReplay`、`validate_routed_experts_tensor` | 强完整性校验、磁盘 `TensorRef` 异步预取、PP 层视图压缩、消费计数断言与 `sorted=False` 列序对齐 |
 
-## 4. 与 SysCraft 后训练稳定性方案的协同与选型边界
+## 4. 与 Syscrafts 后训练稳定性方案的协同与选型边界
 
-训推失配与离策略漂移贯穿整个 RL 系统栈，不同方法作用在完全不同的层次。把 Routing Replay 放回 SysCraft 后训练系列的全景图中，各方案的定位与互补关系一目了然：
+训推失配与离策略漂移贯穿整个 RL 系统栈，不同方法作用在完全不同的层次。把 Routing Replay 放回 Syscrafts 后训练系列的全景图中，各方案的定位与互补关系一目了然：
 
 | 稳定化路线 | 作用层级 | 解决的主要误差源 | 典型代价 / 副作用 | 与 R2 / R3 的组合关系 |
 | :--- | :--- | :--- | :--- | :--- |

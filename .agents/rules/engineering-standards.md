@@ -1,9 +1,9 @@
 ---
 trigger: model_decision
-description: 修改 SysCraft 前端代码（src/）、样式（src/styles/）、动效、字体或 Vite/TypeScript 配置时必须遵循的工程规范与性能红线。
+description: 修改 Syscrafts 前端代码（src/）、样式（src/styles/）、动效、字体或 Vite/TypeScript 配置时必须遵循的工程规范与性能红线。
 ---
 
-# SysCraft 前端工程、视觉与性能规范
+# Syscrafts 前端工程、视觉与性能规范
 
 修改 `src/`、`index.html`、`vite.config.ts` 或站点样式时，必须遵守以下设计不变量与工程红线。
 
@@ -20,7 +20,7 @@ description: 修改 SysCraft 前端代码（src/）、样式（src/styles/）、
   - 中文正文：`index.html` 延迟非阻塞加载可变思源黑体 `Noto Sans SC`（`wght@400..600`，`media="print"` 转 `all`），不阻塞首屏渲染。
   - 等宽代码：本地自托管可变字体 `JetBrains Mono`，并通过全局 `code, pre, kbd, samp` 及 `.code-pre code` 强制覆盖浏览器 UA 默认 `monospace`（防止 Windows 回退到新宋体 `NSimSun`）。
 - **语言与品牌文案**：
-  - 站点标题 `SysCraft · Zuming 的系统手艺`，首页主标题 `SysCraft`，作者 `Zuming (Jamlee)`。
+  - 站点标题 `Syscrafts · Zuming 的系统手艺`，首页主标题 `Syscrafts`，作者 `Zuming (Jamlee)`。
   - 页面保持克制与留白，不要堆砌装饰性徽章、冗余副标题或内部开发信息。
 
 ---

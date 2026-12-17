@@ -9,6 +9,7 @@ import typescript from 'highlight.js/lib/languages/typescript';
 import json from 'highlight.js/lib/languages/json';
 import yaml from 'highlight.js/lib/languages/yaml';
 import plaintext from 'highlight.js/lib/languages/plaintext';
+import { normalizeInternalHref } from './router';
 
 hljs.registerLanguage('python', python);
 hljs.registerLanguage('py', python);
@@ -515,6 +516,13 @@ export function renderMarkdown(
   html = html.replace(
     /<p>\s*(<img\b[^>]*\balt="([^"]+)"[^>]*\/?>)\s*<\/p>/gi,
     '<figure class="md-figure">$1<figcaption class="md-figcaption">$2</figcaption></figure>',
+  );
+
+  // Normalize internal SPA links (`#/post/...`, `#/columns/...`) to clean History API URLs in web mode
+  html = html.replace(
+    /(<a\b[^>]*?\bhref=)(["'])(#\/[^"']*)\2/gi,
+    (_, prefix: string, quote: string, href: string) =>
+      `${prefix}${quote}${normalizeInternalHref(href)}${quote}`,
   );
 
   // Step 6: Restore KaTeX HTML cleanly

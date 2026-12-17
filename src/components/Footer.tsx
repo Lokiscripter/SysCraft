@@ -1,5 +1,6 @@
 import { BRAND } from '../data/brand';
 import type { NavTab } from './Header';
+import { Rss } from './Icons';
 
 interface FooterProps {
   onNavigate: (tab: NavTab) => void;
@@ -29,6 +30,17 @@ export function Footer({ onNavigate, wide = false }: FooterProps) {
           <button type="button" onClick={() => onNavigate('about')}>
             关于
           </button>
+          <a
+            href="/rss.xml"
+            target="_blank"
+            rel="noreferrer"
+            className="footer-rss-link"
+            aria-label="订阅 RSS Feed"
+            title="订阅 RSS Feed"
+          >
+            <Rss size={13} strokeWidth={1.9} aria-hidden="true" />
+            <span>RSS</span>
+          </a>
           <a href={BRAND.githubRepo} target="_blank" rel="noreferrer">
             GitHub
           </a>
