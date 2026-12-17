@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import 'katex/dist/katex.min.css';
 import '../styles/reader.css';
-import { ArrowUp, Eye, PanelLeft } from './Icons';
-import { PILLAR_MAP, type PillarId } from '../data/brand';
+import { ArrowUp, Check, Copy, Eye, PanelLeft } from './Icons';
+import { BRAND, PILLAR_MAP, type PillarId } from '../data/brand';
 import {
   ALL_POSTS,
   formatDisplayDate,
@@ -22,6 +22,105 @@ import { ArticleComments } from './ArticleComments';
 const EMPTY_TOC: TocItem[] = [];
 const RING_RADIUS = 17;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const BIBTEX_MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'] as const;
+
+function buildBibtexCitation(post: Post): string {
+  const [yearPart = '2026', monthPart = '01'] = post.date.split('-');
+  const monthIdx = Number(monthPart) - 1;
+  const monthToken = BIBTEX_MONTHS[monthIdx] ?? `{${monthPart}}`;
+  const citeKey = `li${yearPart}${post.slug.replace(/[^a-z0-9]+/gi, '_')}`;
+  const cleanTitle = post.title.replace(/[{}]/g, '');
+  const url = `${BRAND.siteUrl}/post/${post.slug}`;
+
+  return [
+    `@misc{${citeKey},`,
+    `  author       = {${BRAND.linkedinLabel}},`,
+    `  title        = {{${cleanTitle}}},`,
+    `  howpublished = {${BRAND.repoName}},`,
+    `  year         = {${yearPart}},`,
+    `  month        = ${monthToken},`,
+    `  url          = {${url}},`,
+    `  note         = {Original method}`,
+    `}`,
+  ].join('\n');
+}
+
+function ArticleOriginalityCard({ post }: { post: Post }) {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<number | null>(null);
+  const bibtex = buildBibtexCitation(post);
+  const note =
+    post.originalNote ||
+    '本文提出的核心方法为作者原创设计，欢迎交流、复现与引用，转载请注明出处。';
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(bibtex);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = bibtex;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopied(true);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+    }
+    timerRef.current = window.setTimeout(() => {
+      setCopied(false);
+      timerRef.current = null;
+    }, 1800);
+  };
+
+  return (
+    <aside className="reader-original-card" aria-label="原创方法说明与引用">
+      <div className="reader-original-head">
+        <span className="badge-original" title="原创方法 · 本文提出的核心方法由作者原创设计">
+          Original Method
+        </span>
+        <span className="reader-original-title">原创方法说明与引用</span>
+      </div>
+      <p className="reader-original-desc">{note}</p>
+      <div className="reader-citation-box">
+        <div className="reader-citation-bar">
+          <span className="reader-citation-label">BibTeX</span>
+          <button
+            type="button"
+            className={`reader-citation-copy${copied ? ' is-copied' : ''}`}
+            onClick={handleCopy}
+          >
+            {copied ? (
+              <>
+                <Check size={13} strokeWidth={2} aria-hidden="true" />
+                <span>已复制</span>
+              </>
+            ) : (
+              <>
+                <Copy size={13} strokeWidth={1.85} aria-hidden="true" />
+                <span>复制引用</span>
+              </>
+            )}
+          </button>
+        </div>
+        <pre className="reader-citation-pre">
+          <code>{bibtex}</code>
+        </pre>
+      </div>
+    </aside>
+  );
+}
 
 interface LightboxImage {
   src: string;
@@ -567,6 +666,14 @@ export function ArticleReader({
 
             <header className="reader-header">
               <div className="meta-line tabular">
+                {post.original && (
+                  <>
+                    <span className="badge-original" title="原创方法 · 本文提出的核心方法由作者原创设计">
+                      Original Method
+                    </span>
+                    <span className="meta-sep" aria-hidden="true">·</span>
+                  </>
+                )}
                 <time dateTime={post.date}>发布于 {formatDisplayDate(post.date)}</time>
                 {post.updated !== post.date && (
                   <>
@@ -623,6 +730,8 @@ export function ArticleReader({
                 <p>正在排版正文与数学公式...</p>
               </div>
             )}
+
+            {post.original && <ArticleOriginalityCard post={post} />}
 
             {typeof viewCount === 'number' && (
               <div className="reader-end-meta tabular" aria-label="文章统计信息">

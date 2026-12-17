@@ -1482,6 +1482,105 @@
   color: var(--ink-primary);
 }
 
+/* Original Method Attribution & BibTeX Citation Card */
+.reader-original-card {
+  margin-top: 44px;
+  padding: 20px 22px;
+  border: 1px solid var(--border-hairline);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.reader-original-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.reader-original-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.reader-original-desc {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  color: var(--ink-secondary);
+}
+
+.reader-citation-box {
+  margin-top: 2px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-code);
+  overflow: hidden;
+}
+
+.reader-citation-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 12px;
+  background-color: var(--bg-code-bar);
+  border-bottom: 1px solid var(--border-hairline);
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.reader-citation-label {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.reader-citation-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+  transition: color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.reader-citation-copy:hover {
+  color: var(--ink-primary);
+  background-color: var(--bg-surface);
+  border-color: var(--border-hairline);
+}
+
+.reader-citation-copy.is-copied {
+  color: var(--accent);
+}
+
+.reader-citation-pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  color: var(--ink-primary);
+}
+
+.reader-citation-pre code {
+  font-family: inherit;
+  background: transparent;
+  padding: 0;
+}
+
 /* Article End View Count & Updated Meta Strip */
 .reader-end-meta {
   margin-top: 44px;
@@ -1493,6 +1592,10 @@
   gap: 8px;
   font-size: var(--text-sm);
   color: var(--ink-muted);
+}
+
+.reader-original-card + .reader-end-meta {
+  margin-top: 24px;
 }
 
 /* Prev / Next Navigation */

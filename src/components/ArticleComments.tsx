@@ -8,11 +8,14 @@ interface ArticleCommentsProps {
   onHeightChange?: () => void;
 }
 
-function getGiscusTheme(): 'noborder_light' | 'noborder_dark' {
-  if (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'dark') {
-    return 'noborder_dark';
-  }
-  return 'noborder_light';
+const GISCUS_THEME_VERSION = '1';
+
+function getGiscusTheme(): string {
+  const isDark =
+    typeof document !== 'undefined' &&
+    document.documentElement.getAttribute('data-theme') === 'dark';
+  const file = isDark ? 'dark.css' : 'light.css';
+  return `${BRAND.siteUrl}/giscus/${file}?v=${GISCUS_THEME_VERSION}`;
 }
 
 function isFilePreview(): boolean {

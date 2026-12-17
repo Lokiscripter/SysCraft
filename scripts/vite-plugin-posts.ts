@@ -26,6 +26,8 @@ interface DiscoveredPost {
   keywords: string[];
   summary: string;
   featured: boolean;
+  original: boolean;
+  originalNote: string;
   draft: boolean;
   readingMinutes: number;
   wordCount: number;
@@ -83,6 +85,8 @@ function discoverPosts(rootDir: string): DiscoveredPost[] {
         ? data.summary
         : body.replace(/[#>*`]/g, '').slice(0, 140);
     const featured = data.featured === true;
+    const original = data.original === true;
+    const originalNote = typeof data.originalNote === 'string' ? data.originalNote.trim() : '';
     const draft = false;
 
     const { minutes, words } = estimateReadingTime(body);
@@ -102,10 +106,12 @@ function discoverPosts(rootDir: string): DiscoveredPost[] {
       keywords,
       summary,
       featured,
+      original,
+      originalNote,
       draft,
       readingMinutes: minutes,
       wordCount: words,
-      searchText: `${title} ${subtitle} ${summary} ${pillar.name} ${pillar.zhLabel} ${keywords.join(' ')} ${headings}`.toLowerCase(),
+      searchText: `${title} ${subtitle} ${summary} ${pillar.name} ${pillar.zhLabel} ${keywords.join(' ')} ${headings}${original ? ' original method 原创方法' : ''}`.toLowerCase(),
     });
   }
 

@@ -2,16 +2,18 @@
 title: "RL ChunkLoss 设计与实现：破解大词表长序列后训练的 LM Head 显存瓶颈"
 subtitle: "基于 verl 与 Megatron-Core 拆解分块前向、叶子求导取系数提前反向、Float16Module 精度边界与 CP 正交切分"
 date: "2026-12-09"
-updated: "2026-12-09"
+updated: "2026-12-17"
 category: "post-training"
 keywords: ["ChunkLoss", "verl", "Megatron", "显存优化", "策略梯度"]
-summary: "在大词表与长序列强化学习训练中，尾 PP Stage 的 LM Head logits 与 FP32 log-softmax/entropy 保存张量往往成为 OOM 主因。本文基于 verl 与 Megatron-Core 架构，系统阐述分块前向（Level 1）与叶子求导取系数提前反向（Level 2）的数学原理、代码实现与工程边界。"
+summary: "在大词表与长序列强化学习训练中，尾 PP Stage 的 LM Head logits 与 FP32 log-softmax/entropy 保存张量往往成为 OOM 主因。本文基于 verl 与 Megatron-Core 架构，系统阐述作者原创设计的分块前向（Level 1）与叶子求导取系数提前反向（Level 2）的数学原理、代码实现与工程边界。"
 featured: false
+original: true
+originalNote: "本文提出的 RL ChunkLoss 两级分块与「叶子求导取系数」提前反向方法为作者基于 verl 与 Megatron-Core 工程实践原创设计，欢迎交流、复现与引用，转载请注明出处。"
 ---
 
 在大词表（$128\text{K}$–$256\text{K}$）与长思维链（$16\text{K}$–$64\text{K}$）强化学习（RL）训练中，尾 Pipeline Parallel（PP）Stage 往往率先在策略更新阶段（`update_actor`）触发 OOM。排查显存分配栈后，常见根因并不在 Decoder 激活或优化器状态，而在模型末端的 LM Head 与 `log_probs` / `entropy` 计算通路。
 
-常规前向一次性产出整段序列的全词表 `logits`，并在自动微分图中把 FP32 版本的 `softmax` 和 `entropy` 中间张量一直保留到反向传播结束。**RL ChunkLoss** 将这条「全序列一次性过头计算」通路拆解为按序列维度分块执行的 **Level 1（分块前向）** 与 **Level 2（提前反向）** 两级机制，在不改动任何 RL 策略损失函数与 Megatron 流水线调度器的前提下，将尾 Stage 的词表维显存驻留降低一个数量级。
+常规前向一次性产出整段序列的全词表 `logits`，并在自动微分图中把 FP32 版本的 `softmax` 和 `entropy` 中间张量一直保留到反向传播结束。针对这一问题，**本文提出的 RL ChunkLoss 两级分块与「叶子求导取系数」提前反向机制，是作者基于 `verl` 与 `Megatron-Core` 工程实践原创设计的系统方法**：它将「全序列一次性过头计算」通路拆解为按序列维度分块执行的 **Level 1（分块前向）** 与 **Level 2（叶子求导取系数 + 逐块提前反向）** 两级机制，在不改动任何 RL 策略损失函数与 Megatron 流水线调度器的前提下，将尾 Stage 的词表维显存驻留降低一个数量级。
 
 ---
 
@@ -98,7 +100,7 @@ $$
 
 预训练阶段已经普遍采用分块交叉熵（Chunked Cross-Entropy）：模型前向跳过 LM Head 直接返回 `hidden_states`，随后在 `loss_func` 内对每个 chunk 独立计算交叉熵并立刻反向。但 RL 策略训练存在三个结构性差异，导致预训练方案无法直接套用：
 
-1. **消费接口不同**：预训练直接把 `logits` 归约为标量交叉熵；RL 训练（如 [GRPO 算法原理与单步实现](#/post/grpo-algorithm-mechanics)）则要求先经 `logits_processor` 将词表维 `logits` 转换为逐 token 的小张量 `log_probs`（形状 `[b, s]`）以及可选的 `entropy`，再送入策略损失函数。如果只让模型返回 `hidden_states` 而不重构后处理层，下游 `logits_processor` 会将隐藏态误当作词表 `logits` 计算，直接崩溃或产生静默错误。
+1. **消费接口不同**：预训练直接把 `logits` 归约为标量交叉熵；RL 训练（如 [GRPO 算法原理与单步实现](/post/grpo-algorithm-mechanics)）则要求先经 `logits_processor` 将词表维 `logits` 转换为逐 token 的小张量 `log_probs`（形状 `[b, s]`）以及可选的 `entropy`，再送入策略损失函数。如果只让模型返回 `hidden_states` 而不重构后处理层，下游 `logits_processor` 会将隐藏态误当作词表 `logits` 计算，直接崩溃或产生静默错误。
 2. **策略损失家族庞大且迭代频繁**：以开源 `verl/trainer/ppo/core_algos.py` 为例，内置的策略损失注册表已涵盖 `vanilla`（PPO / GRPO clip）、`gspo`、`dppo_tv`、`dppo_kl`、`sapo`、`clip_cov`、`kl_cov`、`geo_mean`、`cispo` 以及 `bypass_mode`（`ppo_clip` / `reinforce` 组合），外加 `kl_penalty` 与 `entropy_loss`。若按预训练思路为每种损失手写分块公式，维护成本极高。
 3. **跨 token 与跨序列全局统计量破坏了可分解性**：预训练交叉熵天然满足逐 token 可加性 $L = \sum_t w_t \cdot \mathrm{ce}_t$，每个 chunk 可独立构造局部标量 $\sum_{t \in \text{chunk}} w_t \cdot \mathrm{ce}_t$ 并立刻反向。而现代 RL 算法普遍依赖全序列乃至全批次统计量，例如：
    - **GSPO（Group Sequence Policy Optimization）**：`verl` 的 `compute_policy_loss_gspo` 先对整条回复计算序列级平均对数比率 $\bar{\delta}_i = \frac{1}{|y_i|}\sum_t (\log \pi_\theta - \log \pi_{\text{old}})$，再经直通估计器构造每个 token 的序列重要性比率。在看完整条回复前，单个 chunk 无法算出 $\bar{\delta}_i$。

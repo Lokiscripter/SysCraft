@@ -712,6 +712,28 @@
   opacity: 0.85;
 }
 
+.badge-original {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid var(--accent-line);
+  border-radius: 4px;
+  background-color: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1.35;
+  white-space: nowrap;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.article-row-title .badge-original {
+  margin-left: 8px;
+  vertical-align: 1px;
+}
+
 .featured-title {
   font-size: var(--text-heading);
   font-weight: 600;

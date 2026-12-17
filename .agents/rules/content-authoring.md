@@ -53,6 +53,8 @@ description: 在 SysCraft 中新增、整理、迁移或编辑 content/ 下的�
 | `keywords` | 必填 | string[] | 3–5 个精准技术关键词数组，用于筛选、展示与全站检索（勿用旧字段 `tags`） |
 | `summary` | 必填 | string | 1–2 句纯文本摘要（建议 60–140 字），展示在首页、专栏和归档卡片中 |
 | `featured` | 可选 | boolean | 是否作为首页顶部导读精选；**默认 `false`**，全站仅保留 1 篇 `true`（未获用户明确要求不要改为 `true`） |
+| `original` | 可选 | boolean | 默认 `false`；**仅当文章核心方法/系统设计为作者原创提出**（而非对业界论文/框架方法的原创撰写解读）时设为 `true`，站点将在列表与正文头部展示 `Original Method` 微标签，并在文末渲染原创方法说明与 BibTeX 引用卡 |
+| `originalNote` | 可选 | string | 配合 `original: true` 使用的单行补充说明（阐明原创方法的具体范围与引用提示）；缺省时使用站点默认文案 |
 | `draft` | 可选 | boolean | 默认 `false`；设为 `true` 时文章不会出现在公开列表与搜索中，适合未完成草稿 |
 
 ### 2.2 标准模板

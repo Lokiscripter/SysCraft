@@ -37,7 +37,7 @@ description: 修改 Syscrafts 前端代码（src/）、样式（src/styles/）�
    - 保持 `ArticleReader`、`ColumnsView`、`ArchiveView`、`AboutView`、`CommandPalette` 路由/弹窗级 `React.lazy` 拆包与 `prefetchPost(slug)` 悬停并行预取，同时兼容 `VITE_SINGLEFILE=1` 单文件预览构建。
 3. **阅读量与第三方嵌入零阻塞纪律**：
    - 列表页（首页 / 专栏 / 归档）统一通过 [`src/lib/views.ts`](../../src/lib/views.ts) 单次批量 `GET /api/views` 拉取阅读量，**严禁**对每篇文章逐条发请求（N+1）；仅在生产域名 `syscrafts.dev` 且本会话未计数时发 `POST /api/views/:slug`；接口返回前不得造成版面高度跳动（保持 `CLS = 0`）。
-   - 文末 Giscus 评论区（[`ArticleComments.tsx`](../../src/components/ArticleComments.tsx)）必须保持 `data-loading="lazy"`、`data-mapping="specific"` 绑定 `post.slug`、自动维护 `<meta name="giscus:backlink">` 与亮/暗主题实时同步，离线 `file://` 模式下优雅降级。
+   - 文末 Giscus 评论区（[`ArticleComments.tsx`](../../src/components/ArticleComments.tsx)）必须保持 `data-loading="lazy"`、`data-mapping="specific"` 绑定 `post.slug`、自动维护 `<meta name="giscus:backlink">`，并使用与 `tokens.css` 对齐的自托管双主题样式 [`public/giscus/light.css`](../../public/giscus/light.css) / [`public/giscus/dark.css`](../../public/giscus/dark.css)（在 [`public/_headers`](../../public/_headers) 为 `/giscus/*` 配置 `Access-Control-Allow-Origin: *`），离线 `file://` 模式下优雅降级。
 4. **60fps 滚动与动效纪律**：
    - **严禁**在 `scroll` 事件中直接、无节流地调用 `getBoundingClientRect()` / `offsetTop` 造成布局抖动（Layout Thrashing）；遵循 `ArticleReader.tsx` 与 `ColumnsView.tsx` 的「缓存偏移量 + `requestAnimationFrame`」模式。
    - 悬停指示条、TOC 轨道等动效优先使用 `translate3d` + 显式尺寸（避免对圆角元素做极端 `scaleY` 导致圆角畸变）。

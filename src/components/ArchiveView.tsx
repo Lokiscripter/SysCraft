@@ -46,7 +46,14 @@ function ArchiveYearGroup({
             <time className="article-row-date tabular" dateTime={post.date}>
               {post.date.slice(5).replace('-', '.')}
             </time>
-            <span className="article-row-title">{post.title}</span>
+            <span className="article-row-title">
+              {post.title}
+              {post.original && (
+                <span className="badge-original" title="原创方法 · 本文提出的核心方法由作者原创设计">
+                  Original Method
+                </span>
+              )}
+            </span>
             <span className="article-row-aside tabular">
               <span className="meta-pillar">{PILLAR_MAP[post.category].shortName}</span>
               {post.keywords[0] && <span>{post.keywords[0]}</span>}

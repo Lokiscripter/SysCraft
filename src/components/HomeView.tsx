@@ -225,6 +225,11 @@ export function HomeView({
             <div className="featured-main">
               <div className="meta-line tabular">
                 <span className="meta-pillar">{PILLAR_MAP[leadPost.category].name}</span>
+                {leadPost.original && (
+                  <span className="badge-original" title="原创方法 · 本文提出的核心方法由作者原创设计">
+                    Original Method
+                  </span>
+                )}
                 <span className="meta-sep" aria-hidden="true">·</span>
                 <time dateTime={leadPost.date}>{formatDisplayDate(leadPost.date)}</time>
                 <span className="meta-sep" aria-hidden="true">·</span>
@@ -287,7 +292,14 @@ export function HomeView({
                 </time>
 
                 <span className="article-row-body">
-                  <span className="article-row-title">{post.title}</span>
+                  <span className="article-row-title">
+                    {post.title}
+                    {post.original && (
+                      <span className="badge-original" title="原创方法 · 本文提出的核心方法由作者原创设计">
+                        Original Method
+                      </span>
+                    )}
+                  </span>
                   <span className="article-row-summary">{post.summary}</span>
                 </span>
 

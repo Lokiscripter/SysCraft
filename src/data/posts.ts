@@ -13,6 +13,8 @@ export interface Post {
   keywords: string[];
   summary: string;
   featured: boolean;
+  original: boolean;
+  originalNote: string;
   draft: boolean;
   readingMinutes: number;
   wordCount: number;

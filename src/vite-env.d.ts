@@ -15,6 +15,8 @@ declare module 'virtual:syscrafts-manifest' {
     keywords: string[];
     summary: string;
     featured: boolean;
+    original: boolean;
+    originalNote: string;
     draft: boolean;
     readingMinutes: number;
     wordCount: number;

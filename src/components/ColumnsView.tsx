@@ -220,6 +220,11 @@ export function ColumnsView({
                           onClick={() => onOpenPost(post.slug)}
                         >
                           <div className="meta-line tabular">
+                            {post.original && (
+                              <span className="badge-original" title="原创方法 · 本文提出的核心方法由作者原创设计">
+                                Original Method
+                              </span>
+                            )}
                             <time dateTime={post.date}>{formatDisplayDate(post.date)}</time>
                             <span className="meta-sep" aria-hidden="true">·</span>
                             <span>约 {post.readingMinutes} 分钟</span>
