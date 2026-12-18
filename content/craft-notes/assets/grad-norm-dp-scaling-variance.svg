@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 500" width="960" height="500" xmlns="http://www.w3.org/2000/svg"
+           role="img" aria-labelledby="grad-norm-dp-scaling-variance-title grad-norm-dp-scaling-variance-desc" id="grad-norm-dp-scaling-variance-root">
+        <title id="grad-norm-dp-scaling-variance-title">固定全局 Batch 下 Grad Norm 随 DP 并行度缩放对比</title>
+        <desc id="grad-norm-dp-scaling-variance-desc">左图展示期望梯度范数平方在正常同步时保持平稳、缺失同步时随数据并行度 N 线性上升；右图对比正常同步、缺失梯度同步以及仅缺失 1/N 缩放三种口径下的 L2 梯度范数增长规律。</desc>
+        <defs>
+      <style>#grad-norm-dp-scaling-variance-root { --color-paper:  #faf9f5;
+      --color-ink:    #1f1e1c;
+      --color-muted:  #4e4b45;
+      --color-accent: #a64b2c;
+      --font-sans:    'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+      --font-serif:   'Instrument Serif', 'Noto Serif SC', Georgia, serif;
+      --font-mono:    'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace; }
+      #grad-norm-dp-scaling-variance-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #grad-norm-dp-scaling-variance-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#grad-norm-dp-scaling-variance-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="grad-norm-dp-scaling-variance-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+          </marker>
+          <marker id="grad-norm-dp-scaling-variance-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+          </marker>
+          <marker id="grad-norm-dp-scaling-variance-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+          </marker>
+        
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="grad-norm-dp-scaling-variance-g0" d="M12 666Q12 675 24 683H582Q590 680 593 672V588Q593 514 591 502T575 490Q567 490 563 495T555 517Q552 556 517 590Q486 623 445 634T340 648H282Q266 636 264 620T260 492V370H277Q329 375 358 391T404 439Q420 480 420 506Q420 529 436 529Q445 529 451 521Q455 517 455 361Q455 333 455 298T456 253Q456 217 453 207T437 197Q420 196 420 217Q420 240 406 270Q377 328 284 335H260V201Q261 174 261 134Q262 73 264 61T278 38Q281 36 282 35H331Q400 35 449 50Q571 93 602 179Q605 203 622 203Q629 203 634 197T640 183Q638 181 624 95T604 3L600 -1H24Q12 5 12 16Q12 35 51 35Q92 38 97 52Q102 60 102 341T97 632Q91 645 51 648Q12 648 12 666ZM137 341Q137 131 136 89T130 37Q129 36 129 35H235Q233 41 231 48L226 61V623L231 635L235 648H129Q132 641 133 638T135 603T137 517T137 341ZM557 603V648H504Q504 646 515 639Q527 634 542 619L557 603ZM420 317V397L406 383Q394 370 380 363L366 355Q373 350 382 346Q400 333 409 328L420 317ZM582 61L586 88Q585 88 582 83Q557 61 526 46L511 37L542 35H577Q577 36 578 39T580 49T582 61Z"/>
+          <path id="grad-norm-dp-scaling-variance-g1" d="M118 -250V750H255V710H158V-210H255V-250H118Z"/>
+          <path id="grad-norm-dp-scaling-variance-g2" d="M133 736Q138 750 153 750Q164 750 170 739Q172 735 172 250T170 -239Q164 -250 152 -250Q144 -250 138 -244L137 -243Q133 -241 133 -179T132 250Q132 731 133 736ZM329 739Q334 750 346 750Q353 750 361 744L362 743Q366 741 366 679T367 250T367 -178T362 -243L361 -244Q355 -250 347 -250Q335 -250 329 -239Q327 -235 327 250T329 739Z"/>
+          <path id="grad-norm-dp-scaling-variance-g3" d="M311 43Q296 30 267 15T206 0Q143 0 105 45T66 160Q66 265 143 353T314 442Q361 442 401 394L404 398Q406 401 409 404T418 412T431 419T447 422Q461 422 470 413T480 394Q480 379 423 152T363 -80Q345 -134 286 -169T151 -205Q10 -205 10 -137Q10 -111 28 -91T74 -71Q89 -71 102 -80T116 -111Q116 -121 114 -130T107 -144T99 -154T92 -162L90 -164H91Q101 -167 151 -167Q189 -167 211 -155Q234 -144 254 -122T282 -75Q288 -56 298 -13Q311 35 311 43ZM384 328L380 339Q377 350 375 354T369 368T359 382T346 393T328 402T306 405Q262 405 221 352Q191 313 171 233T151 117Q151 38 213 38Q269 38 323 108L331 118L384 328Z"/>
+          <path id="grad-norm-dp-scaling-variance-g4" d="M69 544V590H430V544H69Z"/>
+          <path id="grad-norm-dp-scaling-variance-g5" d="M21 287Q22 290 23 295T28 317T38 348T53 381T73 411T99 433T132 442Q161 442 183 430T214 408T225 388Q227 382 228 382T236 389Q284 441 347 441H350Q398 441 422 400Q430 381 430 363Q430 333 417 315T391 292T366 288Q346 288 334 299T322 328Q322 376 378 392Q356 405 342 405Q286 405 239 331Q229 315 224 298T190 165Q156 25 151 16Q138 -11 108 -11Q95 -11 87 -5T76 7T74 17Q74 30 114 189T154 366Q154 405 128 405Q107 405 92 377T68 316T57 280Q55 278 41 278H27Q21 284 21 287Z"/>
+          <path id="grad-norm-dp-scaling-variance-g6" d="M109 429Q82 429 66 447T50 491Q50 562 103 614T235 666Q326 666 387 610T449 465Q449 422 429 383T381 315T301 241Q265 210 201 149L142 93L218 92Q375 92 385 97Q392 99 409 186V189H449V186Q448 183 436 95T421 3V0H50V19V31Q50 38 56 46T86 81Q115 113 136 137Q145 147 170 174T204 211T233 244T261 278T284 308T305 340T320 369T333 401T340 431T343 464Q343 527 309 573T212 619Q179 619 154 602T119 569T109 550Q109 549 114 549Q132 549 151 535T170 489Q170 464 154 447T109 429Z"/>
+          <path id="grad-norm-dp-scaling-variance-g7" d="M22 710V750H159V-250H22V-210H119V710H22Z"/>
+          <path id="grad-norm-dp-scaling-variance-g8" d="M56 347Q56 360 70 367H707Q722 359 722 347Q722 336 708 328L390 327H72Q56 332 56 347ZM56 153Q56 168 72 173H708Q722 163 722 153Q722 140 707 133H70Q56 140 56 153Z"/>
+          <path id="grad-norm-dp-scaling-variance-g9" d="M58 -216Q44 -216 34 -208T23 -186Q23 -176 96 116T173 414Q186 442 219 442Q231 441 239 435T249 423T251 413Q251 401 220 279T187 142Q185 131 185 107V99Q185 26 252 26Q261 26 270 27T287 31T302 38T315 45T327 55T338 65T348 77T356 88T365 100L372 110L408 253Q444 395 448 404Q461 431 491 431Q504 431 512 424T523 412T525 402L449 84Q448 79 448 68Q448 43 455 35T476 26Q485 27 496 35Q517 55 537 131Q543 151 547 152Q549 153 557 153H561Q580 153 580 144Q580 138 575 117T555 63T523 13Q510 0 491 -8Q483 -10 467 -10Q446 -10 429 -4T402 11T385 29T376 44T374 51L368 45Q362 39 350 30T324 12T288 -4T246 -11Q199 -11 153 12L129 -85Q108 -167 104 -180T92 -202Q76 -216 58 -216Z"/>
+          <path id="grad-norm-dp-scaling-variance-g10" d="M56 237T56 250T70 270H369V420L370 570Q380 583 389 583Q402 583 409 568V270H707Q722 262 722 250T707 230H409V-68Q401 -82 391 -82H389H387Q375 -82 369 -68V230H70Q56 237 56 250Z"/>
+          <path id="grad-norm-dp-scaling-variance-g11" d="M234 637Q231 637 226 637Q201 637 196 638T191 649Q191 676 202 682Q204 683 299 683Q376 683 387 683T401 677Q612 181 616 168L670 381Q723 592 723 606Q723 633 659 637Q635 637 635 648Q635 650 637 660Q641 676 643 679T653 683Q656 683 684 682T767 680Q817 680 843 681T873 682Q888 682 888 672Q888 650 880 642Q878 637 858 637Q787 633 769 597L620 7Q618 0 599 0Q585 0 582 2Q579 5 453 305L326 604L261 344Q196 88 196 79Q201 46 268 46H278Q284 41 284 38T282 19Q278 6 272 0H259Q228 2 151 2Q123 2 100 2T63 2T46 1Q31 1 31 10Q31 14 34 26T39 40Q41 46 62 46Q130 49 150 85Q154 91 221 362L289 634Q287 635 234 637Z"/>
+          <path id="grad-norm-dp-scaling-variance-g12" d="M289 629Q289 635 232 637Q208 637 201 638T194 648Q194 649 196 659Q197 662 198 666T199 671T201 676T203 679T207 681T212 683T220 683T232 684Q238 684 262 684T307 683Q386 683 398 683T414 678Q415 674 451 396L487 117L510 154Q534 190 574 254T662 394Q837 673 839 675Q840 676 842 678T846 681L852 683H948Q965 683 988 683T1017 684Q1051 684 1051 673Q1051 668 1048 656T1045 643Q1041 637 1008 637Q968 636 957 634T939 623Q936 618 867 340T797 59Q797 55 798 54T805 50T822 48T855 46H886Q892 37 892 35Q892 19 885 5Q880 0 869 0Q864 0 828 1T736 2Q675 2 644 2T609 1Q592 1 592 11Q592 13 594 25Q598 41 602 43T625 46Q652 46 685 49Q699 52 704 61Q706 65 742 207T813 490T848 631L654 322Q458 10 453 5Q451 4 449 3Q444 0 433 0Q418 0 415 7Q413 11 374 317L335 624L267 354Q200 88 200 79Q206 46 272 46H282Q288 41 289 37T286 19Q282 3 278 1Q274 0 267 0Q265 0 255 0T221 1T157 2Q127 2 95 1T58 0Q43 0 39 2T35 11Q35 13 38 25T43 40Q45 46 65 46Q135 46 154 86Q158 92 223 354T289 629Z"/>
+          <path id="grad-norm-dp-scaling-variance-g13" d="M184 -11Q116 -11 74 34T31 147Q31 247 104 333T274 430Q275 431 414 431H552Q553 430 555 429T559 427T562 425T565 422T567 420T569 416T570 412T571 407T572 401Q572 357 507 357Q500 357 490 357T476 358H416L421 348Q439 310 439 263Q439 153 359 71T184 -11ZM361 278Q361 358 276 358Q152 358 115 184Q114 180 114 178Q106 141 106 117Q106 67 131 47T188 26Q242 26 287 73Q316 103 334 153T356 233T361 278Z"/>
+          <path id="grad-norm-dp-scaling-variance-g14" d="M84 237T84 250T98 270H679Q694 262 694 250T679 230H98Q84 237 84 250Z"/>
+          <path id="grad-norm-dp-scaling-variance-g15" d="M213 578L200 573Q186 568 160 563T102 556H83V602H102Q149 604 189 617T245 641T273 663Q275 666 285 666Q294 666 302 660V361L303 61Q310 54 315 52T339 48T401 46H427V0H416Q395 3 257 3Q121 3 100 0H88V46H114Q136 46 152 46T177 47T193 50T201 52T207 57T213 61V578Z"/>
+          <path id="grad-norm-dp-scaling-variance-g16" d="M50 252Q50 367 117 473T286 641T490 704Q580 704 633 653Q642 643 648 636T656 626L657 623Q660 623 684 649Q691 655 699 663T715 679T725 690L740 705H746Q760 705 760 698Q760 694 728 561Q692 422 692 421Q690 416 687 415T669 413H653Q647 419 647 422Q647 423 648 429T650 449T651 481Q651 552 619 605T510 659Q492 659 471 656T418 643T357 615T294 567T236 496T189 394T158 260Q156 242 156 221Q156 173 170 136T206 79T256 45T308 28T353 24Q407 24 452 47T514 106Q517 114 529 161T541 214Q541 222 528 224T468 227H431Q425 233 425 235T427 254Q431 267 437 273H454Q494 271 594 271Q634 271 659 271T695 272T707 272Q721 272 721 263Q721 261 719 249Q714 230 709 228Q706 227 694 227Q674 227 653 224Q646 221 643 215T629 164Q620 131 614 108Q589 6 586 3Q584 1 581 1Q571 1 553 21T530 52Q530 53 528 52T522 47Q448 -22 322 -22Q201 -22 126 55T50 252Z"/>
+          <path id="grad-norm-dp-scaling-variance-g17" d="M78 250Q78 274 95 292T138 310Q162 310 180 294T199 251Q199 226 182 208T139 190T96 207T78 250Z"/>
+          <path id="grad-norm-dp-scaling-variance-g18" d="M56 124T56 216T107 375T238 442Q260 442 280 438T319 425T352 407T382 385T406 361T427 336T442 315T455 297T462 285L469 297Q555 442 679 442Q687 442 722 437V398H718Q710 400 694 400Q657 400 623 383T567 343T527 294T503 253T495 235Q495 231 520 192T554 143Q625 44 696 44Q717 44 719 46H722V-5Q695 -11 678 -11Q552 -11 457 141Q455 145 454 146L447 134Q362 -11 235 -11Q157 -11 107 56ZM93 213Q93 143 126 87T220 31Q258 31 292 48T349 88T389 137T413 178T421 196Q421 200 396 239T362 288Q322 345 288 366T213 387Q163 387 128 337T93 213Z"/>
+          <path id="grad-norm-dp-scaling-variance-g19" d="M55 166Q55 241 101 304T222 367Q260 367 296 349T362 304T421 252T484 208T554 189Q616 189 655 236T694 338Q694 350 698 358T708 367Q722 367 722 334Q722 260 677 197T562 134H554Q517 134 481 152T414 196T355 248T292 293T223 311Q179 311 145 286Q109 257 96 218T80 156T69 133Q55 133 55 166Z"/>
+          <path id="grad-norm-dp-scaling-variance-g20" d="M95 178Q89 178 81 186T72 200T103 230T169 280T207 309Q209 311 212 311H213Q219 311 227 294T281 177Q300 134 312 108L397 -77Q398 -77 501 136T707 565T814 786Q820 800 834 800Q841 800 846 794T853 782V776L620 293L385 -193Q381 -200 366 -200Q357 -200 354 -197Q352 -195 256 15L160 225L144 214Q129 202 113 190T95 178Z"/>
+          <path id="grad-norm-dp-scaling-variance-g21" d="M423 750Q432 750 438 744T444 730Q444 725 271 248T92 -240Q85 -250 75 -250Q68 -250 62 -245T56 -231Q56 -221 230 257T407 740Q411 750 423 750Z"/>
+          <path id="grad-norm-dp-scaling-variance-g22" d="M462 0Q444 3 333 3Q217 3 199 0H190V46H221Q241 46 248 46T265 48T279 53T286 61Q287 63 287 115V165H28V211L179 442Q332 674 334 675Q336 677 355 677H373L379 671V211H471V165H379V114Q379 73 379 66T385 54Q393 47 442 46H471V0H462ZM293 211V545L74 212L183 211H293Z"/>
+        </defs>
+
+        <!-- Opaque Warm Alabaster Canvas -->
+        <rect width="960" height="500" rx="8" fill="#faf9f5"/>
+
+        <!-- ==================== LEFT PANEL: Expected Squared Grad Norm (N = 1..16, Y = 0..14) ==================== -->
+        <!-- Panel Header -->
+        <text x="80" y="36" fill="#1f1e1c" font-size="13" font-weight="600"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">期望梯度范数平方（线性抬升）</text>
+        <text x="80" y="54" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">NORMALIZED BY N=1 BASELINE (FIXED GLOBAL BATCH M)</text>
+
+        <!-- Left Plot Area: x=80..440 (w=360), y=80..360 (h=280), Y in [0, 14] -> 20px per unit, X in [1, 16] -> 24px per unit -->
+        <!-- Horizontal Gridlines (y = 0, 2, 4, 6, 8, 10, 12, 14) -->
+        <line x1="80" y1="80"  x2="440" y2="80"  stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.09"/>
+        <line x1="80" y1="120" x2="440" y2="120" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.09"/>
+        <line x1="80" y1="160" x2="440" y2="160" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.09"/>
+        <line x1="80" y1="200" x2="440" y2="200" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.09"/>
+        <line x1="80" y1="240" x2="440" y2="240" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.09"/>
+        <line x1="80" y1="280" x2="440" y2="280" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.09"/>
+        <line x1="80" y1="320" x2="440" y2="320" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.09"/>
+        <!-- Axes -->
+        <line x1="80" y1="360" x2="440" y2="360" stroke="#4e4b45" stroke-width="1"/>
+        <line x1="80" y1="80"  x2="80"  y2="360" stroke="#4e4b45" stroke-width="1"/>
+
+        <!-- Left Y-axis tick labels -->
+        <text x="68" y="363" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">0</text>
+        <text x="68" y="323" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">2</text>
+        <text x="68" y="283" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">4</text>
+        <text x="68" y="243" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">6</text>
+        <text x="68" y="203" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">8</text>
+        <text x="68" y="163" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">10</text>
+        <text x="68" y="123" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">12</text>
+        <text x="68" y="83"  fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">14</text>
+
+        <!-- Left X-axis tick labels: N = 1 (x=80), 4 (x=152), 8 (x=248), 12 (x=344), 16 (x=440) -->
+        <text x="80"  y="376" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">1</text>
+        <text x="152" y="376" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">4</text>
+        <text x="248" y="376" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">8</text>
+        <text x="344" y="376" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">12</text>
+        <text x="440" y="376" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">16</text>
+        <text x="260" y="396" fill="#4e4b45" font-size="12" font-weight="500"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">数据并行度 N</text>
+
+        <!-- Variance Inflation Shaded Area between Normal (y=340) and Missing Sync (y=340 -> 100) -->
+        <!-- Formula: y_val = 0.2 + 0.8*N -> at N=1: 1.0 (y=340), N=4: 3.4 (y=292), N=8: 6.6 (y=228), N=12: 9.8 (y=164), N=16: 13.0 (y=100) -->
+        <polygon points="80,340 152,292 248,228 344,164 440,100 440,340" fill="#a64b2c" fill-opacity="0.08"/>
+
+        <!-- Left Normal Sync Series (flat at y=340 -> val=1.0) -->
+        <polyline points="80,340 152,340 248,340 344,340 440,340"
+                  fill="none" stroke="#2b4c7e" stroke-width="1.8" stroke-linejoin="round"/>
+
+        <!-- Left Missing Sync Series (Focal: coral #a64b2c) -->
+        <polyline points="80,340 152,292 248,228 344,164 440,100"
+                  fill="none" stroke="#a64b2c" stroke-width="2" stroke-linejoin="round"/>
+        <circle cx="80"  cy="340" r="3.5" fill="#a64b2c"/>
+        <circle cx="152" cy="292" r="3.5" fill="#a64b2c"/>
+        <circle cx="248" cy="228" r="3.5" fill="#a64b2c"/>
+        <circle cx="344" cy="164" r="3.5" fill="#a64b2c"/>
+        <circle cx="440" cy="100" r="3.5" fill="#a64b2c"/>
+
+        <!-- Left Formula Annotations -->
+        <rect x="164.052" y="109.668" width="135.896" height="20.664" rx="2" fill="#faf9f5"/>
+        <g transform="translate(170.052,123.192) scale(0.012,-0.012)" fill="#a64b2c" stroke="none"><g data-mjx-texclass="ORD"><use href="#grad-norm-dp-scaling-variance-g0"/></g><g transform="translate(667,0)"><use href="#grad-norm-dp-scaling-variance-g1"/></g><g transform="translate(945,0)"><use href="#grad-norm-dp-scaling-variance-g2"/></g><g transform="translate(1445,0)"><g data-mjx-texclass="ORD"><use href="#grad-norm-dp-scaling-variance-g3"/><g transform="translate(266.3,3) translate(-250 0)"><use href="#grad-norm-dp-scaling-variance-g4"/></g></g><g transform="translate(510,-150) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g5"/></g></g><g transform="translate(2323.9,0)"><use href="#grad-norm-dp-scaling-variance-g2"/><g transform="translate(533,363) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g6"/></g><g transform="translate(533,-287.9) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g6"/></g></g><g transform="translate(3260.5,0)"><use href="#grad-norm-dp-scaling-variance-g7"/></g><g transform="translate(3816.2,0)"><use href="#grad-norm-dp-scaling-variance-g8"/></g><g transform="translate(4872,0)"><use href="#grad-norm-dp-scaling-variance-g2"/></g><g transform="translate(5372,0)"><use href="#grad-norm-dp-scaling-variance-g9"/></g><g transform="translate(5975,0)"><use href="#grad-norm-dp-scaling-variance-g2"/><g transform="translate(533,363) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g6"/></g><g transform="translate(533,-287.9) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g6"/></g></g><g transform="translate(7133.8,0)"><use href="#grad-norm-dp-scaling-variance-g10"/></g><g transform="translate(8134,0)"><g transform="translate(277.6,394) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g11"/></g><g transform="translate(220,-345) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g12"/></g><path d="M120 220h943.2v60h-943.2Z"/></g><g transform="translate(9317.2,0)"><use href="#grad-norm-dp-scaling-variance-g13"/><g transform="translate(604,363) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g6"/></g></g></g>
+        <g transform="translate(341.436,253.081) scale(0.0115,-0.0115)" fill="#a64b2c" stroke="none"><use href="#grad-norm-dp-scaling-variance-g10"/><g transform="translate(778,0)"></g><g transform="translate(945,0)"><g transform="translate(220,398) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g11"/><g transform="translate(888,0)"><use href="#grad-norm-dp-scaling-variance-g14"/></g><g transform="translate(1666,0)"><use href="#grad-norm-dp-scaling-variance-g15"/></g></g><g transform="translate(614.2,-345) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g12"/></g><path d="M120 220h1731.6v60h-1731.6Z"/></g><g transform="translate(2916.6,0)"><use href="#grad-norm-dp-scaling-variance-g13"/><g transform="translate(604,363) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g6"/></g></g></g>
+        <text x="364" y="274" fill="#a64b2c" font-size="12" font-weight="500"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">额外方差膨胀</text>
+        <rect x="273.96" y="310.36" width="116.079" height="19.28" rx="2" fill="#f3ebe5"/>
+        <g transform="translate(278.96,323.673) scale(0.0115,-0.0115)" fill="#2b4c7e" stroke="none"><g data-mjx-texclass="ORD"><use href="#grad-norm-dp-scaling-variance-g0"/></g><g transform="translate(667,0)"><use href="#grad-norm-dp-scaling-variance-g1"/></g><g transform="translate(945,0)"><use href="#grad-norm-dp-scaling-variance-g2"/></g><g transform="translate(1445,0)"><use href="#grad-norm-dp-scaling-variance-g16"/></g><g transform="translate(2231,0)"><use href="#grad-norm-dp-scaling-variance-g2"/><g transform="translate(533,363) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g6"/></g><g transform="translate(533,-287.9) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g6"/></g></g><g transform="translate(3167.6,0)"><use href="#grad-norm-dp-scaling-variance-g7"/></g><g transform="translate(3723.3,0)"><use href="#grad-norm-dp-scaling-variance-g8"/></g><g transform="translate(4779.1,0)"><use href="#grad-norm-dp-scaling-variance-g2"/></g><g transform="translate(5279.1,0)"><use href="#grad-norm-dp-scaling-variance-g9"/></g><g transform="translate(5882.1,0)"><use href="#grad-norm-dp-scaling-variance-g2"/><g transform="translate(533,363) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g6"/></g><g transform="translate(533,-287.9) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g6"/></g></g><g transform="translate(7040.9,0)"><use href="#grad-norm-dp-scaling-variance-g10"/></g><g transform="translate(8041.1,0)"><g transform="translate(235.4,394) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g13"/><g transform="translate(604,363) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g6"/></g></g><g transform="translate(220,-345) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g12"/></g><path d="M120 220h943.2v60h-943.2Z"/></g></g>
+
+
+        <!-- ==================== RIGHT PANEL: RMS L2 Grad Norm (N = 1..8, Y = 0..8) ==================== -->
+        <text x="556" y="36" fill="#1f1e1c" font-size="13" font-weight="600"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">三种口径的 L2 范数缩放对比</text>
+        <text x="556" y="54" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">RMS L2 NORM RELATIVE TO N=1 (DISTINGUISHING ROOT CAUSE)</text>
+
+        <!-- Right Plot Area: x=556..916 (w=360), y=80..360 (h=280), Y in [0, 8] -> 35px per unit, X in [1, 8] -> ~51.43px per unit -->
+        <!-- Exact x coords for N=1..8: x(N) = 556 + (N-1)*51.43 -> 556, 607.4, 658.9, 710.3, 761.7, 813.1, 864.6, 916 -->
+        <!-- Horizontal Gridlines (y = 0, 2, 4, 6, 8 -> y = 360, 290, 220, 150, 80) -->
+        <line x1="556" y1="80"  x2="916" y2="80"  stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.09"/>
+        <line x1="556" y1="150" x2="916" y2="150" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.09"/>
+        <line x1="556" y1="220" x2="916" y2="220" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.09"/>
+        <line x1="556" y1="290" x2="916" y2="290" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.09"/>
+        <!-- Axes -->
+        <line x1="556" y1="360" x2="916" y2="360" stroke="#4e4b45" stroke-width="1"/>
+        <line x1="556" y1="80"  x2="556" y2="360" stroke="#4e4b45" stroke-width="1"/>
+
+        <!-- Right Y-axis tick labels -->
+        <text x="544" y="363" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">0</text>
+        <text x="544" y="293" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">2</text>
+        <text x="544" y="223" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">4</text>
+        <text x="544" y="153" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">6</text>
+        <text x="544" y="83"  fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">8</text>
+
+        <!-- Right X-axis tick labels: N = 1, 2, 4, 6, 8 -->
+        <text x="556" y="376" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">1</text>
+        <text x="607" y="376" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">2</text>
+        <text x="710" y="376" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">4</text>
+        <text x="813" y="376" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">6</text>
+        <text x="916" y="376" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">8</text>
+        <text x="736" y="396" fill="#4e4b45" font-size="12" font-weight="500"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">数据并行度 N</text>
+
+        <!-- Series 3 (Dashed muted): Only 1/N scaling missing -> y_val = N -> y_px = 360 - 35*N -->
+        <!-- N=1:325, N=2:290, N=3:255, N=4:220, N=5:185, N=6:150, N=7:115, N=8:80 -->
+        <polyline points="556,325 607.4,290 658.9,255 710.3,220 761.7,185 813.1,150 864.6,115 916,80"
+                  fill="none" stroke="#4e4b45" stroke-width="1.5" stroke-dasharray="5,4" stroke-linejoin="round"/>
+
+        <!-- Series 1 (Dusty-blue): Normal sync -> y_val = 1.0 -> y_px = 325 -->
+        <polyline points="556,325 607.4,325 658.9,325 710.3,325 761.7,325 813.1,325 864.6,325 916,325"
+                  fill="none" stroke="#2b4c7e" stroke-width="1.8" stroke-linejoin="round"/>
+
+        <!-- Series 2 (Focal coral): Missing finalize_model_grads -> y_val = sqrt(0.2 + 0.8*N) -->
+        <!-- N=1:1.00(325.0), N=2:1.342(313.0), N=3:1.612(303.6), N=4:1.844(295.5), N=5:2.049(288.3), N=6:2.236(281.7), N=7:2.408(275.7), N=8:2.569(270.1) -->
+        <polyline points="556,325 607.4,313 658.9,303.6 710.3,295.5 761.7,288.3 813.1,281.7 864.6,275.7 916,270.1"
+                  fill="none" stroke="#a64b2c" stroke-width="2" stroke-linejoin="round"/>
+        <circle cx="556"   cy="325"   r="3.5" fill="#a64b2c"/>
+        <circle cx="607.4" cy="313"   r="3.5" fill="#a64b2c"/>
+        <circle cx="710.3" cy="295.5" r="3.5" fill="#a64b2c"/>
+        <circle cx="813.1" cy="281.7" r="3.5" fill="#a64b2c"/>
+        <circle cx="916"   cy="270.1" r="3.5" fill="#a64b2c"/>
+
+        <!-- Right Curve Labels -->
+        <text x="716" y="128" fill="#4e4b45" font-size="12" font-weight="500"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">仅缺缩放（SUM 无均值）</text>
+        <rect x="676.186" y="142.25" width="79.628" height="15.5" rx="2" fill="#faf9f5"/>
+        <g transform="translate(681.186,152.875) scale(0.0115,-0.0115)" fill="#4e4b45" stroke="none"><use href="#grad-norm-dp-scaling-variance-g11"/><g transform="translate(1110.2,0)"><use href="#grad-norm-dp-scaling-variance-g17"/></g><g transform="translate(1610.4,0)"><use href="#grad-norm-dp-scaling-variance-g2"/></g><g transform="translate(2110.4,0)"><use href="#grad-norm-dp-scaling-variance-g16"/></g><g transform="translate(2896.4,0)"><use href="#grad-norm-dp-scaling-variance-g2"/><g transform="translate(533,-150) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g6"/></g></g><g transform="translate(4110.8,0)"><use href="#grad-norm-dp-scaling-variance-g18"/></g><g transform="translate(5166.6,0)"><use href="#grad-norm-dp-scaling-variance-g11"/></g></g>
+
+        <text x="820" y="230" fill="#a64b2c" font-size="12" font-weight="600"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">缺梯度同步</text>
+        <rect x="798.219" y="243.64" width="43.562" height="16.72" rx="2" fill="#faf9f5"/>
+        <g transform="translate(803.219,257.268) scale(0.012,-0.012)" fill="#a64b2c" stroke="none"><use href="#grad-norm-dp-scaling-variance-g19"/><g transform="translate(1055.8,0)"><g transform="translate(853,0)"><use href="#grad-norm-dp-scaling-variance-g11"/></g><g transform="translate(0,109)"><use href="#grad-norm-dp-scaling-variance-g20"/></g><path d="M853 849h888v60h-888Z"/></g></g>
+
+        <text x="836" y="346" fill="#2b4c7e" font-size="12" font-weight="500"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">正常同步（平稳）</text>
+
+        <!-- ==================== LEGEND & ASSUMPTION STRIP ==================== -->
+        <line x1="24" y1="420" x2="936" y2="420" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.12"/>
+        <text x="24" y="440" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              letter-spacing="0.14em">LEGEND</text>
+
+        <!-- Swatch 1 -->
+        <line x1="24" y1="464" x2="48" y2="464" stroke="#2b4c7e" stroke-width="2"/>
+        <text x="56" y="468" fill="#4e4b45" font-size="12" font-weight="500"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">正常梯度同步</text>
+
+        <!-- Swatch 2 -->
+        <line x1="176" y1="464" x2="200" y2="464" stroke="#a64b2c" stroke-width="2.2"/>
+        <circle cx="188" cy="464" r="3.5" fill="#a64b2c"/>
+        <text x="208" y="468" fill="#4e4b45" font-size="12" font-weight="500"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">缺失 finalize_model_grads</text>
+
+        <!-- Swatch 3 -->
+        <line x1="412" y1="464" x2="436" y2="464" stroke="#4e4b45" stroke-width="1.5" stroke-dasharray="5,3"/>
+        <text x="444" y="468" fill="#4e4b45" font-size="12" font-weight="500"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">仅缺失 1/N 缩放（对照组）</text>
+
+        <!-- Right footnote with TeX -->
+        <text x="668" y="468" fill="#6b675e" font-size="12" font-weight="400"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">示意参数：</text>
+        <g transform="translate(732,466.721) scale(0.0115,-0.0115)" fill="#6b675e" stroke="none"><g transform="translate(220,516.8) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g13"/><g transform="translate(604,363) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g6"/></g><g data-mjx-texclass="ORD" transform="translate(1007.6,0)"><use href="#grad-norm-dp-scaling-variance-g21"/></g><g transform="translate(1507.6,0)"><use href="#grad-norm-dp-scaling-variance-g12"/></g></g><g transform="translate(403.5,-423) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g2"/><g transform="translate(500,0)"><use href="#grad-norm-dp-scaling-variance-g9"/></g><g transform="translate(1103,0)"><use href="#grad-norm-dp-scaling-variance-g2"/><g transform="translate(533,353.6) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g6"/></g><g transform="translate(533,-297.3) scale(0.707)"><use href="#grad-norm-dp-scaling-variance-g6"/></g></g></g><path d="M120 220h2009.2v60h-2009.2Z"/><g transform="translate(2526.9,0)"><use href="#grad-norm-dp-scaling-variance-g8"/></g><g transform="translate(3582.7,0)"><use href="#grad-norm-dp-scaling-variance-g22"/></g></g>
+      </svg>
