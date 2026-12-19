@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 656" width="960" height="656" xmlns="http://www.w3.org/2000/svg"
+         role="img" aria-labelledby="rl-precision-debugging-funnel-title rl-precision-debugging-funnel-desc" id="rl-precision-debugging-funnel-root">
+      <title id="rl-precision-debugging-funnel-title">RL 训练精度排查四层漏斗与决策分支</title>
+      <desc id="rl-precision-debugging-funnel-desc">展示大规模强化学习精度排查从常驻宏观监控、四层基线与随机性锁定、Rollout 打桩二分隔离推理与训练域，到按需单步窗口 Hook 逐算子定位首差的完整流程。</desc>
+      <defs>
+      <style>#rl-precision-debugging-funnel-root { --color-paper:  #faf9f5;
+      --color-ink:    #1f1e1c;
+      --color-muted:  #4e4b45;
+      --color-accent: #a64b2c;
+      --font-sans:    'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+      --font-serif:   'Instrument Serif', 'Noto Serif SC', Georgia, serif;
+      --font-mono:    'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace; }
+      #rl-precision-debugging-funnel-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #rl-precision-debugging-funnel-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#rl-precision-debugging-funnel-root .diagram-container { overflow-x: visible; }
+}</style>
+        <marker id="rl-precision-debugging-funnel-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+        </marker>
+        <marker id="rl-precision-debugging-funnel-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+        </marker>
+        <marker id="rl-precision-debugging-funnel-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+        </marker>
+      
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="rl-precision-debugging-funnel-g0" d="M580 514Q580 525 596 525Q601 525 604 525T609 525T613 524T615 523T617 520T619 517T622 512Q659 438 720 381T831 300T927 263Q944 258 944 250T935 239T898 228T840 204Q696 134 622 -12Q618 -21 615 -22T600 -24Q580 -24 580 -17Q580 -13 585 0Q620 69 671 123L681 133H70Q56 140 56 153Q56 168 72 173H725L735 181Q774 211 852 250Q851 251 834 259T789 283T735 319L725 327H72Q56 332 56 347Q56 360 70 367H681L671 377Q638 412 609 458T580 514Z"/>
+          <path id="rl-precision-debugging-funnel-g1" d="M26 385Q19 392 19 395Q19 399 22 411T27 425Q29 430 36 430T87 431H140L159 511Q162 522 166 540T173 566T179 586T187 603T197 615T211 624T229 626Q247 625 254 615T261 596Q261 589 252 549T232 470L222 433Q222 431 272 431H323Q330 424 330 420Q330 398 317 385H210L174 240Q135 80 135 68Q135 26 162 26Q197 26 230 60T283 144Q285 150 288 151T303 153H307Q322 153 322 145Q322 142 319 133Q314 117 301 95T267 48T216 6T155 -11Q125 -11 98 4T59 56Q57 64 57 83V101L92 241Q127 382 128 383Q128 385 77 385H26Z"/>
+          <path id="rl-precision-debugging-funnel-g2" d="M229 286Q216 420 216 436Q216 454 240 464Q241 464 245 464T251 465Q263 464 273 456T283 436Q283 419 277 356T270 286L328 328Q384 369 389 372T399 375Q412 375 423 365T435 338Q435 325 425 315Q420 312 357 282T289 250L355 219L425 184Q434 175 434 161Q434 146 425 136T401 125Q393 125 383 131T328 171L270 213Q283 79 283 63Q283 53 276 44T250 35Q231 35 224 44T216 63Q216 80 222 143T229 213L171 171Q115 130 110 127Q106 124 100 124Q87 124 76 134T64 161Q64 166 64 169T67 175T72 181T81 188T94 195T113 204T138 215T170 230T210 250L74 315Q65 324 65 338Q65 353 74 363T98 374Q106 374 116 368T171 328L229 286Z"/>
+          <path id="rl-precision-debugging-funnel-g3" d="M370 305T349 305T313 320T297 358Q297 381 312 396Q317 401 317 402T307 404Q281 408 258 408Q209 408 178 376Q131 329 131 219Q131 137 162 90Q203 29 272 29Q313 29 338 55T374 117Q376 125 379 127T395 129H409Q415 123 415 120Q415 116 411 104T395 71T366 33T318 2T249 -11Q163 -11 99 53T34 214Q34 318 99 383T250 448T370 421T404 357Q404 334 387 320Z"/>
+          <path id="rl-precision-debugging-funnel-g4" d="M28 214Q28 309 93 378T250 448Q340 448 405 380T471 215Q471 120 407 55T250 -10Q153 -10 91 57T28 214ZM250 30Q372 30 372 193V225V250Q372 272 371 288T364 326T348 362T317 390T268 410Q263 411 252 411Q222 411 195 399Q152 377 139 338T126 246V226Q126 130 145 91Q177 30 250 30Z"/>
+          <path id="rl-precision-debugging-funnel-g5" d="M295 316Q295 356 268 385T190 414Q154 414 128 401Q98 382 98 349Q97 344 98 336T114 312T157 287Q175 282 201 278T245 269T277 256Q294 248 310 236T342 195T359 133Q359 71 321 31T198 -10H190Q138 -10 94 26L86 19L77 10Q71 4 65 -1L54 -11H46H42Q39 -11 33 -5V74V132Q33 153 35 157T45 162H54Q66 162 70 158T75 146T82 119T101 77Q136 26 198 26Q295 26 295 104Q295 133 277 151Q257 175 194 187T111 210Q75 227 54 256T33 318Q33 357 50 384T93 424T143 442T187 447H198Q238 447 268 432L283 424L292 431Q302 440 314 448H322H326Q329 448 335 442V310L329 304H301Q295 310 295 316Z"/>
+          <path id="rl-precision-debugging-funnel-g6" d="M94 250Q94 319 104 381T127 488T164 576T202 643T244 695T277 729T302 750H315H319Q333 750 333 741Q333 738 316 720T275 667T226 581T184 443T167 250T184 58T225 -81T274 -167T316 -220T333 -241Q333 -250 318 -250H315H302L274 -226Q180 -141 137 -14T94 250Z"/>
+          <path id="rl-precision-debugging-funnel-g7" d="M48 262Q48 264 54 349T60 436V444H252Q289 444 336 444T394 445Q441 445 450 441T459 418Q459 406 458 404Q456 399 327 229T194 55H237Q260 56 268 56T297 58T325 65T348 77T370 98T384 128T395 170Q400 197 400 216Q400 217 431 217H462V211Q461 208 453 108T444 6V0H245Q46 0 43 2Q32 7 32 28V33Q32 41 40 52T84 112Q129 170 164 217L298 393H256Q189 392 165 380Q124 360 115 303Q110 280 110 256Q110 254 79 254H48V262Z"/>
+          <path id="rl-precision-debugging-funnel-g8" d="M36 46H50Q89 46 97 60V68Q97 77 97 91T98 122T98 161T98 203Q98 234 98 269T98 328L97 351Q94 370 83 376T38 385H20V408Q20 431 22 431L32 432Q42 433 60 434T96 436Q112 437 131 438T160 441T171 442H174V373Q213 441 271 441H277Q322 441 343 419T364 373Q364 352 351 337T313 322Q288 322 276 338T263 372Q263 381 265 388T270 400T273 405Q271 407 250 401Q234 393 226 386Q179 341 179 207V154Q179 141 179 127T179 101T180 81T180 66V61Q181 59 183 57T188 54T193 51T200 49T207 48T216 47T225 47T235 46T245 46H276V0H267Q249 3 140 3Q37 3 28 0H20V46H36Z"/>
+          <path id="rl-precision-debugging-funnel-g9" d="M28 218Q28 273 48 318T98 391T163 433T229 448Q282 448 320 430T378 380T406 316T415 245Q415 238 408 231H126V216Q126 68 226 36Q246 30 270 30Q312 30 342 62Q359 79 369 104L379 128Q382 131 395 131H398Q415 131 415 121Q415 117 412 108Q393 53 349 21T250 -11Q155 -11 92 58T28 218ZM333 275Q322 403 238 411H236Q228 411 220 410T195 402T166 381T143 340T127 274V267H333V275Z"/>
+          <path id="rl-precision-debugging-funnel-g10" d="M273 0Q255 3 146 3Q43 3 34 0H26V46H42Q70 46 91 49Q99 52 103 60Q104 62 104 224V385H33V431H104V497L105 564L107 574Q126 639 171 668T266 704Q267 704 275 704T289 705Q330 702 351 679T372 627Q372 604 358 590T321 576T284 590T270 627Q270 647 288 667H284Q280 668 273 668Q245 668 223 647T189 592Q183 572 182 497V431H293V385H185V225Q185 63 186 61T189 57T194 54T199 51T206 49T213 48T222 47T231 47T241 46T251 46H282V0H273Z"/>
+          <path id="rl-precision-debugging-funnel-g11" d="M78 35T78 60T94 103T137 121Q165 121 187 96T210 8Q210 -27 201 -60T180 -117T154 -158T130 -185T117 -194Q113 -194 104 -185T95 -172Q95 -168 106 -156T131 -126T157 -76T173 -3V9L172 8Q170 7 167 6T161 3T152 1T140 0Q113 0 96 17Z"/>
+          <path id="rl-precision-debugging-funnel-g12" d="M27 422Q80 426 109 478T141 600V615H181V431H316V385H181V241Q182 116 182 100T189 68Q203 29 238 29Q282 29 292 100Q293 108 293 146V181H333V146V134Q333 57 291 17Q264 -10 221 -10Q187 -10 162 2T124 33T105 68T98 100Q97 107 97 248V385H18V422H27Z"/>
+          <path id="rl-precision-debugging-funnel-g13" d="M329 409Q373 453 429 453Q459 453 472 434T485 396Q485 382 476 371T449 360Q416 360 412 390Q410 404 415 411Q415 412 416 414V415Q388 412 363 393Q355 388 355 386Q355 385 359 381T368 369T379 351T388 325T392 292Q392 230 343 187T222 143Q172 143 123 171Q112 153 112 133Q112 98 138 81Q147 75 155 75T227 73Q311 72 335 67Q396 58 431 26Q470 -13 470 -72Q470 -139 392 -175Q332 -206 250 -206Q167 -206 107 -175Q29 -140 29 -75Q29 -39 50 -15T92 18L103 24Q67 55 67 108Q67 155 96 193Q52 237 52 292Q52 355 102 398T223 442Q274 442 318 416L329 409ZM299 343Q294 371 273 387T221 404Q192 404 171 388T145 343Q142 326 142 292Q142 248 149 227T179 192Q196 182 222 182Q244 182 260 189T283 207T294 227T299 242Q302 258 302 292T299 343ZM403 -75Q403 -50 389 -34T348 -11T299 -2T245 0H218Q151 0 138 -6Q118 -15 107 -34T95 -74Q95 -84 101 -97T122 -127T170 -155T250 -167Q319 -167 361 -139T403 -75Z"/>
+          <path id="rl-precision-debugging-funnel-g14" d="M60 749L64 750Q69 750 74 750H86L114 726Q208 641 251 514T294 250Q294 182 284 119T261 12T224 -76T186 -143T145 -194T113 -227T90 -246Q87 -249 86 -250H74Q66 -250 63 -250T58 -247T55 -238Q56 -237 66 -225Q221 -64 221 250T66 725Q56 737 55 738Q55 746 60 749Z"/>
+          <path id="rl-precision-debugging-funnel-g15" d="M694 -11T694 -19T688 -33T678 -40Q671 -40 524 29T234 166L90 235Q83 240 83 250Q83 261 91 266Q664 540 678 540Q681 540 687 534T694 519T687 505Q686 504 417 376L151 250L417 124Q686 -4 687 -5Q694 -11 694 -19Z"/>
+          <path id="rl-precision-debugging-funnel-g16" d="M96 585Q152 666 249 666Q297 666 345 640T423 548Q460 465 460 320Q460 165 417 83Q397 41 362 16T301 -15T250 -22Q224 -22 198 -16T137 16T82 83Q39 165 39 320Q39 494 96 585ZM321 597Q291 629 250 629Q208 629 178 597Q153 571 145 525T137 333Q137 175 145 125T181 46Q209 16 250 16Q290 16 318 46Q347 76 354 130T362 333Q362 478 354 524T321 597Z"/>
+          <path id="rl-precision-debugging-funnel-g17" d="M78 60Q78 84 95 102T138 120Q162 120 180 104T199 61Q199 36 182 18T139 0T96 17T78 60Z"/>
+          <path id="rl-precision-debugging-funnel-g18" d="M352 287Q304 211 232 211Q154 211 104 270T44 396Q42 412 42 436V444Q42 537 111 606Q171 666 243 666Q245 666 249 666T257 665H261Q273 665 286 663T323 651T370 619T413 560Q456 472 456 334Q456 194 396 97Q361 41 312 10T208 -22Q147 -22 108 7T68 93T121 149Q143 149 158 135T173 96Q173 78 164 65T148 49T135 44L131 43Q131 41 138 37T164 27T206 22H212Q272 22 313 86Q352 142 352 280V287ZM244 248Q292 248 321 297T351 430Q351 508 343 542Q341 552 337 562T323 588T293 615T246 625Q208 625 181 598Q160 576 154 546T147 441Q147 358 152 329T172 282Q197 248 244 248Z"/>
+          <path id="rl-precision-debugging-funnel-g19" d="M139 -249H137Q125 -249 119 -235V251L120 737Q130 750 139 750Q152 750 159 735V-235Q151 -249 141 -249H139Z"/>
+          <path id="rl-precision-debugging-funnel-g20" d="M51 0Q46 4 46 7Q46 9 215 357T388 709Q391 716 416 716Q439 716 444 709Q447 705 616 357T786 7Q786 4 781 0H51ZM507 344L384 596L137 92L383 91H630Q630 93 507 344Z"/>
+          <path id="rl-precision-debugging-funnel-g21" d="M62 -22T47 -22T32 -11Q32 -1 56 24T83 55Q113 96 138 172T180 320T234 473T323 609Q364 649 419 677T531 705Q559 705 578 696T604 671T615 645T618 623V611Q618 582 615 571T598 548Q581 531 558 520T518 509Q503 509 503 520Q503 523 505 536T507 560Q507 590 494 610T452 630Q423 630 410 617Q367 578 333 492T271 301T233 170Q211 123 204 112L198 103L224 102Q281 102 369 79T509 52H523Q535 64 544 87T579 128Q616 152 641 152Q656 152 656 142Q656 101 588 40T433 -22Q381 -22 289 1T156 28L141 29L131 20Q111 0 87 -11Z"/>
+          <path id="rl-precision-debugging-funnel-g22" d="M36 -148H50Q89 -148 97 -134V-126Q97 -119 97 -107T97 -77T98 -38T98 6T98 55T98 106Q98 140 98 177T98 243T98 296T97 335T97 351Q94 370 83 376T38 385H20V408Q20 431 22 431L32 432Q42 433 61 434T98 436Q115 437 135 438T165 441T176 442H179V416L180 390L188 397Q247 441 326 441Q407 441 464 377T522 216Q522 115 457 52T310 -11Q242 -11 190 33L182 40V-45V-101Q182 -128 184 -134T195 -145Q216 -148 244 -148H260V-194H252L228 -193Q205 -192 178 -192T140 -191Q37 -191 28 -194H20V-148H36ZM424 218Q424 292 390 347T305 402Q234 402 182 337V98Q222 26 294 26Q345 26 384 80T424 218Z"/>
+          <path id="rl-precision-debugging-funnel-g23" d="M84 520Q84 528 88 533T96 539L99 540Q106 540 253 471T544 334L687 265Q694 260 694 250T687 235Q685 233 395 96L107 -40H101Q83 -38 83 -20Q83 -19 83 -17Q82 -10 98 -1Q117 9 248 71Q326 108 378 132L626 250L378 368Q90 504 86 509Q84 513 84 520Z"/>
+          <path id="rl-precision-debugging-funnel-g24" d="M213 578L200 573Q186 568 160 563T102 556H83V602H102Q149 604 189 617T245 641T273 663Q275 666 285 666Q294 666 302 660V361L303 61Q310 54 315 52T339 48T401 46H427V0H416Q395 3 257 3Q121 3 100 0H88V46H114Q136 46 152 46T177 47T193 50T201 52T207 57T213 61V578Z"/>
+          <path id="rl-precision-debugging-funnel-g25" d="M465 605Q428 605 394 614T340 632T319 641Q332 608 332 548Q332 458 293 403T202 347Q145 347 101 402T56 548Q56 637 101 693T202 750Q241 750 272 719Q359 642 464 642Q580 642 650 732Q662 748 668 749Q670 750 673 750Q682 750 688 743T693 726Q178 -47 170 -52Q166 -56 160 -56Q147 -56 142 -45Q137 -36 142 -27Q143 -24 363 304Q469 462 525 546T581 630Q528 605 465 605ZM207 385Q235 385 263 427T292 548Q292 617 267 664T200 712Q193 712 186 709T167 698T147 668T134 615Q132 595 132 548V527Q132 436 165 403Q183 385 203 385H207ZM500 146Q500 234 544 290T647 347Q699 347 737 292T776 146T737 0T646 -56Q590 -56 545 0T500 146ZM651 -18Q679 -18 707 24T736 146Q736 215 711 262T644 309Q637 309 630 306T611 295T591 265T578 212Q577 200 577 146V124Q577 -18 647 -18H651Z"/>
+          <path id="rl-precision-debugging-funnel-g26" d="M55 580Q56 587 61 592T75 598Q86 598 96 580L333 48L570 580Q579 596 586 597Q588 598 591 598Q609 598 611 580Q611 574 546 426T415 132T348 -15Q343 -22 333 -22T318 -15Q317 -14 252 131T121 425T55 580Z"/>
+          <path id="rl-precision-debugging-funnel-g27" d="M133 736Q138 750 153 750Q164 750 170 739Q172 735 172 250T170 -239Q164 -250 152 -250Q144 -250 138 -244L137 -243Q133 -241 133 -179T132 250Q132 731 133 736ZM329 739Q334 750 346 750Q353 750 361 744L362 743Q366 741 366 679T367 250T367 -178T362 -243L361 -244Q355 -250 347 -250Q335 -250 329 -239Q327 -235 327 250T329 739Z"/>
+          <path id="rl-precision-debugging-funnel-g28" d="M50 300Q50 368 105 409T255 450Q328 450 376 426L388 420Q435 455 489 455Q517 455 533 441T554 414T558 389Q558 367 544 353T508 339Q484 339 471 354T458 387Q458 397 462 400Q464 401 461 400Q459 400 454 399Q429 392 427 390Q454 353 459 328Q461 315 461 300Q461 240 419 202Q364 149 248 149Q185 149 136 172Q129 158 129 148Q129 105 170 93Q176 91 263 91Q273 91 298 91T334 91T366 89T400 85T432 77T466 64Q544 22 544 -69Q544 -114 506 -145Q438 -201 287 -201Q149 -201 90 -161T30 -70Q30 -58 33 -47T42 -27T54 -13T69 -1T82 6T94 12T101 15Q66 57 66 106Q66 151 90 187L97 197L89 204Q50 243 50 300ZM485 403H492Q491 404 488 404L485 403V403ZM255 200Q279 200 295 206T319 219T331 242T335 268T336 300Q336 337 333 352T317 380Q298 399 255 399Q228 399 211 392T187 371T178 345T176 312V300V289Q176 235 194 219Q215 200 255 200ZM287 -150Q357 -150 400 -128T443 -71Q443 -65 442 -61T436 -50T420 -37T389 -27T339 -21L308 -20Q276 -20 253 -20Q190 -20 180 -20T156 -26Q130 -38 130 -69Q130 -105 173 -127T287 -150Z"/>
+          <path id="rl-precision-debugging-funnel-g29" d="M109 429Q82 429 66 447T50 491Q50 562 103 614T235 666Q326 666 387 610T449 465Q449 422 429 383T381 315T301 241Q265 210 201 149L142 93L218 92Q375 92 385 97Q392 99 409 186V189H449V186Q448 183 436 95T421 3V0H50V19V31Q50 38 56 46T86 81Q115 113 136 137Q145 147 170 174T204 211T233 244T261 278T284 308T305 340T320 369T333 401T340 431T343 464Q343 527 309 573T212 619Q179 619 154 602T119 569T109 550Q109 549 114 549Q132 549 151 535T170 489Q170 464 154 447T109 429Z"/>
+          <path id="rl-precision-debugging-funnel-g30" d="M41 46H55Q94 46 102 60V68Q102 77 102 91T102 122T103 161T103 203Q103 234 103 269T102 328V351Q99 370 88 376T43 385H25V408Q25 431 27 431L37 432Q47 433 65 434T102 436Q119 437 138 438T167 441T178 442H181V402Q181 364 182 364T187 369T199 384T218 402T247 421T285 437Q305 442 336 442Q351 442 364 440T387 434T406 426T421 417T432 406T441 395T448 384T452 374T455 366L457 361L460 365Q463 369 466 373T475 384T488 397T503 410T523 422T546 432T572 439T603 442Q729 442 740 329Q741 322 741 190V104Q741 66 743 59T754 49Q775 46 803 46H819V0H811L788 1Q764 2 737 2T699 3Q596 3 587 0H579V46H595Q656 46 656 62Q657 64 657 200Q656 335 655 343Q649 371 635 385T611 402T585 404Q540 404 506 370Q479 343 472 315T464 232V168V108Q464 78 465 68T468 55T477 49Q498 46 526 46H542V0H534L510 1Q487 2 460 2T422 3Q319 3 310 0H302V46H318Q379 46 379 62Q380 64 380 200Q379 335 378 343Q372 371 358 385T334 402T308 404Q263 404 229 370Q202 343 195 315T187 232V168V108Q187 78 188 68T191 55T200 49Q221 46 249 46H265V0H257L234 1Q210 2 183 2T145 3Q42 3 33 0H25V46H41Z"/>
+          <path id="rl-precision-debugging-funnel-g31" d="M137 305T115 305T78 320T63 359Q63 394 97 421T218 448Q291 448 336 416T396 340Q401 326 401 309T402 194V124Q402 76 407 58T428 40Q443 40 448 56T453 109V145H493V106Q492 66 490 59Q481 29 455 12T400 -6T353 12T329 54V58L327 55Q325 52 322 49T314 40T302 29T287 17T269 6T247 -2T221 -8T190 -11Q130 -11 82 20T34 107Q34 128 41 147T68 188T116 225T194 253T304 268H318V290Q318 324 312 340Q290 411 215 411Q197 411 181 410T156 406T148 403Q170 388 170 359Q170 334 154 320ZM126 106Q126 75 150 51T209 26Q247 26 276 49T315 109Q317 116 318 175Q318 233 317 233Q309 233 296 232T251 223T193 203T147 166T126 106Z"/>
+          <path id="rl-precision-debugging-funnel-g32" d="M201 0Q189 3 102 3Q26 3 17 0H11V46H25Q48 47 67 52T96 61T121 78T139 96T160 122T180 150L226 210L168 288Q159 301 149 315T133 336T122 351T113 363T107 370T100 376T94 379T88 381T80 383Q74 383 44 385H16V431H23Q59 429 126 429Q219 429 229 431H237V385Q201 381 201 369Q201 367 211 353T239 315T268 274L272 270L297 304Q329 345 329 358Q329 364 327 369T322 376T317 380T310 384L307 385H302V431H309Q324 428 408 428Q487 428 493 431H499V385H492Q443 385 411 368Q394 360 377 341T312 257L296 236L358 151Q424 61 429 57T446 50Q464 46 499 46H516V0H510H502Q494 1 482 1T457 2T432 2T414 3Q403 3 377 3T327 1L304 0H295V46H298Q309 46 320 51T331 63Q331 65 291 120L250 175Q249 174 219 133T185 88Q181 83 181 74Q181 63 188 55T206 46Q208 46 208 23V0H201Z"/>
+          <path id="rl-precision-debugging-funnel-g33" d="M21 287Q21 301 36 335T84 406T158 442Q199 442 224 419T250 355Q248 336 247 334Q247 331 231 288T198 191T182 105Q182 62 196 45T238 27Q261 27 281 38T312 61T339 94Q339 95 344 114T358 173T377 247Q415 397 419 404Q432 431 462 431Q475 431 483 424T494 412T496 403Q496 390 447 193T391 -23Q363 -106 294 -155T156 -205Q111 -205 77 -183T43 -117Q43 -95 50 -80T69 -58T89 -48T106 -45Q150 -45 150 -87Q150 -107 138 -122T115 -142T102 -147L99 -148Q101 -153 118 -160T152 -167H160Q177 -167 186 -165Q219 -156 247 -127T290 -65T313 -9T321 21L315 17Q309 13 296 6T270 -6Q250 -11 231 -11Q185 -11 150 11T104 82Q103 89 103 113Q103 170 138 262T173 379Q173 380 173 381Q173 390 173 393T169 400T158 404H154Q131 404 112 385T82 344T65 302T57 280Q55 278 41 278H27Q21 284 21 287Z"/>
+          <path id="rl-precision-debugging-funnel-g34" d="M84 237T84 250T98 270H679Q694 262 694 250T679 230H98Q84 237 84 250Z"/>
+        </defs>
+
+      <!-- Opaque Warm Alabaster Canvas -->
+      <rect width="960" height="656" rx="8" fill="#faf9f5"/>
+
+      <!-- Left Cost/Granularity Rail (decorative subtle band) -->
+      <rect x="24" y="24" width="124" height="552" rx="6" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+      <text x="86" y="48" fill="#4e4b45" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.12em">DIAGNOSTIC TIER</text>
+      <line x1="36" y1="60" x2="136" y2="60" stroke="#d4cfc4" stroke-width="0.8"/>
+
+      <text x="86" y="88" fill="#2b4c7e" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">L1 常驻低开销</text>
+      <text x="86" y="104" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">always-on &lt; 1%</text>
+
+      <line x1="40" y1="128" x2="132" y2="128" stroke="#d4cfc4" stroke-width="0.8" stroke-dasharray="3,3"/>
+      <text x="86" y="176" fill="#4e4b45" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">L2 变量收口</text>
+      <text x="86" y="192" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">pre-check &amp; seed</text>
+
+      <line x1="40" y1="224" x2="132" y2="224" stroke="#d4cfc4" stroke-width="0.8" stroke-dasharray="3,3"/>
+      <text x="86" y="356" fill="#a64b2c" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">L3 域级二分</text>
+      <text x="86" y="372" fill="#a64b2c" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">replay &amp; isolate</text>
+
+      <line x1="40" y1="468" x2="132" y2="468" stroke="#d4cfc4" stroke-width="0.8" stroke-dasharray="3,3"/>
+      <text x="86" y="524" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">L4 按需深采</text>
+      <text x="86" y="540" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">single-step hook</text>
+
+      <!-- ==================== ARROWS (drawn before boxes) ==================== -->
+      <!-- N1 -> N2 (straight vertical at x=548) -->
+      <line x1="548" y1="108" x2="548" y2="144" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#rl-precision-debugging-funnel-arrow)"/>
+      <rect x="560" y="118" width="68" height="16" rx="2" fill="#faf9f5"/>
+      <text x="594" y="129" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">LOCATE STEP</text>
+
+      <!-- N2 -> N3 (straight vertical at x=548) -->
+      <line x1="548" y1="224" x2="548" y2="260" stroke="#a64b2c" stroke-width="1.2" marker-end="url(#rl-precision-debugging-funnel-arrow-accent)"/>
+      <rect x="560" y="234" width="68" height="16" rx="2" fill="#faf9f5"/>
+      <text x="594" y="245" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">REPRODUCE</text>
+
+      <!-- N3 -> Branch A (left elbow from x=468, y=344 -> y=364 -> x=356 -> y=384) -->
+      <path d="M 468 344 L 468 356 Q 468 364 460 364 L 364 364 Q 356 364 356 372 L 356 384"
+            fill="none" stroke="#a64b2c" stroke-width="1.2" marker-end="url(#rl-precision-debugging-funnel-arrow-accent)"/>
+      <rect x="260" y="348" width="84" height="16" rx="2" fill="#faf9f5"/>
+      <text x="302" y="359" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">ROLLOUT DIFF</text>
+
+      <!-- N3 -> Branch B (right elbow from x=628, y=344 -> y=364 -> x=740 -> y=384) -->
+      <path d="M 628 344 L 628 356 Q 628 364 636 364 L 732 364 Q 740 364 740 372 L 740 384"
+            fill="none" stroke="#a64b2c" stroke-width="1.2" marker-end="url(#rl-precision-debugging-funnel-arrow-accent)"/>
+      <rect x="752" y="348" width="76" height="16" rx="2" fill="#faf9f5"/>
+      <text x="790" y="359" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">TRAIN DIFF</text>
+
+      <!-- Branch A -> N5 (elbow from x=356, y=476 -> y=492 -> x=468 -> y=508) -->
+      <path d="M 356 476 L 356 484 Q 356 492 364 492 L 460 492 Q 468 492 468 500 L 468 508"
+            fill="none" stroke="#2b4c7e" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#rl-precision-debugging-funnel-arrow-link)"/>
+      <rect x="256" y="480" width="88" height="16" rx="2" fill="#faf9f5"/>
+      <text x="300" y="491" fill="#2b4c7e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">INF OP TRACE</text>
+
+      <!-- Branch B -> N5 (elbow from x=740, y=476 -> y=492 -> x=628 -> y=508) -->
+      <path d="M 740 476 L 740 484 Q 740 492 732 492 L 636 492 Q 628 492 628 500 L 628 508"
+            fill="none" stroke="#2b4c7e" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#rl-precision-debugging-funnel-arrow-link)"/>
+      <rect x="752" y="480" width="88" height="16" rx="2" fill="#faf9f5"/>
+      <text x="796" y="491" fill="#2b4c7e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">TRN OP TRACE</text>
+
+      <!-- ==================== NODES ==================== -->
+      <!-- Node 1: L1 Always-On Monitoring -->
+      <rect x="176" y="24" width="744" height="84" rx="6" fill="#faf9f5"/>
+      <rect x="176" y="24" width="744" height="84" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="188" y="32" width="80" height="14" rx="2" fill="none" stroke="#2b4c7e" stroke-width="0.8" stroke-opacity="0.6"/>
+      <text x="228" y="42" fill="#2b4c7e" font-size="7" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">L1 · MONITOR</text>
+      <text x="548" y="54" fill="#1f1e1c" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">宏观指标联动监控与首偏步捕获</text>
+      <text x="524" y="76" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">reward · entropy · log_ppl_diff · grad_norm · global_max_loss</text>
+      <g transform="translate(711.057,76.673) scale(0.011,-0.011)" fill="#2b4c7e" stroke="none"><use href="#rl-precision-debugging-funnel-g0"/><g transform="translate(1000,0)"></g><g transform="translate(1555.8,0)"><use href="#rl-precision-debugging-funnel-g1"/><g transform="translate(394,363) scale(0.707)"><use href="#rl-precision-debugging-funnel-g2"/></g></g></g>
+      <text x="548" y="96" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">loss_compare trajectory gate · non-finite check · optional deterministic replay</text>
+
+      <!-- Node 2: L2 Baseline Alignment & Determinism -->
+      <rect x="176" y="144" width="744" height="80" rx="6" fill="#faf9f5"/>
+      <rect x="176" y="144" width="744" height="80" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="188" y="152" width="88" height="14" rx="2" fill="none" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.45"/>
+      <text x="232" y="162" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">L2 · BASELINE</text>
+      <text x="548" y="176" fill="#1f1e1c" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">四层基线对齐 + 随机性锁定 + 小规模分钟级复现</text>
+      <text x="548" y="198" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">code/env · weights/tokenizer · shuffle=False / truncation · seed &amp; deterministic kernels</text>
+      <text x="548" y="214" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">shrink model / batch / seq_len · disable DAPO filter_groups · isolate non-reproducible race via sync</text>
+
+      <!-- Node 3: L3 FOCAL — Rollout Stubbing / Replay -->
+      <rect x="216" y="260" width="664" height="84" rx="6" fill="#faf9f5"/>
+      <rect x="216" y="260" width="664" height="84" rx="6" fill="#a64b2c" fill-opacity="0.08" stroke="#a64b2c" stroke-width="1.2"/>
+      <rect x="228" y="268" width="92" height="14" rx="2" fill="none" stroke="#a64b2c" stroke-width="0.8" stroke-opacity="0.7"/>
+      <text x="274" y="278" fill="#a64b2c" font-size="7" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">L3 · BISECTION</text>
+      <text x="548" y="294" fill="#1f1e1c" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">打桩固定 Rollout Batch（切断采样随机性，一分为二）</text>
+      <text x="548" y="314" fill="#a64b2c" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">verl V1: skip.rollout_tq (action=cache/repeat)  |  V0: skip_rollout=True</text>
+      <text x="548" y="332" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">freeze (prompt_ids, response_ids, rollout_log_probs, rewards) across reference &amp; target</text>
+
+      <!-- Node 4L: Branch A — Rollout & Resharding -->
+      <rect x="176" y="384" width="360" height="92" rx="6" fill="#faf9f5"/>
+      <rect x="176" y="384" width="360" height="92" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="188" y="392" width="104" height="14" rx="2" fill="none" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.45"/>
+      <text x="240" y="402" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">BRANCH A · INF</text>
+      <text x="356" y="422" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">推理精度对齐与 Resharding 校验</text>
+      <text x="356" y="440" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">load_format=dummy vs safetensors · checksum</text>
+      <g transform="translate(308.13,462.385) scale(0.0105,-0.0105)" fill="#a64b2c" stroke="none"><use href="#rl-precision-debugging-funnel-g3"/><use href="#rl-precision-debugging-funnel-g4" transform="translate(444,0)"/><use href="#rl-precision-debugging-funnel-g5" transform="translate(944,0)"/><g transform="translate(1338,0)"><use href="#MJX-2-TEX-N-2061"/></g><g transform="translate(1338,0)"><use href="#rl-precision-debugging-funnel-g6"/></g><g transform="translate(1727,0)"><g data-mjx-texclass="ORD"><use href="#rl-precision-debugging-funnel-g7"/></g><g transform="translate(544,-150) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#rl-precision-debugging-funnel-g8"/><use href="#rl-precision-debugging-funnel-g9" transform="translate(392,0)"/><use href="#rl-precision-debugging-funnel-g10" transform="translate(836,0)"/></g></g></g><g transform="translate(3175.2,0)"><use href="#rl-precision-debugging-funnel-g11"/></g><g transform="translate(3619.9,0)"><g data-mjx-texclass="ORD"><use href="#rl-precision-debugging-funnel-g7"/></g><g transform="translate(544,-150) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#rl-precision-debugging-funnel-g12"/><use href="#rl-precision-debugging-funnel-g13" transform="translate(389,0)"/><use href="#rl-precision-debugging-funnel-g12" transform="translate(889,0)"/></g></g></g><g transform="translate(5117.5,0)"><use href="#rl-precision-debugging-funnel-g14"/></g><g transform="translate(5784.3,0)"><use href="#rl-precision-debugging-funnel-g15"/></g><g transform="translate(6840.1,0)"><use href="#rl-precision-debugging-funnel-g16"/><use href="#rl-precision-debugging-funnel-g17" transform="translate(500,0)"/><use href="#rl-precision-debugging-funnel-g18" transform="translate(778,0)"/><use href="#rl-precision-debugging-funnel-g18" transform="translate(1278,0)"/><use href="#rl-precision-debugging-funnel-g18" transform="translate(1778,0)"/></g></g>
+
+      <!-- Node 4R: Branch B — Training Pipeline -->
+      <rect x="560" y="384" width="360" height="92" rx="6" fill="#faf9f5"/>
+      <rect x="560" y="384" width="360" height="92" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="572" y="392" width="104" height="14" rx="2" fill="none" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.45"/>
+      <text x="624" y="402" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">BRANCH B · TRN</text>
+      <text x="740" y="422" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">训练侧分段数值对齐（同轨迹输入）</text>
+      <text x="740" y="440" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">reward → old_logp → adv → pg_loss → grad</text>
+      <g transform="translate(687.042,462.385) scale(0.0105,-0.0105)" fill="#a64b2c" stroke="none"><g transform="translate(0 -0.5)"><use href="#rl-precision-debugging-funnel-g19"/></g><g transform="translate(278,0)"><use href="#rl-precision-debugging-funnel-g20"/></g><g transform="translate(1111,0)"><g data-mjx-texclass="ORD"><use href="#rl-precision-debugging-funnel-g21"/></g><g transform="translate(723,-150) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#rl-precision-debugging-funnel-g22"/><use href="#rl-precision-debugging-funnel-g13" transform="translate(556,0)"/></g></g></g><g transform="translate(2630.7,0) translate(0 -0.5)"><use href="#rl-precision-debugging-funnel-g19"/></g><g transform="translate(3186.5,0)"><use href="#rl-precision-debugging-funnel-g23"/></g><g transform="translate(4242.3,0)"><use href="#rl-precision-debugging-funnel-g24"/></g><g transform="translate(4742.3,0)"><use href="#rl-precision-debugging-funnel-g25"/></g><g transform="translate(5575.3,0)"></g><g transform="translate(6075.5,0)"><use href="#rl-precision-debugging-funnel-g26"/></g><g transform="translate(6742.5,0)"></g><g transform="translate(7242.7,0)"><use href="#rl-precision-debugging-funnel-g20"/></g><g transform="translate(8075.7,0)"><use href="#rl-precision-debugging-funnel-g27"/></g><g data-mjx-texclass="ORD" transform="translate(8575.7,0)"><use href="#rl-precision-debugging-funnel-g28"/></g><g transform="translate(9150.7,0)"><use href="#rl-precision-debugging-funnel-g27"/><g transform="translate(533,-150) scale(0.707)"><use href="#rl-precision-debugging-funnel-g29"/></g></g></g>
+
+      <!-- Node 5: L4 On-Demand Operator Bisection -->
+      <rect x="176" y="508" width="744" height="68" rx="6" fill="#faf9f5"/>
+      <rect x="176" y="508" width="744" height="68" rx="6" fill="#1f1e1c" fill-opacity="0.04" stroke="#2b4c7e" stroke-width="1.2"/>
+      <rect x="188" y="516" width="96" height="14" rx="2" fill="none" stroke="#2b4c7e" stroke-width="0.8" stroke-opacity="0.6"/>
+      <text x="236" y="526" fill="#2b4c7e" font-size="7" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">L4 · OP HOOK</text>
+      <text x="548" y="538" fill="#1f1e1c" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">单步窗口 Hook / DebugMode 沿计算图二分定位首个数值分叉算子</text>
+      <text x="480" y="558" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">replay target step · record FQN / phase / norm-hash / mean / std</text>
+      <g transform="translate(707.323,558.625) scale(0.0105,-0.0105)" fill="#2b4c7e" stroke="none"><use href="#rl-precision-debugging-funnel-g30"/><use href="#rl-precision-debugging-funnel-g31" transform="translate(833,0)"/><use href="#rl-precision-debugging-funnel-g32" transform="translate(1333,0)"/><g transform="translate(2027.7,0) translate(0 -0.5)"><use href="#rl-precision-debugging-funnel-g19"/></g><g transform="translate(2305.7,0)"><use href="#rl-precision-debugging-funnel-g33"/><g transform="translate(523,-150) scale(0.707)"><use href="#rl-precision-debugging-funnel-g24"/></g></g><g transform="translate(3454.4,0)"><use href="#rl-precision-debugging-funnel-g34"/></g><g transform="translate(4454.7,0)"><use href="#rl-precision-debugging-funnel-g33"/><g transform="translate(523,-150) scale(0.707)"><use href="#rl-precision-debugging-funnel-g29"/></g></g><g transform="translate(5381.2,0) translate(0 -0.5)"><use href="#rl-precision-debugging-funnel-g19"/></g><g transform="translate(5659.2,0)"><use href="#rl-precision-debugging-funnel-g11"/></g><g transform="translate(5937.2,0)"></g><g transform="translate(6381.9,0)"><use href="#rl-precision-debugging-funnel-g3"/><use href="#rl-precision-debugging-funnel-g4" transform="translate(444,0)"/><use href="#rl-precision-debugging-funnel-g5" transform="translate(944,0)"/></g><g transform="translate(7719.9,0)"><use href="#MJX-4-TEX-N-2061"/></g><g transform="translate(7719.9,0)"><use href="#rl-precision-debugging-funnel-g6"/></g><g transform="translate(8108.9,0)"><use href="#rl-precision-debugging-funnel-g33"/><g transform="translate(523,-150) scale(0.707)"><use href="#rl-precision-debugging-funnel-g24"/></g></g><g transform="translate(9035.4,0)"><use href="#rl-precision-debugging-funnel-g11"/></g><g transform="translate(9480.1,0)"><use href="#rl-precision-debugging-funnel-g33"/><g transform="translate(523,-150) scale(0.707)"><use href="#rl-precision-debugging-funnel-g29"/></g></g><g transform="translate(10406.7,0)"><use href="#rl-precision-debugging-funnel-g14"/></g></g>
+
+      <!-- ==================== LEGEND STRIP ==================== -->
+      <line x1="24" y1="600" x2="936" y2="600" stroke="#d4cfc4" stroke-width="0.8"/>
+      <text x="24" y="624" fill="#4e4b45" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.14em">LEGEND</text>
+
+      <rect x="108" y="612" width="18" height="14" rx="3" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <text x="134" y="624" fill="#4e4b45" font-size="12" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">常规排查阶段</text>
+
+      <rect x="244" y="612" width="18" height="14" rx="3" fill="#a64b2c" fill-opacity="0.08" stroke="#a64b2c" stroke-width="1.2"/>
+      <text x="270" y="624" fill="#4e4b45" font-size="12" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">关键二分隔离点</text>
+
+      <rect x="396" y="612" width="18" height="14" rx="3" fill="#1f1e1c" fill-opacity="0.04" stroke="#2b4c7e" stroke-width="1.2"/>
+      <text x="422" y="624" fill="#4e4b45" font-size="12" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">按需重型算子采集</text>
+
+      <line x1="560" y1="620" x2="592" y2="620" stroke="#a64b2c" stroke-width="1.2" marker-end="url(#rl-precision-debugging-funnel-arrow-accent)"/>
+      <text x="600" y="624" fill="#4e4b45" font-size="12" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">故障域分流</text>
+
+      <line x1="704" y1="620" x2="736" y2="620" stroke="#2b4c7e" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#rl-precision-debugging-funnel-arrow-link)"/>
+      <text x="744" y="624" fill="#4e4b45" font-size="12" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">按需升级单步重放</text>
+
+    </svg>
