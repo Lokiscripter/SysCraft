@@ -420,13 +420,26 @@ export function compileMarkdown(
 
   // Step 2: Render block math ($$...$$) and inline math ($...$) with KaTeX at build time
   const mathBlocks: string[] = [];
-  working = working.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr: string) => {
+  const renderMathBlock = (expr: string): number => {
     const rendered = katex.renderToString(expr.trim(), {
       displayMode: true,
       throwOnError: false,
       strict: false,
     });
-    const idx = mathBlocks.push(rendered) - 1;
+    return mathBlocks.push(rendered) - 1;
+  };
+  // Preserve leading indentation so indented $$...$$ inside list items stays inside
+  // the active list item instead of closing the list (which turns 4+-space continuation
+  // lines into indented code blocks).
+  working = working.replace(
+    /(^|\n)([ \t]*)\$\$([\s\S]+?)\$\$/g,
+    (_, linePrefix: string, indent: string, expr: string) => {
+      const idx = renderMathBlock(expr);
+      return `${linePrefix}\n${indent}@@KATEX_BLOCK_${idx}@@\n\n`;
+    },
+  );
+  working = working.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr: string) => {
+    const idx = renderMathBlock(expr);
     return `\n\n@@KATEX_BLOCK_${idx}@@\n\n`;
   });
 
