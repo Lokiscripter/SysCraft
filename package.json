@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "description": "Engineering notes on AI Systems: Pre-training, MoE, Post-Training, Inference & Scaling.",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
     "dev": "vite",

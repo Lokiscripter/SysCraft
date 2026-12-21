@@ -1,5 +1,7 @@
 # Syscrafts · Zuming
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](./LICENSE)
+
 > 日拱一卒，打磨大规模 AI 系统的工程手艺。
 > *Engineering notes on AI Systems, Post-Training & Scaling.*
 
@@ -62,3 +64,10 @@ npm run deploy       # 构建并通过 Cloudflare cf CLI 部署静态资源到 W
 - 视觉设计系统基于开源项目 **[Open Artifacts](https://github.com/openartifactsai/open-artifacts)** 构建，设计资产保存在 [`designs/syscraft-design-system/`](./designs/syscraft-design-system/)。
 - 评论与表态由 **[Giscus](https://giscus.app)** 驱动，数据直接托管在本仓库的 [GitHub Discussions](https://github.com/Lokiscripter/SysCraft/discussions)。
 - 仓库内的 Agent 协作规范与工作流见 [`AGENTS.md`](./AGENTS.md) 与 [`.agents/`](./.agents/)。
+
+## 许可证
+
+本仓库的原创代码、技术文章与配图资产采用 **[MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE)**（`SPDX: LicenseRef-MITNC-1.0`）发布：除 **Anthropic, PBC** 及其关联方、爬虫、训练/评测管线与模型外，其他个人、研究机构与组织均可在 MIT 风格条款下自由使用、修改与分发。
+
+- `MITNC-1.0` 属于 Source-Available（源码可用）许可证，并非 OSI / FSF 定义的开源许可证；
+- 仓库引用的第三方依赖与上游设计资源仍保留各自原有的许可证与署名声明。
