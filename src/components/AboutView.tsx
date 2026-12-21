@@ -1,18 +1,15 @@
-import { BRAND, PILLARS, type PillarId } from '../data/brand';
-import { getPostsByCategory } from '../data/posts';
+import { BRAND } from '../data/brand';
+import { CoastalDrive } from './Icons';
 
-interface AboutViewProps {
-  onOpenColumn: (pillarId: PillarId) => void;
-}
-
-export function AboutView({ onOpenColumn }: AboutViewProps) {
+export function AboutView() {
   return (
     <div className="container view-enter">
-      <header className="page-header">
+      <header className="page-header about-header">
         <h1 className="page-title">关于</h1>
         <p className="page-lead">
           你好，我是 {BRAND.author}，一名专注于大模型后训练（RL）与预训练系统的 AI 系统工程师，工作覆盖从 3B–7B 端侧模型到 1T+ MoE 架构。
         </p>
+        <CoastalDrive className="about-scenery" aria-hidden="true" />
       </header>
 
       <div className="about-grid">
@@ -25,28 +22,46 @@ export function AboutView({ onOpenColumn }: AboutViewProps) {
           </p>
 
           <h2 className="section-heading" style={{ marginTop: '16px' }}>
-            平时记录的内容
+            关于我
           </h2>
-
-          <div className="principles-list">
-            {PILLARS.map((pillar) => {
-              const count = getPostsByCategory(pillar.id).length;
-              return (
-                <button
-                  key={pillar.id}
-                  type="button"
-                  className="principle-row about-pillar-link"
-                  onClick={() => onOpenColumn(pillar.id)}
-                >
-                  <span className="principle-title">{pillar.shortName}</span>
-                  <span className="principle-detail">
-                    {pillar.description}
-                    <span className="about-pillar-count tabular">（{count} 篇）</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          <ul className="about-list">
+            <li>大家一般叫我小明</li>
+            <li>ISFJ，小护士，天蝎水象，比较容易共情，希望世界和平，人与人真诚善良和谐</li>
+            <li>喜欢看书、开车听播客、摄影、电子游戏、研究新事物、去新的地方逛逛</li>
+            <li>原来学的是EE，做stereo vision</li>
+            <li>接触过的工作内容很杂，做过运营商软件、Serverless，后来误打误撞蹭上了AI</li>
+            <li>
+              玩过Web3，写过智能合约，还和朋友们一起做了个
+              <a
+                className="inline-link"
+                href="https://github.com/AmazingAng/WTF-Solidity"
+                target="_blank"
+                rel="noreferrer"
+                aria-label="教程（GitHub 上的 WTF-Solidity）"
+              >
+                教程
+              </a>
+              ：
+              <a className="inline-link" href="https://www.wtf.academy/" target="_blank" rel="noreferrer">
+                WTF-Academy
+              </a>
+              ，参与出过一本书
+            </li>
+            <li>
+              因为上面Web3的经历，
+              <span>
+                被
+                <a className="inline-link" href="https://www.starknet.io/" target="_blank" rel="noreferrer">
+                  Starknet
+                </a>
+                分配过airdrop
+              </span>
+              ，卖了一半，另一半现在值一个月的<wbr />
+              <span>chatgpt pro 5x</span>订阅费，这是做开源唯一挣到的一笔钱
+            </li>
+            <li>出生在福建，从小到成年，一半时间在福建，一半在广东，因此会听和说一点<wbr />不标准粤语和潮汕话</li>
+            <li>有很多文字记录，但大部分都找不到了，希望这次能坚持</li>
+          </ul>
         </div>
 
         <aside className="about-aside" aria-label="联系方式与仓库">

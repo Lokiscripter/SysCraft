@@ -1069,6 +1069,19 @@
 }
 
 /* About */
+.about-header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+
+.about-scenery {
+  grid-area: 1 / 2 / 3;
+  align-self: center;
+  width: clamp(240px, 26vw, 320px);
+  height: auto;
+  color: var(--ink-secondary);
+}
+
 .about-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr);
@@ -1084,53 +1097,36 @@
   color: var(--ink-secondary);
 }
 
-.principles-list {
-  display: flex;
-  flex-direction: column;
-  border-top: 1px solid var(--border-hairline);
-  margin-top: 12px;
+.about-list {
+  padding-inline-start: 1.25em;
+  line-height: 1.8;
+  text-autospace: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
-.principle-row {
-  display: grid;
-  grid-template-columns: 124px minmax(0, 1fr);
-  gap: 16px;
-  padding: 18px 0;
-  border-bottom: 1px solid var(--border-hairline);
+.about-list li {
+  padding-inline-start: 0.25em;
 }
 
-.about-pillar-link {
-  width: calc(100% + 20px);
-  padding: 18px 10px;
-  margin-inline: -10px;
-  border-radius: var(--radius-sm);
-  text-align: left;
-  transition: background-color var(--duration-fast) var(--ease-out);
+.about-list li + li {
+  margin-top: 14px;
 }
 
-.about-pillar-link:hover {
-  background-color: var(--bg-hover);
-}
-
-.about-pillar-link:hover .principle-title {
+.about-list li::marker {
   color: var(--accent);
 }
 
-.principle-title {
-  font-size: var(--text-body);
-  font-weight: 600;
-  color: var(--ink-primary);
-  transition: color var(--duration-fast) var(--ease-out);
+.about-list span,
+.about-list .inline-link {
+  white-space: nowrap;
 }
 
-.principle-detail {
-  font-size: var(--text-body);
-  color: var(--ink-secondary);
-}
-
-.about-pillar-count {
-  font-size: var(--text-sm);
-  color: var(--ink-muted);
+.about-list .inline-link {
+  text-decoration: underline;
+  text-decoration-color: var(--accent-line);
+  text-underline-offset: 4px;
 }
 
 .about-aside {
@@ -1483,18 +1479,25 @@
   }
 
   .compact-post-item,
-  .archive-row,
-  .about-pillar-link {
+  .archive-row {
     width: 100%;
     padding-inline: 0;
     margin-inline: 0;
   }
 
   .archive-year-group,
-  .archive-row,
-  .principle-row {
+  .archive-row {
     grid-template-columns: 1fr;
     gap: 6px;
+  }
+
+  .about-scenery {
+    grid-row: 1;
+    width: min(44vw, 172px);
+  }
+
+  .about-header .page-lead {
+    grid-column: 1 / -1;
   }
 
   .pillars-grid {

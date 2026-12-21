@@ -267,7 +267,7 @@ export function App() {
           </Suspense>
         ) : route.view === 'about' ? (
           <Suspense fallback={<div className="container" style={{ minHeight: '60vh' }} />}>
-            <AboutView onOpenColumn={handleOpenColumn} />
+            <AboutView />
           </Suspense>
         ) : (
           <HomeView
