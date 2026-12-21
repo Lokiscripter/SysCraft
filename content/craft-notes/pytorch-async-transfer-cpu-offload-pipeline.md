@@ -1,17 +1,17 @@
 ---
 title: "PyTorch H2D/D2H 异步传输与 CPU Offload 机制：从锁页内存、数据冒险到双流激活卸载"
-subtitle: "拆解虚拟内存与 GPU DMA 搬移路径、四类同步语义、多流 CachingAllocator 显存复用陷阱，以及基于 saved_tensors_hooks 的分层异步预取流水线"
+subtitle: "拆解虚拟内存与 DMA 搬移路径、多流 CachingAllocator 显存复用陷阱、基于 saved_tensors_hooks 的双流卸载与昇腾 NPU Swap 协同，以及训练、RL 共卡与推理卸载全景"
 date: "2026-12-21"
 updated: "2026-12-21"
 category: "craft-notes"
-keywords: ["CPU Offload", "显存优化", "Pinned Memory", "CUDA Stream", "CachingAllocator"]
-summary: "在 PyTorch 训练与卸载链路中，仅添加 non_blocking=True 往往仍会阻塞主机线程，甚至在多流并行时引发静默精度错乱或显存峰值反升。本文从操作系统分页与 GPU DMA 引擎出发，梳理 H2D/D2H 异步矩阵与两类数据冒险，剖析 CUDACachingAllocator 的 record_stream 延迟回收问题及 PyTorch 2.8 的 CPU-side stashing 改进，最后给出基于 saved_tensors_hooks 的分层异步激活卸载模板与 PCIe 带宽掩盖条件。"
+keywords: ["CPU Offload", "显存优化", "Pinned Memory", "MindSpeed", "CachingAllocator"]
+summary: "本文从操作系统分页与 DMA 引擎出发，梳理 PyTorch H2D/D2H 异步矩阵、数据冒险与多流 CUDACachingAllocator 滞留陷阱；进一步拆解基于 saved_tensors_hooks 的双流激活卸载、昇腾 NPU MindSpeed Swap 与选择性重计算协同，并横向对比预训练优化器卸载、RL 共卡休眠切换与推理分级 KV Cache 卸载的存储层级与瓶颈判据。"
 featured: false
 ---
 
 在 PyTorch 显存优化与数据加载链路中，工程师经常遇到三类反直觉现象：第一，给 `.to("cuda", non_blocking=True)` 加上异步标记后，打开 Profiler 发现主机线程依然在拷贝处阻塞，GPU 计算流与传输流完全串行；第二，改成预分配锁页内存做异步卸载后，训练速度上来了，Loss 却偶发抖动或出现静默错值；第三，用独立 CUDA Stream 做异步 D2H 卸载时，显存峰值没有下降，反而随着主机下发速度加快一路攀升。
 
-这三类问题分别对应三个底层环节：主机虚拟内存与 GPU DMA 的物理寻址边界、异步拷贝引入的读写数据冒险，以及 PyTorch `CUDACachingAllocator` 在多流场景下的块回收策略。下文按从硬件到底层分配器、再到大模型激活卸载流水线的顺序逐层拆解，并结合 PyTorch 上游源码与 Megatron-Core 工程实践给出可运行的模板与排查清单。
+这三类问题分别对应三个底层环节：主机虚拟内存与设备 DMA 的物理寻址边界、异步拷贝引入的读写数据冒险，以及 PyTorch 缓存分配器在多流场景下的块回收策略。下文先从硬件到底层分配器拆解 CUDA 侧的异步搬运与双流激活卸载，再分析昇腾 NPU（`torch_npu` 与 MindSpeed）的 Swap 与重计算协同机制，最后把同一套传输与同步原语放进预训练优化器卸载、RL 共卡切换与推理分级 KV Cache 三类主流系统中做横向对照。
 
 ## 1. 为什么加了 non_blocking=True 依然阻塞：虚拟内存与 GPU DMA
 
@@ -353,19 +353,165 @@ class LayerwiseAsyncOffloadManager:
 
 使用该管理器时，只需在每个 Transformer 层前向用 `with mgr.offload_layer_forward(i):` 包裹，并在第 `i` 层注册 `register_full_backward_pre_hook` 触发 `mgr.prefetch_layer_for_backward(i - 1)`，即可在反向进入第 `i` 层时自动启动第 `i - 1` 层的异步 H2D 预取。
 
-## 5. 工程排查清单与延伸阅读
+## 5. 昇腾 NPU 上的 Swap 机制与重计算协同
 
-在训练或推理集群中排查异步传输与 CPU Offload 异常时，按以下 5 步快速收敛：
+上述「锁页内存 + 独立拷贝流 + Event 栅栏 + `saved_tensors_hooks`」的异步卸载架构并非 CUDA 专属。在昇腾 NPU 开源生态（`Ascend/pytorch` `torch_npu` 与 `Ascend/MindSpeed`）中，底层同样由独立 DMA 引擎、`torch_npu.npu.Stream`、`torch.npu.Event` 与主机锁页内存共同驱动 H2D/D2H 拷贝与计算并行。
 
-1. **确认是否触发锁页直传与非默认流重叠**：采集 1–2 个活跃步的 Chrome Trace，检查 `Memcpy HtoD` / `Memcpy DtoH` 条目是否标注 `(Pinned -> Device)` / `(Device -> Pinned)`、是否落在独立于计算核函数的非默认 Stream，以及主机侧是否出现异常拉长的 `cudaStreamSynchronize`。
-2. **核查 D2H 路径是否误用 `.cpu().pin_memory()` 或热路径临时锁页**：全局检索代码中的 `.pin_memory()` 与 `.cpu()` 调用，把高频传输路径替换为预分配锁页缓冲池 + `pinned_buf.copy_(gpu_tensor, non_blocking=True)`。
+### 5.1 MindSpeed `--swap-attention` 的四阶段实现拆解
+
+在 `Ascend/MindSpeed` 开源代码（`mindspeed/core/memory/swap_attention/prefetch.py` 与 `swap_attention_apply.py`）中，`--swap-attention` 特性通过 `AdaptiveRecomputeSwapReg`、`SwapPrefetch` 与 `SwapTensor` 三个核心组件，将 Attention 及指定模块的中间激活异步换出至 Host 锁页内存并在反向前预取回 NPU HBM。其完整生命周期包含四个衔接步骤：
+
+1. **改写模块 `forward` 并挂载 `saved_tensors_hooks`**：初始化阶段，`AdaptiveRecomputeSwapReg` 递归遍历模型各层，对 `--swap-modules` 命中的子模块（默认 `"input_norm,self_attention,post_attention_norm"`，MCore 模式下默认聚焦 `self_attention`），调用 `hook_swap_manager_forward` 重写模块 `forward`，将前向执行包裹在 `torch.autograd.graph.saved_tensors_hooks(self.pack_hook, self.unpack_hook)` 上下文中。
+2. **`pack_hook` 过滤与异步 D2H（`"device" -> "d2h"`）**：前向算子保存中间张量时，`no_swap_tensor` 先过滤掉体积过小的张量（判断阈值 `numel * element_size * 2 < 1024 * 1024`，即小于 $512\,\text{KiB}$）、无 `grad_fn` 的叶张量（如模型权重），以及非完整存储的切片视图，避免大量小张量拖垮主机下发与 DMA 效率。通过过滤的激活封装为 `SwapTensor`：预申请同形状锁页张量 `torch.empty(tensor.shape, dtype=tensor.dtype, pin_memory=True, device="cpu")`，在计算流记录 `forward_event = torch.npu.Event()`，再切到独立 `prefetch_stream` 执行 `wait_event(forward_event)` 并提交 `non_blocking=True` 异步 D2H 拷贝（连续存储直接走 `storage().copy_()`）。
+3. **前向后置钩子对齐流并原地清空存储（`"d2h" -> "host"`）**：MindSpeed 在目标层注册 `register_forward_hook` 触发 `sync_d2h(module_name)`。当前向完成该层计算进入钩子时，对首张量调用 `torch.npu.current_stream().wait_stream(stream)` 建立流间全序关系，随后直接调用 **`tensor.storage().resize_(0)`** 将 NPU HBM 存储块立即归还 `NPUCachingAllocator`，同时保留 Autograd 图中 `SwapTensor` 对象及其 `storage_size`、`tensor_cpu` 元数据。与第 3 节「对齐事件后立即释放显存」思路一致，这一写法避免了 `record_stream` 引起的 `active_awaiting_free` 滞留。
+4. **反向提前若干层异步预取 H2D（`"host" -> "h2d" -> "device"`）**：框架在模块上注册反向钩子触发 `h2d(module_name)`，按预设间隔 `interval` 提前锁定待恢复层（`swap_tensor.layer_id + interval == cur_layer_id`）：先在计算流记录 `backward_event` 并调用 `tensor.storage().resize_(self.storage_size)` 重新申请 HBM 空间，再在 `prefetch_stream` 等待 `backward_event` 并异步将 `tensor_cpu` 拷回设备、记录 `h2d_event`。当反向推进到该层触发 `unpack_hook` 时，对尾张量执行 `wait_h2d_finished` 等待拷贝流就绪即可投入反传计算。
+
+下面这段简化脚本展示了 `torch_npu` 下基于 `storage().resize_(0)` 的 `SwapTensor` 四态流转骨架：
+
+```python title="npu_swap_tensor_fsm.py"
+import torch
+
+
+class NpuSwapTensor:
+    """Minimal 4-state NPU swap entry mirroring MindSpeed SwapTensor lifecycle."""
+
+    def __init__(self, tensor: torch.Tensor) -> None:
+        self.tensor = tensor
+        self.storage_size = tensor.untyped_storage().nbytes()
+        self.cpu_pinned = torch.empty(
+            tensor.shape, dtype=tensor.dtype, pin_memory=True, device="cpu"
+        )
+        self.state = "device"
+        self.h2d_event = None
+
+    def launch_d2h(self, npu_mod, copy_stream) -> None:
+        if self.state != "device":
+            return
+        fwd_event = npu_mod.Event()
+        fwd_event.record()
+        with torch.no_grad(), npu_mod.stream(copy_stream):
+            copy_stream.wait_event(fwd_event)
+            self.cpu_pinned.copy_(self.tensor, non_blocking=True)
+        self.state = "d2h"
+
+    def finish_d2h_and_free_hbm(self, npu_mod, copy_stream, need_wait: bool) -> None:
+        if self.state != "d2h":
+            return
+        if need_wait:
+            npu_mod.current_stream().wait_stream(copy_stream)
+        # Immediately return HBM storage to NPUCachingAllocator while keeping metadata.
+        self.tensor.untyped_storage().resize_(0)
+        self.state = "host"
+
+    def launch_h2d(self, npu_mod, copy_stream) -> None:
+        if self.state != "host":
+            return
+        bwd_event = npu_mod.Event()
+        bwd_event.record()
+        self.tensor.untyped_storage().resize_(self.storage_size)
+        with torch.no_grad(), npu_mod.stream(copy_stream):
+            copy_stream.wait_event(bwd_event)
+            self.tensor.copy_(self.cpu_pinned, non_blocking=True)
+            self.h2d_event = npu_mod.Event()
+            self.h2d_event.record()
+        self.state = "h2d"
+
+    def wait_h2d(self, npu_mod, copy_stream, need_wait: bool) -> torch.Tensor:
+        if self.state == "h2d":
+            if need_wait:
+                npu_mod.current_stream().wait_stream(copy_stream)
+            self.state = "device"
+        return self.tensor
+```
+
+### 5.2 Swap 与选择性重计算的协同分工
+
+全量重计算可以压低激活显存，但额外前向计算会直接拉低 MFU；全量 Swap 又受限于主机-设备链路带宽，一旦单层换出字节数超过带宽预算，就会产生明显的等待气泡。MindSpeed 通过组合 `--swap-attention` 与 `--recompute-num-layers [int]`（以及 `adaptive_recomputing` / `smart_swap` 自动化搜索模块），让两类机制按算子特征分工协作：
+
+- **选择性重计算接管轻量算子与浅层 FFN**：Norm、激活函数、Dropout 以及配置层数内的 MLP 全连接前向具有较低的单位显存重算代价。把这类张量交给重计算，可以避免零散数据占满主机-设备 PCIe / HCCS 带宽。
+- **异步 Swap 接管高算力占比的 Attention 激活**：在开启 FlashAttention 融合算子的前提下，对每层 Attention 保存的中间激活执行异步 D2H 与反向预取。只要单层换出和预取满足 $t_{\text{swap}} \le t_{\text{layer}}$，就能在不增加前向重算 FLOPs 的条件下释放大片 HBM。
+
+在多卡昇腾节点上开启 Swap 时，主机侧 NUMA 拓扑对锁页拷贝吞吐影响显著。如果进程分配的锁页内存落在远端 CPU Socket，跨 NUMA 访存会导致步时抖动。MindSpeed 官方文档建议启用粗粒度绑核，将训练进程绑定到对应 NPU 直连的 NUMA CPU 核心：
+
+```bash title="bind_npu_numa.sh"
+export CPU_AFFINITY_CONF=1,lazy_bind:0
+```
+
+### 5.3 昇腾生态配套的显存协同特性
+
+除激活层面的 `--swap-attention` 外，公开的 `Ascend/MindSpeed` 仓库还提供三项与主机内存或片上空间协同的特性（关于 `NPUCachingAllocator`、`NpuWorkspaceAllocator` 与 `PYTORCH_NPU_ALLOC_CONF` 底层分配器机制，可对照站内 [昇腾 NPU 显存分层与排障实践](/post/ascend-npu-memory-tuning)）：
+
+- **`SwapManager` 统一池化与策略编排**：在 `mindspeed/core/memory/adaptive_recomputing/swap_manager.py` 与 `smart_swap/swap_manager.py` 中，管理器统一记录 `device_tensors` 与 `host_tensors`、统计换出总量，并在 `smart_swap` 中按「Warmup → Policy Search → Stable」三阶段自动搜索换入换出策略，减少手工调参与锁页碎片。
+- **`--swap-optimizer`（分布式优化器分块换入换出）**：在 `mindspeed/core/optimizer/swap_optimizer/swap_optimizer.py` 中，`SwapDistributedOptimizer` 配合 `--use-distributed-optimizer` 与 `fused_adamw` 工作。初始化阶段，每从 BF16 模型权重拷贝一份 FP32 主权重，立刻换出到主机内存，避免初始化峰值冲顶；前反向期间，FP32 主权重与 AdamW 一/二阶动量（共 $12\Psi$ 字节）全部驻留 Host，设备侧仅保留逻辑视图；进入 `step()` 更新阶段时，按 `--swap-optimizer-times`（默认 `16`）切分参数块，借助独立的 `swap_to_device_stream` 与 `swap_to_host_stream` 流水化执行「H2D 加载分块 → `npu_apply_fused_adamw_v2` 更新并回写 BF16 权重 → D2H 换出释放 HBM」，并强制下一轮 H2D 等待前一轮 D2H 完成以锁定显存上界。
+- **`--reuse-fp32-param`（片上参数副本复用）**：与 `--swap-optimizer` 互斥的零搬运方案。该方法利用 $\text{FP32} = \text{BF16} + \text{Residual}$ 的 IEEE 754 拆分规则，在 HBM 内部直接复用 BF16 权重存放 FP32 高 16 位、仅额外保留 16 位残差，前向与更新前通过无损整数加减互转。该方案在分布式优化器场景下可节省 $2\Psi / \text{DP}$ 字节静态显存，且不占用主机-设备带宽，官方多模型测试中性能损耗低于 $1\%$。
+
+## 6. 从训练、RL 共卡到推理：业界主流搬运与卸载技术横向拆解
+
+把视野从单层激活卸载放大到整个大模型系统栈，业界主流卸载方案均围绕同一组物理存储层次展开：**L1 Device HBM（高带宽、低容量）↔ L2 Host Pinned DRAM（中等带宽、TB 级容量）↔ L3 NVMe SSD / 跨节点 RDMA 内存池（集群级容量）**。不同负载的差异在于**搬运对象、同步边界和决定吞吐的关键瓶颈公式**。
+
+![训练激活卸载、优化器与 RL 共卡切换以及推理分级 KV Cache 的存储层级与延迟掩盖全景](./assets/offload-ecosystem-tiers-and-overlap.svg)
+
+### 6.1 预训练与微调：优化器状态、权重与细粒度激活卸载
+
+预训练与微调场景按卸载对象与颗粒度分为两条主路线：
+
+1. **优化器状态与参数卸载（DeepSpeed ZeRO-Offload / ZeRO-Infinity 与 PyTorch FSDP2 `CPUOffloadPolicy`）**
+   - **ZeRO-Offload**（`arXiv:2101.06840`）将混合精度训练中占显存大头的 FP32 优化器状态与梯度卸载至 Host DRAM，并把 Adam 参数更新迁移到主机端，通过 SIMD 向量化的 `DeepSpeedCPUAdam` 与 GPU 反向计算按桶重叠。其收益在于单卡即可训练百亿级模型；瓶颈在于主机-设备 PCIe 带宽与 CPU 计算速率——当 Batch Size 偏小、单步 GPU 反传时间短于梯度 D2H 加 CPU Adam 更新时间时，CPU 更新会直接拉长整步耗时。
+   - **ZeRO-Infinity**（`arXiv:2104.07857`）把存储层次延伸到 L3 NVMe SSD，结合 ZeRO-3 全量分片与异步 NVMe IO 预取引擎，让参数、梯度与优化器状态都能按需在 HBM、Host DRAM 与 NVMe 间流动。这套机制突破了主机 RAM 上限，但对 NVMe 聚合带宽与大有效 Batch Size 依赖极强，小批量训练下 NVMe IO 延迟难以完全掩盖。
+   - **PyTorch FSDP2 `CPUOffloadPolicy(pin_memory=True)`**（`torch/distributed/fsdp/_fully_shard/_fsdp_api.py`）将分片参数、梯度与优化器状态统一驻留在主机锁页内存：前向与反向在每个 FSDP 单元执行 All-Gather 前先异步 H2D 拷入分片参数，计算完毕按 `reshard_after_forward` 释放全量权重，反向结束后将分片梯度 D2H 拷回主机并在 CPU 上执行优化器更新。相比按层卸载激活，全量参数与优化器静态卸载的显存压缩幅度更大，但每步跨 PCIe 搬运量与模型参数量 $\Psi$ 成正比，吞吐折损通常高于选择性激活卸载。
+2. **逐层与子模块级细粒度激活卸载（Megatron-Core、TransformerEngine、TorchTitan 与 MindSpeed）**
+   - Megatron-Core（`fine_grained_activation_offload.py`）、NVIDIA TransformerEngine（`cpu_offload.py`）、TorchTitan Activation Offloading 与昇腾 MindSpeed `--swap-attention` 采取更轻量的策略：模型权重与优化器状态继续留在 HBM（或配合分布式优化器分片），仅把长序列下暴涨的中间激活按层或子模块异步卸载到 L2 Host Pinned DRAM。
+   - 四套框架虽然分别面向 CUDA 与昇腾 NPU，但底层结构同源：都通过 `saved_tensors_hooks` 拦截保存张量，用独立拷贝流与 Event Fence 做双流流水，并结合选择性重计算把单层搬运量压在 $t_{\text{transfer}} \le t_{\text{layer}}$ 以内，换取接近零的额外计算开销。
+
+### 6.2 RL 后训练共卡的阶段间权重与状态卸载
+
+在 PPO / GRPO 等大语言模型强化学习系统中，为了最大化集群利用率，主流开源框架（如 `verl` 与 `THUDM/slime`）广泛采用**共卡混合引擎（Colocated Hybrid Engine）**：同一批物理 GPU 或 NPU 在时间维度上交替承担 **Rollout 推理生成**（由 vLLM 或 SGLang 驱动，需要模型权重与大片 KV Cache 池）与 **Actor / Critic 训练更新**（由 FSDP 或 Megatron 驱动，需要训练权重、梯度、激活与 FP32 优化器状态）。
+
+共卡模式下，两个阶段无法同时把完整状态塞进 HBM，必须在阶段边界执行大粒度状态卸载与恢复：
+
+- **训练阶段退出（Trainer Offload）**：Actor 更新完成后，训练引擎将优化器状态、梯度以及非活跃角色参数（如 Reference / Critic 权重）批量卸载到 Host 锁页内存，并清理缓存池为推理引擎腾出连续 HBM。
+- **推理阶段休眠与唤醒（vLLM Sleep Mode 与 SGLang Memory Saver）**：如果每次切换都销毁并重启推理进程，模型加载、JIT 编译与 CUDA Graph 捕获会耗费数十秒。现代推理引擎改用底层虚拟内存管理 API 直接解绑物理显存页，同时保留进程、虚拟地址空间与计算图元数据：
+  - **vLLM Sleep Mode（`CuMemAllocator`，昇腾侧 `vllm-ascend` 为 `CaMemAllocator`）**：在 `vllm/device_allocator/cumem.py` 中，通过 `cuMemUnmap` / `cuMemRelease` 按 tag（`"weights"` 与 `"kv_cache"`）管理显存池。**Level 1**（`sleep(level=1)`）将模型权重备份至 CPU 内存并丢弃 KV Cache，适合休眠后恢复同一权重继续推理；**Level 2**（`sleep(level=2)`）直接丢弃参数与 KV Cache 的物理页，仅在 Host 备份少量加载期非参数状态（如 RoPE 缩放表等），专为 RLHF 权重更新设计——既不浪费 Host RAM 备份即将作废的旧权重，也不会与共卡训练器争抢主机内存。唤醒时采用分阶段粒度：`wake_up(tags=["weights"])` 仅重映射权重物理页 → 通过集合通信原地写入新权重 → `wake_up(tags=["kv_cache"])` 再重分配 KV 池，避免旧权重、新权重与 KV 池瞬间叠加触发 OOM。
+  - **SGLang Memory Saver（`--enable-memory-saver`）**：提供 `release_memory_occupation(tags=...)` 与 `resume_memory_occupation(tags=...)` 显式控制接口，在 Rollout 结束后释放权重与 KV 显存占用，训练结束后恢复显存池并通过 `update_weights_from_tensor` 接收新策略权重。
+
+> [!IMPORTANT] 共卡 RL 卸载的指标从「单层掩盖」变成「阶段切换停顿」
+> 逐层激活卸载追求每层搬运藏进邻层计算（$t_{\text{transfer}} \le t_{\text{layer}}$）；而 RL 共卡处于全局阶段同步屏障，卸载与唤醒期间计算单元空转，所有数据搬运与物理页重映射都直接计入**阶段切换停顿时间 $T_{\text{switch}} \approx B_{\text{state}} / \text{BW}_{\text{PCIe}} + T_{\text{remap}}$**。压缩 $T_{\text{switch}}$ 的三个直接手段是：用 Level 2 跳过旧权重 D2H 备份、用预分配锁页池配合多线程/异步流吃满 PCIe 带宽，以及借助 `cuMem` / CANN 虚拟内存物理页回收消除进程重启开销。
+
+### 6.3 大模型推理的分级 KV Cache 卸载与按层预取
+
+在长上下文文档分析、多轮对话与 Agentic 推理场景中，跨请求共享的公共前缀 KV Cache 规模极易超过单卡 HBM 容量。如果逐出前缀后每次重新 Prefill，会重复消耗大量计算并推高首字延迟（TTFT）。业界推理引擎将 KV Cache 扩展为 **L1 HBM ↔ L2 Host Pinned DRAM ↔ L3 分布式存储/RDMA 内存池** 三级架构：
+
+- **SGLang HiCache**：在原生 RadixAttention（原理详见站内 [SGLang RadixAttention 前缀缓存机制](/post/sglang-radix-kv-cache)）之上引入分级缓存（`python/sglang/srt/mem_cache/`）：`pool/` 负责 L1 设备侧热前缀，`pool_host/` 负责 L2 主机锁页镜像，`storage/` 对接 Mooncake Store、3FS、NIXL 等 L3 远端存储实现跨实例共享。当 L1 未命中而 L2 命中前缀时，HiCache 并不等全部层搬完才开始计算，而是通过独立拷贝流执行**按层异步预取（Layer-wise Prefetch）**：计算流执行第 $\ell - 1$ 层 Attention 与 FFN 时，拷贝流并行把第 $\ell$ 层命中的 KV 块从主机锁页内存搬回 HBM，只要满足 $t_{\text{H2D},\ell} \le t_{\text{fwd},\ell-1}$ 即可把 H2D 延迟藏进前向计算。此外，SGLang 在 `l2_transfer.py` 中专门提示了一类实战陷阱：大块 KV 走直接 DMA 拷贝引擎时，可能排在前向小块元数据 H2D 拷贝之前造成队列头阻塞（Head-of-Line Blocking），需要通过专用 kernel 写入元数据或隔离流队列消除停顿。
+- **vLLM KV Offloading 与 LMCache（`arXiv:2510.09665`）**：LMCache 通过标准 KV Connector 解耦缓存层与推理引擎（如 vLLM 配置 `--kv-offloading-backend lmcache`），把前缀 KV 异步批量卸载至主机锁页内存、本地磁盘或远端共享池，并结合计算-IO 流水线与 Prefill-Decode 分离跨节点搬运，在多轮问答与长文档复用负载中大幅压缩 TTFT。
+- **Mooncake（`arXiv:2407.00079`，USENIX FAST 2025 Best Paper）**：以全局 KV Cache 池为中心解耦 Prefill 与 Decode 集群，将集群中原本闲置的 CPU DRAM、SSD 与 RDMA 网卡（InfiniBand / RoCE）统一纳管为分布式缓存层，借助 Mooncake Transfer Engine 通过 RDMA 零拷贝向 Prefill/Decode 节点异步传输 KV 块，同时可作为 SGLang HiCache 的 L3 后端协同工作。
+
+### 6.4 业界主流搬运与卸载技术横向对比
+
+| 系统 / 机制 | 主要卸载对象 | 目标存储层级 | 同步与延迟掩盖机制 | 核心瓶颈与工程判据 |
+| :--- | :--- | :--- | :--- | :--- |
+| **DeepSpeed ZeRO-Offload / Infinity** | FP32 优化器状态、梯度、分片参数 | L1 HBM ↔ L2 Host DRAM（Infinity 扩至 L3 NVMe） | 按桶异步 D2H + `DeepSpeedCPUAdam` 与反向计算重叠；NVMe 异步预取 | PCIe 带宽、CPU 步进算力与 NVMe 聚合带宽；小 Batch 易暴露 CPU/IO 瓶颈 |
+| **PyTorch FSDP2 `CPUOffloadPolicy`** | 分片参数、分片梯度、优化器状态 | L1 HBM ↔ L2 Host Pinned DRAM | 前反向按 FSDP 单元先 H2D 再 All-Gather；CPU 执行优化器 `step()` | 每步搬运量随参数量 $\Psi$ 线性增长，吞吐受 PCIe 往返带宽约束 |
+| **Megatron-Core / TE / TorchTitan 激活卸载** | Transformer 层或子模块中间激活 | L1 HBM ↔ L2 Host Pinned DRAM | `saved_tensors_hooks` + 独立 D2H/H2D 流 + Event 栅栏 + 提前 $k$ 层预取 | 需满足 $t_{\text{D2H}} \le t_{\text{fwd}}$ 且与选择性重计算配合 |
+| **昇腾 MindSpeed `--swap-attention` / `--swap-optimizer`** | Attention 激活 / 分布式优化器 FP32 状态 | L1 NPU HBM ↔ L2 Host Pinned DRAM | `saved_tensors_hooks` + `prefetch_stream` + `storage().resize_(0)` 释放；优化器按 `swap_optimizer_times` 双流分块更新 | PCIe / HCCS 带宽与跨 NUMA 访存抖动（需 `CPU_AFFINITY_CONF` 绑核）；需配合 FlashAttention 与重计算分工 |
+| **共卡 RL 卸载（`verl` / `slime` + vLLM Sleep / SGLang Memory Saver）** | 训练器优化器与梯度；推理权重与 KV 池物理页 | L1 HBM ↔ L2 Host Pinned DRAM（Level 2 直接丢弃物理页） | 阶段屏障 + `CuMemAllocator` / `CaMemAllocator` 物理页解绑重映射 + 分 tag 唤醒 | 阶段切换停顿 $T_{\text{switch}} \approx B_{\text{state}} / \text{BW}_{\text{PCIe}} + T_{\text{remap}}$；主机 RAM 峰值竞争 |
+| **推理分级 KV 卸载（SGLang HiCache / LMCache / Mooncake）** | 长上下文与多轮对话前缀 KV Cache | L1 HBM ↔ L2 Pinned DRAM ↔ L3 RDMA / SSD 池 | 后台异步逐出写回 + 命中前缀按层异步 H2D / RDMA 预取 | 需满足 $t_{\text{H2D},\ell} \le t_{\text{fwd},\ell-1}$ 且避免大块 DMA 阻塞元数据拷贝；L3 依赖高带宽 RDMA |
+
+## 7. 工程排查清单与延伸阅读
+
+在训练、RL 共卡或推理集群中排查异步传输与 CPU Offload 异常时，按以下 7 步快速收敛：
+
+1. **确认是否触发锁页直传与非默认流重叠**：采集 1–2 个活跃步的 Chrome Trace，检查 `Memcpy HtoD` / `Memcpy DtoH` 条目是否标注 `(Pinned -> Device)` / `(Device -> Pinned)`、是否落在独立于计算核函数的非默认 Stream，以及主机侧是否出现异常拉长的 `cudaStreamSynchronize`（昇腾侧对照 Ascend Profiler 中的异步拷贝流与同步等待耗时）。
+2. **核查 D2H 路径是否误用 `.cpu().pin_memory()` 或热路径临时锁页**：全局检索代码中的 `.pin_memory()` 与 `.cpu()` 调用，把高频传输路径替换为预分配锁页缓冲池 + `pinned_buf.copy_(device_tensor, non_blocking=True)`。
 3. **监控主机物理 RAM 与 Swap，排除锁页池泄漏**：观察 `/proc/meminfo` 中的 `Unevictable` / `Mlocked` 与容器 RSS 曲线；若随训练步数持续爬升，排查动态序列形状导致的 `CUDACachingHostAllocator` 2 的幂次桶膨胀，改用定长分桶缓冲池或按阶段清理主机锁页缓存。
-4. **对比 `allocated`、`active` 与 `reserved`，定位多流显存滞留**：如果 `active - allocated` 持续高企，检查是否对高频异步流对象滥用了 `record_stream()` 而缺乏窗口限流；改用「主机侧暂存 + `wait_event` 后立即释放」模式，或升级至 PyTorch 2.8+ 以消除 `ProcessGroupNCCL` 侧的 `record_stream` 滞留。
-5. **用实测带宽核算 PCIe 掩盖条件**：计算单层卸载字节数 $B_{\text{act}}$ 与实测双向 PCIe 带宽之比；当 $t_{\text{D2H}} > t_{\text{fwd}}$ 时，缩减卸载范围，将低计算密度的激活交给重计算，仅保留高算力占比子模块走异步卸载。
+4. **对比 `allocated`、`active` 与 `reserved`，定位多流显存滞留**：如果 `active - allocated` 持续高企，检查是否对高频异步流对象滥用了 `record_stream()` 而缺乏窗口限流；改用「主机侧暂存 + `wait_event` 后立即释放」（或 MindSpeed 的 `wait_stream` + `storage().resize_(0)` 模式），或升级至 PyTorch 2.8+ 消除 `ProcessGroupNCCL` 侧的 `record_stream` 滞留。
+5. **用实测带宽核算 PCIe / HCCS 掩盖条件**：计算单层卸载字节数 $B_{\text{act}}$ 与实测双向链路带宽之比；当 $t_{\text{D2H}} > t_{\text{fwd}}$ 时，缩减卸载范围，将低计算密度的激活交给选择性重计算，仅保留高算力占比子模块走异步卸载。
+6. **核查昇腾 NPU Swap 绑核与特性互斥**：在昇腾多卡节点启用 `--swap-attention` 或 `--swap-optimizer` 后若出现步时波动，先配置 `export CPU_AFFINITY_CONF=1,lazy_bind:0` 消除跨 NUMA 访存抖动；同时确认 `--swap-attention` 已开启 FlashAttention 融合算子，且未将互斥参数 `--swap-optimizer` 与 `--reuse-fp32-param` 同时打开。
+7. **共卡 RL 分步唤醒与推理元数据防阻塞**：在 `verl` / `slime` 共卡切换中，优先采用 Sleep Level 2 避免旧权重挤爆主机 RAM，唤醒推理引擎时按 `weights` → 权重同步 → `kv_cache` 顺序分步重映射物理页；在 SGLang HiCache 等 L2 KV 卸载链路中，检查大块 KV DMA 拷贝是否阻塞前向小块元数据 H2D 拷贝。
 
 站内延伸阅读（与本文形成互补）：
 
-- 如果需要系统排查 `allocated / active / reserved` 差值、碎片分布与 Memory Snapshot 块级状态，可对照 [显存分层、CachingAllocator 机制与 Memory Snapshot 排障实践](/post/ascend-npu-memory-tuning)。
+- 如果需要系统排查昇腾 `NPUCachingAllocator`、`NpuWorkspaceAllocator`、`allocated / active / reserved` 差值与 Memory Snapshot 块级状态，可对照 [昇腾 NPU 显存分层与排障实践](/post/ascend-npu-memory-tuning)。
+- 如果需要进一步理解 SGLang L1 前缀树复用与 HiCache 底层索引结构，可参考 [SGLang RadixAttention 与前缀缓存机制](/post/sglang-radix-kv-cache)。
 - 如果显存峰值来自长序列大词表的 LM Head 或 Context Parallelism 全词表聚合，应先从结构层面消除 $\mathcal{O}(S \cdot V)$ 驻留，再配合激活卸载，详见 [RL ChunkLoss 设计与实现](/post/rl-chunkloss-design) 与 [Context Parallelism 与 Sequence Packing 下的 LogP 显存优化](/post/verl-cp-packing-logp-memory-opt)。
 - 如果需要通过 Profiler 流时间线反推分布式训练中的静默执行异常，可参考 [Megatron 非 PP 场景下 Grad Norm 随 DP 增大的根因排查](/post/megatron-non-pp-grad-norm-dp-scaling-debug)。
 
@@ -376,6 +522,15 @@ class LayerwiseAsyncOffloadManager:
 3. PyTorch Upstream Source. **[`aten/src/ATen/native/cuda/Copy.cu`](https://github.com/pytorch/pytorch/blob/main/aten/src/ATen/native/cuda/Copy.cu)** 与 **[`aten/src/ATen/cuda/CachingHostAllocator.cpp`](https://github.com/pytorch/pytorch/blob/main/aten/src/ATen/cuda/CachingHostAllocator.cpp)**. GitHub (`pytorch/pytorch`). — 对应第 1–2 节中 `copy_kernel_cuda` 的 `non_blocking` 分支、`memcpy_and_sync` 以及主机锁页缓存事件记录机制。
 4. Adam Paszke et al. **[PyTorch: An Imperative Style, High-Performance Deep Learning Library](https://arxiv.org/abs/1912.01703)**. NeurIPS 2019 (Section 5.3). — 阐述 PyTorch `CUDACachingAllocator` 按需增量申请与 one-pool-per-stream 逻辑复用设计原则。
 5. PyTorch Upstream Commit (`35c45a4`, PR `#150398`). **[Launch kernel on current stream & remove `record_stream` entirely](https://github.com/pytorch/pytorch/commit/35c45a4a315425a0940dcc040d8262b6331804dc)**. GitHub (`pytorch/pytorch`), 2025-04-01（PyTorch 2.8 合入）. — 对应第 3 节中移除 `record_stream` 并改用主机侧张量暂存（CPU-side stashing）消除多流显存滞留的上游实现。
-6. PyTorch Upstream Source. **[`torch/autograd/graph.py` (`saved_tensors_hooks` & `save_on_cpu`)](https://github.com/pytorch/pytorch/blob/main/torch/autograd/graph.py)**. GitHub (`pytorch/pytorch`). — 对应第 4 节中自动微分保存张量钩子与原生 `save_on_cpu` 的同步瓶颈及 D2H 读冒险警告。
-7. NVIDIA Megatron-LM & TransformerEngine. **[`megatron/core/activation_policy/offload/fine_grained_activation_offload.py`](https://github.com/NVIDIA/Megatron-LM/blob/main/megatron/core/activation_policy/offload/fine_grained_activation_offload.py)** 与 **[`transformer_engine/pytorch/cpu_offload.py`](https://github.com/NVIDIA/TransformerEngine/blob/main/transformer_engine/pytorch/cpu_offload.py)**. GitHub. — 对应第 4 节中分组激活卸载、独立 D2H/H2D 流同步与子模块级细粒度卸载的工业界参考实现。
-8. PyTorch TorchTitan. **[TorchTitan: Native PyTorch Library for Large Model Training](https://github.com/pytorch/torchtitan)**. GitHub (`pytorch/torchtitan`). — 对应第 4 节中 Activation Offloading 预取窗口与重计算协同权衡。
+6. PyTorch Upstream Source. **[`torch/autograd/graph.py` (`saved_tensors_hooks` & `save_on_cpu`)](https://github.com/pytorch/pytorch/blob/main/torch/autograd/graph.py)** 与 **[`torch/distributed/fsdp/_fully_shard/_fsdp_api.py` (`CPUOffloadPolicy`)](https://github.com/pytorch/pytorch/blob/main/torch/distributed/fsdp/_fully_shard/_fsdp_api.py)**. GitHub (`pytorch/pytorch`). — 对应第 4 节自动微分保存张量钩子与第 6 节 FSDP2 参数/梯度/优化器锁页卸载策略。
+7. NVIDIA Megatron-LM & TransformerEngine. **[`megatron/core/activation_policy/offload/fine_grained_activation_offload.py`](https://github.com/NVIDIA/Megatron-LM/blob/main/megatron/core/activation_policy/offload/fine_grained_activation_offload.py)** 与 **[`transformer_engine/pytorch/cpu_offload.py`](https://github.com/NVIDIA/TransformerEngine/blob/main/transformer_engine/pytorch/cpu_offload.py)**. GitHub. — 对应第 4 节与第 6 节中分组激活卸载、独立 D2H/H2D 流同步与子模块级细粒度卸载的参考实现。
+8. PyTorch TorchTitan. **[TorchTitan: Native PyTorch Library for Large Model Training](https://github.com/pytorch/torchtitan)**. GitHub (`pytorch/torchtitan`). — 对应第 4 节与第 6 节中 Activation Offloading 预取窗口与重计算协同权衡。
+9. Ascend MindSpeed (`Ascend/MindSpeed`, commit `d868520`). **[`swap_attention/prefetch.py`](https://github.com/Ascend/MindSpeed/blob/d868520af56b2239eede324402f21fb7aea1d942/mindspeed/core/memory/swap_attention/prefetch.py)**、**[`swap_optimizer.py`](https://github.com/Ascend/MindSpeed/blob/d868520af56b2239eede324402f21fb7aea1d942/mindspeed/core/optimizer/swap_optimizer/swap_optimizer.py)** 与 **[特性文档 (`swap_attention` / `swap-optimizer` / `reuse-fp32-param`)](https://github.com/Ascend/MindSpeed/tree/d868520af56b2239eede324402f21fb7aea1d942/docs/zh/features)**. GitHub (`Ascend/MindSpeed`). — 对应第 5 节昇腾 NPU `SwapTensor` 四态流转、`storage().resize_(0)` 释放、选择性重计算协同、分布式优化器分块 Swap 与参数副本复用。
+10. Ascend Team. **[Ascend Extension for PyTorch (`Ascend/pytorch`)](https://github.com/Ascend/pytorch)**. GitHub Repository. — 对应第 5 节 `torch_npu` 异步拷贝流、`torch.npu.Event` 与 `NPUCachingAllocator` 显存管理接口。
+11. Jie Ren, Samyam Rajbhandari, Reza Yazdani Aminabadi, Olatunji Ruwase, Shuangyan Yang, et al. **[ZeRO-Offload: Democratizing Billion-Scale Model Training](https://arxiv.org/abs/2101.06840)**. USENIX ATC 2021 / arXiv:2101.06840, 2021. — 对应第 6.1 节优化器状态与梯度卸载至 Host DRAM 及 `DeepSpeedCPUAdam` 计算重叠机制。
+12. Samyam Rajbhandari, Olatunji Ruwase, Jeff Rasley, Shaden Smith, Yuxiong He. **[ZeRO-Infinity: Breaking the GPU Memory Wall for Extreme Scale Deep Learning](https://arxiv.org/abs/2104.07857)**. SC 2021 / arXiv:2104.07857, 2021. — 对应第 6.1 节跨 HBM、Host DRAM 与 NVMe SSD 三级异构卸载与异步预取架构。
+13. vLLM Team. **[Sleep Mode Documentation](https://github.com/vllm-project/vllm/blob/main/docs/features/sleep_mode.md)** 与 **[`vllm/device_allocator/cumem.py` (`CuMemAllocator`)](https://github.com/vllm-project/vllm/blob/main/vllm/device_allocator/cumem.py)**. GitHub (`vllm-project/vllm`, commit `82a2e12`). — 对应第 6.2 节 Level 1 / Level 2 休眠语义、虚拟内存物理页解绑重映射与 RLHF 分 tag 唤醒机制。
+14. SGLang Team. **[SGLang Memory Cache & HiCache Architecture (`python/sglang/srt/mem_cache/`)](https://github.com/sgl-project/sglang/tree/main/python/sglang/srt/mem_cache)**. GitHub (`sgl-project/sglang`, commit `ce02f5d`). — 对应第 6.2–6.3 节 `release_memory_occupation` / `resume_memory_occupation` 共卡显存控制，以及 HiCache L1/L2/L3 分级 KV Cache 卸载与按层预取。
+15. verl & slime Teams. **[verl (`volcengine/verl`)](https://github.com/volcengine/verl)** 与 **[slime (`THUDM/slime`)](https://github.com/THUDM/slime)**. GitHub Repositories. — 对应第 6.2 节共卡混合引擎中训练器卸载与推理引擎休眠唤醒的阶段切换实践。
+16. Yuhan Liu, Yihua Cheng, Jiayi Yao, Yuwei An, Xiaokun Chen, et al. **[LMCache: An Efficient KV Cache Layer for Enterprise-Scale LLM Inference](https://arxiv.org/abs/2510.09665)**. arXiv:2510.09665, 2025. — 对应第 6.3 节推理引擎无关的 KV Connector、分级 KV 卸载与计算-IO 流水线。
+17. Ruoyu Qin, Zheming Li, Weiran He, Mingxing Zhang, Yongwei Wu, et al. **[Mooncake: A KVCache-centric Disaggregated Architecture for LLM Serving](https://arxiv.org/abs/2407.00079)**. USENIX FAST 2025 / arXiv:2407.00079, 2024. — 对应第 6.3 节以 KV Cache 为中心的 PD 分离架构与跨节点 RDMA 共享内存池。

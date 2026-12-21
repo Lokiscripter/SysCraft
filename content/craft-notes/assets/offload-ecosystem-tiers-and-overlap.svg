@@ -1,0 +1,354 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 636" width="960" height="636" xmlns="http://www.w3.org/2000/svg"
+     role="img" aria-labelledby="offload-ecosystem-tiers-and-overlap-title offload-ecosystem-tiers-and-overlap-desc"
+     id="offload-ecosystem-tiers-and-overlap-root">
+  <title id="offload-ecosystem-tiers-and-overlap-title">Offload Ecosystem Across Memory Tiers and Overlap Mechanisms</title>
+  <desc id="offload-ecosystem-tiers-and-overlap-desc">Architecture overview mapping training activation swap, optimizer and colocated RL phase offload, and tiered inference KV cache offloading across L1 HBM, L2 Host Pinned DRAM, and L3 NVMe or RDMA pools.</desc>
+
+  <defs>
+      <style>#offload-ecosystem-tiers-and-overlap-root { --paper: #faf9f5;
+    --paper-2: #f2efe7;
+    --ink: #1f1e1c;
+    --muted: #4e4b45;
+    --soft: #6b675e;
+    --rule: rgba(31,30,28,0.12);
+    --rule-solid: #d4cfc4;
+    --accent: #a64b2c;
+    --accent-tint: rgba(166,75,44,0.08);
+    --link: #2b4c7e;
+    --font-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+    --font-sans: 'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+    --font-mono: 'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace; }
+      #offload-ecosystem-tiers-and-overlap-root { color: var(--ink); font-family: var(--font-sans); }
+      #offload-ecosystem-tiers-and-overlap-root .diagram-container { width: 100%; overflow-x: auto; }
+      #offload-ecosystem-tiers-and-overlap-root .diagram-container svg { display: block; min-width: 960px; height: auto; }
+      @media print {
+#offload-ecosystem-tiers-and-overlap-root .diagram-container { overflow-x: visible; }
+}</style>
+    <marker id="offload-ecosystem-tiers-and-overlap-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+    </marker>
+    <marker id="offload-ecosystem-tiers-and-overlap-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+    </marker>
+    <marker id="offload-ecosystem-tiers-and-overlap-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+    </marker>
+  
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="offload-ecosystem-tiers-and-overlap-g0" d="M26 385Q19 392 19 395Q19 399 22 411T27 425Q29 430 36 430T87 431H140L159 511Q162 522 166 540T173 566T179 586T187 603T197 615T211 624T229 626Q247 625 254 615T261 596Q261 589 252 549T232 470L222 433Q222 431 272 431H323Q330 424 330 420Q330 398 317 385H210L174 240Q135 80 135 68Q135 26 162 26Q197 26 230 60T283 144Q285 150 288 151T303 153H307Q322 153 322 145Q322 142 319 133Q314 117 301 95T267 48T216 6T155 -11Q125 -11 98 4T59 56Q57 64 57 83V101L92 241Q127 382 128 383Q128 385 77 385H26Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g1" d="M295 316Q295 356 268 385T190 414Q154 414 128 401Q98 382 98 349Q97 344 98 336T114 312T157 287Q175 282 201 278T245 269T277 256Q294 248 310 236T342 195T359 133Q359 71 321 31T198 -10H190Q138 -10 94 26L86 19L77 10Q71 4 65 -1L54 -11H46H42Q39 -11 33 -5V74V132Q33 153 35 157T45 162H54Q66 162 70 158T75 146T82 119T101 77Q136 26 198 26Q295 26 295 104Q295 133 277 151Q257 175 194 187T111 210Q75 227 54 256T33 318Q33 357 50 384T93 424T143 442T187 447H198Q238 447 268 432L283 424L292 431Q302 440 314 448H322H326Q329 448 335 442V310L329 304H301Q295 310 295 316Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g2" d="M90 368Q84 378 76 380T40 385H18V431H24L43 430Q62 430 84 429T116 428Q206 428 221 431H229V385H215Q177 383 177 368Q177 367 221 239L265 113L339 328L333 345Q323 374 316 379Q308 384 278 385H258V431H264Q270 428 348 428Q439 428 454 431H461V385H452Q404 385 404 369Q404 366 418 324T449 234T481 143L496 100L537 219Q579 341 579 347Q579 363 564 373T530 385H522V431H529Q541 428 624 428Q692 428 698 431H703V385H697Q696 385 691 385T682 384Q635 377 619 334L559 161Q546 124 528 71Q508 12 503 1T487 -11H479Q460 -11 456 -4Q455 -3 407 133L361 267Q359 263 266 -4Q261 -11 243 -11H238Q225 -11 220 -3L90 368Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g3" d="M137 305T115 305T78 320T63 359Q63 394 97 421T218 448Q291 448 336 416T396 340Q401 326 401 309T402 194V124Q402 76 407 58T428 40Q443 40 448 56T453 109V145H493V106Q492 66 490 59Q481 29 455 12T400 -6T353 12T329 54V58L327 55Q325 52 322 49T314 40T302 29T287 17T269 6T247 -2T221 -8T190 -11Q130 -11 82 20T34 107Q34 128 41 147T68 188T116 225T194 253T304 268H318V290Q318 324 312 340Q290 411 215 411Q197 411 181 410T156 406T148 403Q170 388 170 359Q170 334 154 320ZM126 106Q126 75 150 51T209 26Q247 26 276 49T315 109Q317 116 318 175Q318 233 317 233Q309 233 296 232T251 223T193 203T147 166T126 106Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g4" d="M36 -148H50Q89 -148 97 -134V-126Q97 -119 97 -107T97 -77T98 -38T98 6T98 55T98 106Q98 140 98 177T98 243T98 296T97 335T97 351Q94 370 83 376T38 385H20V408Q20 431 22 431L32 432Q42 433 61 434T98 436Q115 437 135 438T165 441T176 442H179V416L180 390L188 397Q247 441 326 441Q407 441 464 377T522 216Q522 115 457 52T310 -11Q242 -11 190 33L182 40V-45V-101Q182 -128 184 -134T195 -145Q216 -148 244 -148H260V-194H252L228 -193Q205 -192 178 -192T140 -191Q37 -191 28 -194H20V-148H36ZM424 218Q424 292 390 347T305 402Q234 402 182 337V98Q222 26 294 26Q345 26 384 80T424 218Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g5" d="M674 636Q682 636 688 630T694 615T687 601Q686 600 417 472L151 346L399 228Q687 92 691 87Q694 81 694 76Q694 58 676 56H670L382 192Q92 329 90 331Q83 336 83 348Q84 359 96 365Q104 369 382 500T665 634Q669 636 674 636ZM84 -118Q84 -108 99 -98H678Q694 -104 694 -118Q694 -130 679 -138H98Q84 -131 84 -118Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g6" d="M42 46H56Q95 46 103 60V68Q103 77 103 91T103 124T104 167T104 217T104 272T104 329Q104 366 104 407T104 482T104 542T103 586T103 603Q100 622 89 628T44 637H26V660Q26 683 28 683L38 684Q48 685 67 686T104 688Q121 689 141 690T171 693T182 694H185V379Q185 62 186 60Q190 52 198 49Q219 46 247 46H263V0H255L232 1Q209 2 183 2T145 3T107 3T57 1L34 0H26V46H42Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g7" d="M69 -66Q91 -66 104 -80T118 -116Q118 -134 109 -145T91 -160Q84 -163 97 -166Q104 -168 111 -168Q131 -168 148 -159T175 -138T197 -106T213 -75T225 -43L242 0L170 183Q150 233 125 297Q101 358 96 368T80 381Q79 382 78 382Q66 385 34 385H19V431H26L46 430Q65 430 88 429T122 428Q129 428 142 428T171 429T200 430T224 430L233 431H241V385H232Q183 385 185 366L286 112Q286 113 332 227L376 341V350Q376 365 366 373T348 383T334 385H331V431H337H344Q351 431 361 431T382 430T405 429T422 429Q477 429 503 431H508V385H497Q441 380 422 345Q420 343 378 235T289 9T227 -131Q180 -204 113 -204Q69 -204 44 -177T19 -116Q19 -89 35 -78T69 -66Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g8" d="M28 218Q28 273 48 318T98 391T163 433T229 448Q282 448 320 430T378 380T406 316T415 245Q415 238 408 231H126V216Q126 68 226 36Q246 30 270 30Q312 30 342 62Q359 79 369 104L379 128Q382 131 395 131H398Q415 131 415 121Q415 117 412 108Q393 53 349 21T250 -11Q155 -11 92 58T28 218ZM333 275Q322 403 238 411H236Q228 411 220 410T195 402T166 381T143 340T127 274V267H333V275Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g9" d="M36 46H50Q89 46 97 60V68Q97 77 97 91T98 122T98 161T98 203Q98 234 98 269T98 328L97 351Q94 370 83 376T38 385H20V408Q20 431 22 431L32 432Q42 433 60 434T96 436Q112 437 131 438T160 441T171 442H174V373Q213 441 271 441H277Q322 441 343 419T364 373Q364 352 351 337T313 322Q288 322 276 338T263 372Q263 381 265 388T270 400T273 405Q271 407 250 401Q234 393 226 386Q179 341 179 207V154Q179 141 179 127T179 101T180 81T180 66V61Q181 59 183 57T188 54T193 51T200 49T207 48T216 47T225 47T235 46T245 46H276V0H267Q249 3 140 3Q37 3 28 0H20V46H36Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g10" d="M41 46H55Q94 46 102 60V68Q102 77 102 91T102 122T103 161T103 203Q103 234 103 269T102 328V351Q99 370 88 376T43 385H25V408Q25 431 27 431L37 432Q47 433 65 434T102 436Q119 437 138 438T167 441T178 442H181V402Q181 364 182 364T187 369T199 384T218 402T247 421T285 437Q305 442 336 442Q351 442 364 440T387 434T406 426T421 417T432 406T441 395T448 384T452 374T455 366L457 361L460 365Q463 369 466 373T475 384T488 397T503 410T523 422T546 432T572 439T603 442Q729 442 740 329Q741 322 741 190V104Q741 66 743 59T754 49Q775 46 803 46H819V0H811L788 1Q764 2 737 2T699 3Q596 3 587 0H579V46H595Q656 46 656 62Q657 64 657 200Q656 335 655 343Q649 371 635 385T611 402T585 404Q540 404 506 370Q479 343 472 315T464 232V168V108Q464 78 465 68T468 55T477 49Q498 46 526 46H542V0H534L510 1Q487 2 460 2T422 3Q319 3 310 0H302V46H318Q379 46 379 62Q380 64 380 200Q379 335 378 343Q372 371 358 385T334 402T308 404Q263 404 229 370Q202 343 195 315T187 232V168V108Q187 78 188 68T191 55T200 49Q221 46 249 46H265V0H257L234 1Q210 2 183 2T145 3Q42 3 33 0H25V46H41Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g11" d="M69 609Q69 637 87 653T131 669Q154 667 171 652T188 609Q188 579 171 564T129 549Q104 549 87 564T69 609ZM247 0Q232 3 143 3Q132 3 106 3T56 1L34 0H26V46H42Q70 46 91 49Q100 53 102 60T104 102V205V293Q104 345 102 359T88 378Q74 385 41 385H30V408Q30 431 32 431L42 432Q52 433 70 434T106 436Q123 437 142 438T171 441T182 442H185V62Q190 52 197 50T232 46H255V0H247Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g12" d="M41 46H55Q94 46 102 60V68Q102 77 102 91T102 122T103 161T103 203Q103 234 103 269T102 328V351Q99 370 88 376T43 385H25V408Q25 431 27 431L37 432Q47 433 65 434T102 436Q119 437 138 438T167 441T178 442H181V402Q181 364 182 364T187 369T199 384T218 402T247 421T285 437Q305 442 336 442Q450 438 463 329Q464 322 464 190V104Q464 66 466 59T477 49Q498 46 526 46H542V0H534L510 1Q487 2 460 2T422 3Q319 3 310 0H302V46H318Q379 46 379 62Q380 64 380 200Q379 335 378 343Q372 371 358 385T334 402T308 404Q263 404 229 370Q202 343 195 315T187 232V168V108Q187 78 188 68T191 55T200 49Q221 46 249 46H265V0H257L234 1Q210 2 183 2T145 3Q42 3 33 0H25V46H41Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g13" d="M40 437Q21 437 21 445Q21 450 37 501T71 602L88 651Q93 669 101 677H569H659Q691 677 697 676T704 667Q704 661 687 553T668 444Q668 437 649 437Q640 437 637 437T631 442L629 445Q629 451 635 490T641 551Q641 586 628 604T573 629Q568 630 515 631Q469 631 457 630T439 622Q438 621 368 343T298 60Q298 48 386 46Q418 46 427 45T436 36Q436 31 433 22Q429 4 424 1L422 0Q419 0 415 0Q410 0 363 1T228 2Q99 2 64 0H49Q43 6 43 9T45 27Q49 40 55 46H83H94Q174 46 189 55Q190 56 191 56Q196 59 201 76T241 233Q258 301 269 344Q339 619 339 625Q339 630 310 630H279Q212 630 191 624Q146 614 121 583T67 467Q60 445 57 441T43 437H40Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g14" d="M27 422Q80 426 109 478T141 600V615H181V431H316V385H181V241Q182 116 182 100T189 68Q203 29 238 29Q282 29 292 100Q293 108 293 146V181H333V146V134Q333 57 291 17Q264 -10 221 -10Q187 -10 162 2T124 33T105 68T98 100Q97 107 97 248V385H18V422H27Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g15" d="M370 305T349 305T313 320T297 358Q297 381 312 396Q317 401 317 402T307 404Q281 408 258 408Q209 408 178 376Q131 329 131 219Q131 137 162 90Q203 29 272 29Q313 29 338 55T374 117Q376 125 379 127T395 129H409Q415 123 415 120Q415 116 411 104T395 71T366 33T318 2T249 -11Q163 -11 99 53T34 214Q34 318 99 383T250 448T370 421T404 357Q404 334 387 320Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g16" d="M41 46H55Q94 46 102 60V68Q102 77 102 91T102 124T102 167T103 217T103 272T103 329Q103 366 103 407T103 482T102 542T102 586T102 603Q99 622 88 628T43 637H25V660Q25 683 27 683L37 684Q47 685 66 686T103 688Q120 689 140 690T170 693T181 694H184V367Q244 442 328 442Q451 442 463 329Q464 322 464 190V104Q464 66 466 59T477 49Q498 46 526 46H542V0H534L510 1Q487 2 460 2T422 3Q319 3 310 0H302V46H318Q379 46 379 62Q380 64 380 200Q379 335 378 343Q372 371 358 385T334 402T308 404Q263 404 229 370Q202 343 195 315T187 232V168V108Q187 78 188 68T191 55T200 49Q221 46 249 46H265V0H257L234 1Q210 2 183 2T145 3Q42 3 33 0H25V46H41Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g17" d="M56 347Q56 360 70 367H707Q722 359 722 347Q722 336 708 328L390 327H72Q56 332 56 347ZM56 153Q56 168 72 173H708Q722 163 722 153Q722 140 707 133H70Q56 140 56 153Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g18" d="M231 637Q204 637 199 638T194 649Q194 676 205 682Q206 683 335 683Q594 683 608 681Q671 671 713 636T756 544Q756 480 698 429T565 360L555 357Q619 348 660 311T702 219Q702 146 630 78T453 1Q446 0 242 0Q42 0 39 2Q35 5 35 10Q35 17 37 24Q42 43 47 45Q51 46 62 46H68Q95 46 128 49Q142 52 147 61Q150 65 219 339T288 628Q288 635 231 637ZM649 544Q649 574 634 600T585 634Q578 636 493 637Q473 637 451 637T416 636H403Q388 635 384 626Q382 622 352 506Q352 503 351 500L320 374H401Q482 374 494 376Q554 386 601 434T649 544ZM595 229Q595 273 572 302T512 336Q506 337 429 337Q311 337 310 336Q310 334 293 263T258 122L240 52Q240 48 252 48T333 46Q422 46 429 47Q491 54 543 105T595 229Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g19" d="M131 622Q124 629 120 631T104 634T61 637H28V683H229H267H346Q423 683 459 678T531 651Q574 627 599 590T624 512Q624 461 583 419T476 360L466 357Q539 348 595 302T651 187Q651 119 600 67T469 3Q456 1 242 0H28V46H61Q103 47 112 49T131 61V622ZM511 513Q511 560 485 594T416 636Q415 636 403 636T371 636T333 637Q266 637 251 636T232 628Q229 624 229 499V374H312L396 375L406 377Q410 378 417 380T442 393T474 417T499 456T511 513ZM537 188Q537 239 509 282T430 336L329 337H229V200V116Q229 57 234 52Q240 47 334 47H383Q425 47 443 53Q486 67 511 104T537 188Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g20" d="M792 683Q810 680 914 680Q991 680 1003 683H1009V637H996Q931 633 915 598Q912 591 863 438T766 135T716 -17Q711 -22 694 -22Q676 -22 673 -15Q671 -13 593 231L514 477L435 234Q416 174 391 92T358 -6T341 -22H331Q314 -21 310 -15Q309 -14 208 302T104 622Q98 632 87 633Q73 637 35 637H18V683H27Q69 681 154 681Q164 681 181 681T216 681T249 682T276 683H287H298V637H285Q213 637 213 620Q213 616 289 381L364 144L427 339Q490 535 492 546Q487 560 482 578T475 602T468 618T461 628T449 633T433 636T408 637H380V683H388Q397 680 508 680Q629 680 650 683H660V637H647Q576 637 576 619L727 146Q869 580 869 600Q869 605 863 612T839 627T794 637H783V683H792Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g21" d="M130 622Q123 629 119 631T103 634T60 637H27V683H214Q237 683 276 683T331 684Q419 684 471 671T567 616Q624 563 624 489Q624 421 573 372T451 307Q429 302 328 301H234V181Q234 62 237 58Q245 47 304 46H337V0H326Q305 3 182 3Q47 3 38 0H27V46H60Q102 47 111 49T130 61V622ZM507 488Q507 514 506 528T500 564T483 597T450 620T397 635Q385 637 307 637H286Q237 637 234 628Q231 624 231 483V342H302H339Q390 342 423 349T481 382Q507 411 507 488Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g22" d="M56 342Q56 428 89 500T174 615T283 681T391 705Q394 705 400 705T408 704Q499 704 569 636L582 624L612 663Q639 700 643 704Q644 704 647 704T653 705H657Q660 705 666 699V419L660 413H626Q620 419 619 430Q610 512 571 572T476 651Q457 658 426 658Q322 658 252 588Q173 509 173 342Q173 221 211 151Q232 111 263 84T328 45T384 29T428 24Q517 24 571 93T626 244Q626 251 632 257H660L666 251V236Q661 133 590 56T403 -21Q262 -21 159 83T56 342Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g23" d="M328 0Q307 3 180 3T32 0H21V46H43Q92 46 106 49T126 60Q128 63 128 342Q128 620 126 623Q122 628 118 630T96 635T43 637H21V683H32Q53 680 180 680T328 683H339V637H317Q268 637 254 634T234 623Q232 620 232 342Q232 63 234 60Q238 55 242 53T264 48T317 46H339V0H328Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g24" d="M128 622Q121 629 117 631T101 634T58 637H25V683H36Q57 680 180 680Q315 680 324 683H335V637H302Q262 636 251 634T233 622L232 500V378H517V622Q510 629 506 631T490 634T447 637H414V683H425Q446 680 569 680Q704 680 713 683H724V637H691Q651 636 640 634T622 622V61Q628 51 639 49T691 46H724V0H713Q692 3 569 3Q434 3 425 0H414V46H447Q489 47 498 49T517 61V332H232V197L233 61Q239 51 250 49T302 46H335V0H324Q303 3 180 3Q45 3 36 0H25V46H58Q100 47 109 49T128 61V622Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g25" d="M109 429Q82 429 66 447T50 491Q50 562 103 614T235 666Q326 666 387 610T449 465Q449 422 429 383T381 315T301 241Q265 210 201 149L142 93L218 92Q375 92 385 97Q392 99 409 186V189H449V186Q448 183 436 95T421 3V0H50V19V31Q50 38 56 46T86 81Q115 113 136 137Q145 147 170 174T204 211T233 244T261 278T284 308T305 340T320 369T333 401T340 431T343 464Q343 527 309 573T212 619Q179 619 154 602T119 569T109 550Q109 549 114 549Q132 549 151 535T170 489Q170 464 154 447T109 429Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g26" d="M130 622Q123 629 119 631T103 634T60 637H27V683H228Q399 682 419 682T461 676Q504 667 546 641T626 573T685 470T708 336Q708 210 634 116T442 3Q429 1 228 0H27V46H60Q102 47 111 49T130 61V622ZM593 338Q593 439 571 501T493 602Q439 637 355 637H322H294Q238 637 234 628Q231 624 231 344Q231 62 232 59Q233 49 248 48T339 46H350Q456 46 515 95Q561 133 577 191T593 338Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g27" d="M78 35T78 60T94 103T137 121Q165 121 187 96T210 8Q210 -27 201 -60T180 -117T154 -158T130 -185T117 -194Q113 -194 104 -185T95 -172Q95 -168 106 -156T131 -126T157 -76T173 -3V9L172 8Q170 7 167 6T161 3T152 1T140 0Q113 0 96 17Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g28" d="M345 104T349 104T361 95T369 80T352 59Q268 -20 206 -20Q170 -20 146 3T113 53T99 104L94 129Q94 130 79 116T48 86T28 70Q22 70 15 79T7 94Q7 98 12 103T58 147L91 179V185Q91 186 91 191T92 200Q92 282 128 400T223 612T336 705Q397 705 397 636V627Q397 453 194 233Q185 223 180 218T174 211T171 208T165 201L163 186Q159 142 159 123Q159 17 208 17Q228 17 253 30T293 56T335 94Q345 104 349 104ZM360 634Q360 655 354 661T336 668Q328 668 322 666T302 645T272 592Q252 547 229 467T192 330L179 273Q179 272 186 280T204 300T221 322Q327 453 355 590Q360 612 360 634Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g29" d="M273 0Q255 3 146 3Q43 3 34 0H26V46H42Q70 46 91 49Q99 52 103 60Q104 62 104 224V385H33V431H104V497L105 564L107 574Q126 639 171 668T266 704Q267 704 275 704T289 705Q330 702 351 679T372 627Q372 604 358 590T321 576T284 590T270 627Q270 647 288 667H284Q280 668 273 668Q245 668 223 647T189 592Q183 572 182 497V431H293V385H185V225Q185 63 186 61T189 57T194 54T199 51T206 49T213 48T222 47T231 47T241 46T251 46H282V0H273Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g30" d="M376 495Q376 511 376 535T377 568Q377 613 367 624T316 637H298V660Q298 683 300 683L310 684Q320 685 339 686T376 688Q393 689 413 690T443 693T454 694H457V390Q457 84 458 81Q461 61 472 55T517 46H535V0Q533 0 459 -5T380 -11H373V44L365 37Q307 -11 235 -11Q158 -11 96 50T34 215Q34 315 97 378T244 442Q319 442 376 393V495ZM373 342Q328 405 260 405Q211 405 173 369Q146 341 139 305T131 211Q131 155 138 120T173 59Q203 26 251 26Q322 26 373 103V342Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g31" d="M84 237T84 250T98 270H679Q694 262 694 250T679 230H98Q84 237 84 250Z"/>
+          <path id="offload-ecosystem-tiers-and-overlap-g32" d="M213 578L200 573Q186 568 160 563T102 556H83V602H102Q149 604 189 617T245 641T273 663Q275 666 285 666Q294 666 302 660V361L303 61Q310 54 315 52T339 48T401 46H427V0H416Q395 3 257 3Q121 3 100 0H88V46H114Q136 46 152 46T177 47T193 50T201 52T207 57T213 61V578Z"/>
+        </defs>
+
+  <!-- Opaque Warm Alabaster background -->
+  <rect x="0" y="0" width="960" height="636" rx="8" fill="#faf9f5"/>
+
+  <!-- Section Eyebrow -->
+  <text x="32" y="32" fill="#6b675e" font-size="8" font-weight="500"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.16em">OFFLOAD WORKLOADS × STORAGE TIERS × OVERLAP MECHANISMS</text>
+
+  <!-- Left Top Key Note -->
+  <rect x="32" y="52" width="176" height="152" rx="6" fill="#f2efe7" stroke="#d4cfc4" stroke-width="0.8"/>
+  <text x="48" y="76" fill="#6b675e" font-size="7.5" font-weight="500"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.14em">DESIGN AXES</text>
+  <text x="48" y="102" fill="#1f1e1c" font-size="12" font-weight="600"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">三条核心工程维度</text>
+  <text x="48" y="128" fill="#4e4b45" font-size="12"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">1. 搬运粒度与对象</text>
+  <text x="48" y="152" fill="#4e4b45" font-size="12"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">2. 目标存储层级</text>
+  <text x="48" y="176" fill="#4e4b45" font-size="12"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">3. 延迟掩盖与瓶颈</text>
+
+  <!-- ARROWS (drawn BEFORE boxes so strokes sit cleanly behind nodes) -->
+  <!-- Top scenarios -> Tier 1 (L1 HBM) -->
+  <line x1="336" y1="204" x2="336" y2="258" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#offload-ecosystem-tiers-and-overlap-arrow)"/>
+  <line x1="576" y1="204" x2="576" y2="258" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#offload-ecosystem-tiers-and-overlap-arrow)"/>
+  <line x1="816" y1="204" x2="816" y2="258" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#offload-ecosystem-tiers-and-overlap-arrow)"/>
+
+  <!-- Top connector labels (8px gap beside vertical strokes) -->
+  <rect x="344" y="224" width="84" height="16" rx="2" fill="#faf9f5"/>
+  <text x="348" y="235" fill="#4e4b45" font-size="8" font-weight="500"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.06em">EVENT FENCE</text>
+
+  <rect x="584" y="224" width="96" height="16" rx="2" fill="#faf9f5"/>
+  <text x="588" y="235" fill="#4e4b45" font-size="8" font-weight="500"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.06em">PHASE BARRIER</text>
+
+  <rect x="824" y="224" width="104" height="16" rx="2" fill="#faf9f5"/>
+  <text x="828" y="235" fill="#4e4b45" font-size="8" font-weight="500"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.06em">LAYER PREFETCH</text>
+
+  <!-- Channel L1 <-> L2 arrows (PCIe Gen4/5 / HCCS) -->
+  <!-- Col 1: D2H down, H2D up -->
+  <line x1="312" y1="328" x2="312" y2="382" stroke="#2b4c7e" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#offload-ecosystem-tiers-and-overlap-arrow-link)"/>
+  <line x1="360" y1="384" x2="360" y2="330" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#offload-ecosystem-tiers-and-overlap-arrow-accent)"/>
+  <rect x="240" y="348" width="64" height="16" rx="2" fill="#faf9f5"/>
+  <text x="300" y="359" fill="#2b4c7e" font-size="8" font-weight="500" text-anchor="end"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.06em">D2H SWAP</text>
+  <rect x="368" y="348" width="68" height="16" rx="2" fill="#faf9f5"/>
+  <text x="372" y="359" fill="#a64b2c" font-size="8" font-weight="600"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.06em">H2D FETCH</text>
+
+  <!-- Col 2: Offload down, Wake/Reload up -->
+  <line x1="552" y1="328" x2="552" y2="382" stroke="#2b4c7e" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#offload-ecosystem-tiers-and-overlap-arrow-link)"/>
+  <line x1="600" y1="384" x2="600" y2="330" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#offload-ecosystem-tiers-and-overlap-arrow-accent)"/>
+  <rect x="480" y="348" width="64" height="16" rx="2" fill="#faf9f5"/>
+  <text x="540" y="359" fill="#2b4c7e" font-size="8" font-weight="500" text-anchor="end"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.06em">OFFLOAD</text>
+  <rect x="608" y="348" width="76" height="16" rx="2" fill="#faf9f5"/>
+  <text x="612" y="359" fill="#a64b2c" font-size="8" font-weight="600"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.06em">WAKE / STEP</text>
+
+  <!-- Col 3: Evict down, Prefetch up -->
+  <line x1="792" y1="328" x2="792" y2="382" stroke="#2b4c7e" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#offload-ecosystem-tiers-and-overlap-arrow-link)"/>
+  <line x1="840" y1="384" x2="840" y2="330" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#offload-ecosystem-tiers-and-overlap-arrow-accent)"/>
+  <rect x="720" y="348" width="64" height="16" rx="2" fill="#faf9f5"/>
+  <text x="780" y="359" fill="#2b4c7e" font-size="8" font-weight="500" text-anchor="end"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.06em">KV EVICT</text>
+  <rect x="848" y="348" width="76" height="16" rx="2" fill="#faf9f5"/>
+  <text x="852" y="359" fill="#a64b2c" font-size="8" font-weight="600"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.06em">H2D LOAD</text>
+
+  <!-- Channel L2 <-> L3 arrows (NVMe / RDMA) -->
+  <!-- Col 2: ZeRO-Infinity NVMe -->
+  <line x1="552" y1="452" x2="552" y2="506" stroke="#4e4b45" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#offload-ecosystem-tiers-and-overlap-arrow)"/>
+  <line x1="600" y1="508" x2="600" y2="454" stroke="#4e4b45" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#offload-ecosystem-tiers-and-overlap-arrow)"/>
+  <rect x="480" y="472" width="64" height="16" rx="2" fill="#faf9f5"/>
+  <text x="540" y="483" fill="#4e4b45" font-size="8" font-weight="500" text-anchor="end"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.06em">NVMe OUT</text>
+  <rect x="608" y="472" width="68" height="16" rx="2" fill="#faf9f5"/>
+  <text x="612" y="483" fill="#4e4b45" font-size="8" font-weight="500"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.06em">NVMe READ</text>
+
+  <!-- Col 3: HiCache L3 / Mooncake RDMA -->
+  <line x1="792" y1="452" x2="792" y2="506" stroke="#2b4c7e" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#offload-ecosystem-tiers-and-overlap-arrow-link)"/>
+  <line x1="840" y1="508" x2="840" y2="454" stroke="#2b4c7e" stroke-width="1.2" marker-end="url(#offload-ecosystem-tiers-and-overlap-arrow-link)"/>
+  <rect x="720" y="472" width="64" height="16" rx="2" fill="#faf9f5"/>
+  <text x="780" y="483" fill="#2b4c7e" font-size="8" font-weight="500" text-anchor="end"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.06em">WRITE-BACK</text>
+  <rect x="848" y="472" width="76" height="16" rx="2" fill="#faf9f5"/>
+  <text x="852" y="483" fill="#2b4c7e" font-size="8" font-weight="500"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.06em">RDMA FETCH</text>
+
+  <!-- Channel Interconnect Labels (Left margin) -->
+  <text x="40" y="352" fill="#6b675e" font-size="8" font-weight="600"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.08em">PCIe Gen4/5 · HCCS</text>
+  <text x="40" y="366" fill="#6b675e" font-size="8.5"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">24–56 GB/s (Pinned DMA)</text>
+
+  <text x="40" y="476" fill="#6b675e" font-size="8" font-weight="600"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.08em">NVMe / RDMA (IB · RoCE)</text>
+  <text x="40" y="490" fill="#6b675e" font-size="8.5"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">10–100 GB/s (Async IO)</text>
+
+  <!-- TOP SCENARIO CARDS (3 columns: x=224, 464, 704; w=224; y=52..204, h=152) -->
+  <!-- Card 1: Activation Offload & Ascend Swap -->
+  <rect x="224" y="52" width="224" height="152" rx="6" fill="#faf9f5"/>
+  <rect x="224" y="52" width="224" height="152" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <rect x="236" y="62" width="120" height="16" rx="2" fill="#f2efe7" stroke="#d4cfc4" stroke-width="0.8"/>
+  <text x="244" y="73" fill="#4e4b45" font-size="7.5" font-weight="600"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.10em">01 · ACTIVATION SWAP</text>
+  <text x="236" y="100" fill="#1f1e1c" font-size="13" font-weight="600"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">训练激活与昇腾 Swap</text>
+  <text x="236" y="118" fill="#6b675e" font-size="8.5"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">MindSpeed / Megatron / TE</text>
+  <text x="236" y="140" fill="#4e4b45" font-size="12"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">高算力激活异步换出预取</text>
+  <text x="236" y="160" fill="#4e4b45" font-size="12"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">轻量算子交给选择性重计算</text>
+  <line x1="236" y1="172" x2="436" y2="172" stroke="#d4cfc4" stroke-width="0.8"/>
+  <g transform="translate(305.686,189.965) scale(0.0115,-0.0115)" fill="#a64b2c" stroke="none"><use href="#offload-ecosystem-tiers-and-overlap-g0"/><g transform="translate(394,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#offload-ecosystem-tiers-and-overlap-g1"/><use href="#offload-ecosystem-tiers-and-overlap-g2" transform="translate(394,0)"/><use href="#offload-ecosystem-tiers-and-overlap-g3" transform="translate(1116,0)"/><use href="#offload-ecosystem-tiers-and-overlap-g4" transform="translate(1616,0)"/></g><g transform="translate(2257.6,0)"><use href="#offload-ecosystem-tiers-and-overlap-g5"/></g><g transform="translate(3313.4,0)"><use href="#offload-ecosystem-tiers-and-overlap-g0"/><g transform="translate(394,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#offload-ecosystem-tiers-and-overlap-g6"/><use href="#offload-ecosystem-tiers-and-overlap-g3" transform="translate(278,0)"/><use href="#offload-ecosystem-tiers-and-overlap-g7" transform="translate(778,0)"/><use href="#offload-ecosystem-tiers-and-overlap-g8" transform="translate(1306,0)"/><use href="#offload-ecosystem-tiers-and-overlap-g9" transform="translate(1750,0)"/></g></g></g>
+
+  <!-- Card 2: ZeRO Offload & Colocated RL -->
+  <rect x="464" y="52" width="224" height="152" rx="6" fill="#faf9f5"/>
+  <rect x="464" y="52" width="224" height="152" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <rect x="476" y="62" width="128" height="16" rx="2" fill="#f2efe7" stroke="#d4cfc4" stroke-width="0.8"/>
+  <text x="484" y="73" fill="#4e4b45" font-size="7.5" font-weight="600"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.10em">02 · STATE &amp; RL PHASE</text>
+  <text x="476" y="100" fill="#1f1e1c" font-size="13" font-weight="600"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">优化器卸载与 RL 共卡</text>
+  <text x="476" y="118" fill="#6b675e" font-size="8.5"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">ZeRO / FSDP2 / verl / Slime</text>
+  <text x="476" y="140" fill="#4e4b45" font-size="12"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">CPU Adam 步进与分块换入</text>
+  <text x="476" y="160" fill="#4e4b45" font-size="12"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">Sleep L1/L2 与物理页解绑</text>
+  <line x1="476" y1="172" x2="676" y2="172" stroke="#d4cfc4" stroke-width="0.8"/>
+  <g transform="translate(526.993,190.601) scale(0.011,-0.011)" fill="#1f1e1c" stroke="none"><use href="#offload-ecosystem-tiers-and-overlap-g10"/><use href="#offload-ecosystem-tiers-and-overlap-g11" transform="translate(833,0)"/><use href="#offload-ecosystem-tiers-and-overlap-g12" transform="translate(1111,0)"/><g transform="translate(1667,0)"></g><g transform="translate(2111.7,0)"><use href="#offload-ecosystem-tiers-and-overlap-g13"/><g transform="translate(617,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#offload-ecosystem-tiers-and-overlap-g1"/><use href="#offload-ecosystem-tiers-and-overlap-g2" transform="translate(394,0)"/><use href="#offload-ecosystem-tiers-and-overlap-g11" transform="translate(1116,0)"/><use href="#offload-ecosystem-tiers-and-overlap-g14" transform="translate(1394,0)"/><use href="#offload-ecosystem-tiers-and-overlap-g15" transform="translate(1783,0)"/><use href="#offload-ecosystem-tiers-and-overlap-g16" transform="translate(2227,0)"/></g></g><g transform="translate(5024.3,0)"><use href="#offload-ecosystem-tiers-and-overlap-g17"/></g><g transform="translate(6080.1,0)"><g transform="translate(588.4,451.6) scale(0.707)"><use href="#offload-ecosystem-tiers-and-overlap-g18"/><g transform="translate(792,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#offload-ecosystem-tiers-and-overlap-g1"/><use href="#offload-ecosystem-tiers-and-overlap-g14" transform="translate(394,0)"/><use href="#offload-ecosystem-tiers-and-overlap-g3" transform="translate(783,0)"/><use href="#offload-ecosystem-tiers-and-overlap-g14" transform="translate(1283,0)"/><use href="#offload-ecosystem-tiers-and-overlap-g8" transform="translate(1672,0)"/></g></g><g transform="translate(220,-345) scale(0.707)"><use href="#offload-ecosystem-tiers-and-overlap-g19"/><use href="#offload-ecosystem-tiers-and-overlap-g20" transform="translate(708,0)"/><g transform="translate(1769,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#offload-ecosystem-tiers-and-overlap-g21"/><use href="#offload-ecosystem-tiers-and-overlap-g22" transform="translate(681,0)"/><use href="#offload-ecosystem-tiers-and-overlap-g23" transform="translate(1403,0)"/><use href="#offload-ecosystem-tiers-and-overlap-g8" transform="translate(1764,0)"/></g></g><path d="M120 220h2590.2v60h-2590.2Z"/></g></g>
+
+  <!-- Card 3: Tiered Inference KV Cache -->
+  <rect x="704" y="52" width="224" height="152" rx="6" fill="#faf9f5"/>
+  <rect x="704" y="52" width="224" height="152" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <rect x="716" y="62" width="128" height="16" rx="2" fill="#f2efe7" stroke="#d4cfc4" stroke-width="0.8"/>
+  <text x="724" y="73" fill="#4e4b45" font-size="7.5" font-weight="600"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.10em">03 · TIERED KV CACHE</text>
+  <text x="716" y="100" fill="#1f1e1c" font-size="13" font-weight="600"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">推理分级 KV 缓存卸载</text>
+  <text x="716" y="118" fill="#6b675e" font-size="8.5"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">HiCache / LMCache / Mooncake</text>
+  <text x="716" y="140" fill="#4e4b45" font-size="12"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">冷前缀异步逐出至主机与远端</text>
+  <text x="716" y="160" fill="#4e4b45" font-size="12"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">命中按层预取重叠以压低 TTFT</text>
+  <line x1="716" y1="172" x2="916" y2="172" stroke="#d4cfc4" stroke-width="0.8"/>
+  <g transform="translate(777.749,190.006) scale(0.0115,-0.0115)" fill="#2b4c7e" stroke="none"><use href="#offload-ecosystem-tiers-and-overlap-g0"/><g transform="translate(394,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#offload-ecosystem-tiers-and-overlap-g24"/><use href="#offload-ecosystem-tiers-and-overlap-g25" transform="translate(750,0)"/><use href="#offload-ecosystem-tiers-and-overlap-g26" transform="translate(1250,0)"/><g transform="translate(2014,0)"><use href="#offload-ecosystem-tiers-and-overlap-g27"/></g><g transform="translate(2292,0)"><use href="#offload-ecosystem-tiers-and-overlap-g28"/></g></g><g transform="translate(2637.3,0)"><use href="#offload-ecosystem-tiers-and-overlap-g5"/></g><g transform="translate(3693.1,0)"><use href="#offload-ecosystem-tiers-and-overlap-g0"/><g transform="translate(394,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#offload-ecosystem-tiers-and-overlap-g29"/><use href="#offload-ecosystem-tiers-and-overlap-g2" transform="translate(306,0)"/><use href="#offload-ecosystem-tiers-and-overlap-g30" transform="translate(1028,0)"/><g transform="translate(1584,0)"><use href="#offload-ecosystem-tiers-and-overlap-g27"/></g><g transform="translate(1862,0)"><use href="#offload-ecosystem-tiers-and-overlap-g28"/></g><g transform="translate(2279,0)"><use href="#offload-ecosystem-tiers-and-overlap-g31"/></g><g transform="translate(3057,0)"><use href="#offload-ecosystem-tiers-and-overlap-g32"/></g></g></g></g>
+
+  <!-- STORAGE TIER 1: L1 DEVICE HBM (Focal Terracotta) -->
+  <rect x="32" y="260" width="896" height="68" rx="6" fill="#faf9f5"/>
+  <rect x="32" y="260" width="896" height="68" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+  <line x1="216" y1="268" x2="216" y2="320" stroke="#a64b2c" stroke-width="0.8" stroke-opacity="0.28"/>
+  <line x1="456" y1="268" x2="456" y2="320" stroke="#a64b2c" stroke-width="0.8" stroke-opacity="0.22"/>
+  <line x1="696" y1="268" x2="696" y2="320" stroke="#a64b2c" stroke-width="0.8" stroke-opacity="0.22"/>
+  <text x="48" y="282" fill="#a64b2c" font-size="8" font-weight="600"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.12em">L1 · DEVICE HBM</text>
+  <text x="48" y="302" fill="#1f1e1c" font-size="12" font-weight="600"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">高带宽显存（稀缺热区）</text>
+  <text x="48" y="318" fill="#4e4b45" font-size="8.5"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">2–8 TB/s · 64–141 GB/card</text>
+
+  <text x="336" y="290" fill="#1f1e1c" font-size="12" font-weight="600" text-anchor="middle"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">活跃层激活 + 窗口缓冲</text>
+  <text x="336" y="310" fill="#4e4b45" font-size="8.5" text-anchor="middle"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">resize_(0) frees HBM in-place</text>
+
+  <text x="576" y="290" fill="#1f1e1c" font-size="12" font-weight="600" text-anchor="middle"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">活跃阶段权重与分片梯度</text>
+  <text x="576" y="310" fill="#4e4b45" font-size="8.5" text-anchor="middle"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">CuMemAllocator / CaMemAllocator</text>
+
+  <text x="816" y="290" fill="#1f1e1c" font-size="12" font-weight="600" text-anchor="middle"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">热前缀 KV Pool（计算直读）</text>
+  <text x="816" y="310" fill="#4e4b45" font-size="8.5" text-anchor="middle"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">RadixAttention / PagedAttention</text>
+
+  <!-- STORAGE TIER 2: L2 HOST PINNED DRAM -->
+  <rect x="32" y="384" width="896" height="68" rx="6" fill="#faf9f5"/>
+  <rect x="32" y="384" width="896" height="68" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <line x1="216" y1="392" x2="216" y2="444" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.14"/>
+  <line x1="456" y1="392" x2="456" y2="444" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.12"/>
+  <line x1="696" y1="392" x2="696" y2="444" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.12"/>
+  <text x="48" y="406" fill="#4e4b45" font-size="8" font-weight="600"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.12em">L2 · HOST PINNED DRAM</text>
+  <text x="48" y="426" fill="#1f1e1c" font-size="12" font-weight="600"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">主机锁页内存（核心缓冲层）</text>
+  <text x="48" y="442" fill="#6b675e" font-size="8.5"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">200–500 GB/s · 1–4 TB/node</text>
+
+  <text x="336" y="414" fill="#1f1e1c" font-size="12" font-weight="600" text-anchor="middle"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">锁页激活缓冲池</text>
+  <text x="336" y="434" fill="#6b675e" font-size="8.5" text-anchor="middle"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">SwapTensor / ChunkOffloadHandler</text>
+
+  <text x="576" y="414" fill="#1f1e1c" font-size="12" font-weight="600" text-anchor="middle"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">FP32 优化器 / Sleep L1 备份</text>
+  <text x="576" y="434" fill="#6b675e" font-size="8.5" text-anchor="middle"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">CPUAdam · SwapDistributedOptimizer</text>
+
+  <text x="816" y="414" fill="#1f1e1c" font-size="12" font-weight="600" text-anchor="middle"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">温前缀 KV 主机镜像</text>
+  <text x="816" y="434" fill="#6b675e" font-size="8.5" text-anchor="middle"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">pool_host/ (HiCache L2 · LMCache)</text>
+
+  <!-- STORAGE TIER 3: L3 NVMe / RDMA POOL -->
+  <rect x="32" y="508" width="896" height="68" rx="6" fill="#faf9f5"/>
+  <rect x="32" y="508" width="896" height="68" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.05"/>
+  <line x1="216" y1="516" x2="216" y2="568" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.22"/>
+  <line x1="456" y1="516" x2="456" y2="568" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.18"/>
+  <line x1="696" y1="516" x2="696" y2="568" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.18"/>
+  <text x="48" y="530" fill="#4e4b45" font-size="8" font-weight="600"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+        letter-spacing="0.12em">L3 · NVMe / RDMA POOL</text>
+  <text x="48" y="550" fill="#1f1e1c" font-size="12" font-weight="600"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">本地盘与跨节点共享池</text>
+  <text x="48" y="566" fill="#6b675e" font-size="8.5"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Cluster-scale · TB–PB</text>
+
+  <text x="336" y="544" fill="#6b675e" font-size="12" text-anchor="middle"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">不落盘（逐层延迟不可掩盖）</text>
+
+  <text x="576" y="538" fill="#1f1e1c" font-size="12" font-weight="600" text-anchor="middle"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">ZeRO-Infinity 超大状态落盘</text>
+  <text x="576" y="558" fill="#6b675e" font-size="8.5" text-anchor="middle"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">NVMe SSD · Async IO Prefetch</text>
+
+  <text x="816" y="538" fill="#1f1e1c" font-size="12" font-weight="600" text-anchor="middle"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">跨节点全局 KV 缓存池</text>
+  <text x="816" y="558" fill="#6b675e" font-size="8.5" text-anchor="middle"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Mooncake Store / 3FS / NIXL</text>
+
+  <!-- Bottom Legend Strip -->
+  <line x1="32" y1="596" x2="928" y2="596" stroke="#d4cfc4" stroke-width="0.8"/>
+
+  <rect x="32" y="606" width="14" height="10" rx="2" fill="#a64b2c" stroke="#a64b2c" stroke-width="1" fill-opacity="0.08"/>
+  <text x="54" y="615" fill="#4e4b45" font-size="12"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">L1 稀缺热区</text>
+
+  <line x1="168" y1="611" x2="196" y2="611" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#offload-ecosystem-tiers-and-overlap-arrow-accent)"/>
+  <text x="204" y="615" fill="#4e4b45" font-size="12"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">关键路径 H2D 预取 / 唤醒</text>
+
+  <line x1="396" y1="611" x2="424" y2="611" stroke="#2b4c7e" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#offload-ecosystem-tiers-and-overlap-arrow-link)"/>
+  <text x="432" y="615" fill="#4e4b45" font-size="12"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">后台 D2H 换出 / 逐出</text>
+
+  <line x1="604" y1="611" x2="632" y2="611" stroke="#4e4b45" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#offload-ecosystem-tiers-and-overlap-arrow)"/>
+  <text x="640" y="615" fill="#4e4b45" font-size="12"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">NVMe 异步交换</text>
+
+  <text x="928" y="615" fill="#6b675e" font-size="8" text-anchor="end"
+        font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">SYSCRAFT · OFFLOAD ECOSYSTEM</text>
+</svg>
