@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 600" width="960" height="600" xmlns="http://www.w3.org/2000/svg"
+     role="img" aria-labelledby="pytorch-pinned-dma-and-data-hazards-title pytorch-pinned-dma-and-data-hazards-desc" id="pytorch-pinned-dma-and-data-hazards-root">
+  <title id="pytorch-pinned-dma-and-data-hazards-title">Pageable vs Pinned DMA Paths and Async Data Hazards</title>
+  <desc id="pytorch-pinned-dma-and-data-hazards-desc">Comparison of pageable staging-buffer copy versus pinned direct DMA transfer and timelines showing H2D write hazards and D2H read hazards with CUDA Event barriers.</desc>
+
+  <defs>
+      <style>#pytorch-pinned-dma-and-data-hazards-root { --paper: #faf9f5;
+    --paper-2: #f2efe7;
+    --ink: #1f1e1c;
+    --muted: #4e4b45;
+    --soft: #6b675e;
+    --rule: rgba(31,30,28,0.12);
+    --rule-solid: #d4cfc4;
+    --accent: #a64b2c;
+    --accent-tint: rgba(166,75,44,0.08);
+    --link: #2b4c7e;
+    --font-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+    --font-sans: 'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+    --font-mono: 'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace; }
+      #pytorch-pinned-dma-and-data-hazards-root { color: var(--ink); font-family: var(--font-sans); }
+      #pytorch-pinned-dma-and-data-hazards-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#pytorch-pinned-dma-and-data-hazards-root .diagram-container { overflow-x: visible; }
+}</style>
+    <marker id="pytorch-pinned-dma-and-data-hazards-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+    </marker>
+    <marker id="pytorch-pinned-dma-and-data-hazards-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+    </marker>
+    <marker id="pytorch-pinned-dma-and-data-hazards-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+    </marker>
+  
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="pytorch-pinned-dma-and-data-hazards-g0" d="M26 385Q19 392 19 395Q19 399 22 411T27 425Q29 430 36 430T87 431H140L159 511Q162 522 166 540T173 566T179 586T187 603T197 615T211 624T229 626Q247 625 254 615T261 596Q261 589 252 549T232 470L222 433Q222 431 272 431H323Q330 424 330 420Q330 398 317 385H210L174 240Q135 80 135 68Q135 26 162 26Q197 26 230 60T283 144Q285 150 288 151T303 153H307Q322 153 322 145Q322 142 319 133Q314 117 301 95T267 48T216 6T155 -11Q125 -11 98 4T59 56Q57 64 57 83V101L92 241Q127 382 128 383Q128 385 77 385H26Z"/>
+          <path id="pytorch-pinned-dma-and-data-hazards-g1" d="M90 368Q84 378 76 380T40 385H18V431H24L43 430Q62 430 84 429T116 428Q206 428 221 431H229V385H215Q177 383 177 368Q177 367 221 239L265 113L339 328L333 345Q323 374 316 379Q308 384 278 385H258V431H264Q270 428 348 428Q439 428 454 431H461V385H452Q404 385 404 369Q404 366 418 324T449 234T481 143L496 100L537 219Q579 341 579 347Q579 363 564 373T530 385H522V431H529Q541 428 624 428Q692 428 698 431H703V385H697Q696 385 691 385T682 384Q635 377 619 334L559 161Q546 124 528 71Q508 12 503 1T487 -11H479Q460 -11 456 -4Q455 -3 407 133L361 267Q359 263 266 -4Q261 -11 243 -11H238Q225 -11 220 -3L90 368Z"/>
+          <path id="pytorch-pinned-dma-and-data-hazards-g2" d="M36 46H50Q89 46 97 60V68Q97 77 97 91T98 122T98 161T98 203Q98 234 98 269T98 328L97 351Q94 370 83 376T38 385H20V408Q20 431 22 431L32 432Q42 433 60 434T96 436Q112 437 131 438T160 441T171 442H174V373Q213 441 271 441H277Q322 441 343 419T364 373Q364 352 351 337T313 322Q288 322 276 338T263 372Q263 381 265 388T270 400T273 405Q271 407 250 401Q234 393 226 386Q179 341 179 207V154Q179 141 179 127T179 101T180 81T180 66V61Q181 59 183 57T188 54T193 51T200 49T207 48T216 47T225 47T235 46T245 46H276V0H267Q249 3 140 3Q37 3 28 0H20V46H36Z"/>
+          <path id="pytorch-pinned-dma-and-data-hazards-g3" d="M69 609Q69 637 87 653T131 669Q154 667 171 652T188 609Q188 579 171 564T129 549Q104 549 87 564T69 609ZM247 0Q232 3 143 3Q132 3 106 3T56 1L34 0H26V46H42Q70 46 91 49Q100 53 102 60T104 102V205V293Q104 345 102 359T88 378Q74 385 41 385H30V408Q30 431 32 431L42 432Q52 433 70 434T106 436Q123 437 142 438T171 441T182 442H185V62Q190 52 197 50T232 46H255V0H247Z"/>
+          <path id="pytorch-pinned-dma-and-data-hazards-g4" d="M27 422Q80 426 109 478T141 600V615H181V431H316V385H181V241Q182 116 182 100T189 68Q203 29 238 29Q282 29 292 100Q293 108 293 146V181H333V146V134Q333 57 291 17Q264 -10 221 -10Q187 -10 162 2T124 33T105 68T98 100Q97 107 97 248V385H18V422H27Z"/>
+          <path id="pytorch-pinned-dma-and-data-hazards-g5" d="M28 218Q28 273 48 318T98 391T163 433T229 448Q282 448 320 430T378 380T406 316T415 245Q415 238 408 231H126V216Q126 68 226 36Q246 30 270 30Q312 30 342 62Q359 79 369 104L379 128Q382 131 395 131H398Q415 131 415 121Q415 117 412 108Q393 53 349 21T250 -11Q155 -11 92 58T28 218ZM333 275Q322 403 238 411H236Q228 411 220 410T195 402T166 381T143 340T127 274V267H333V275Z"/>
+          <path id="pytorch-pinned-dma-and-data-hazards-g6" d="M83 616Q83 624 89 630T99 636Q107 636 253 568T543 431T687 361Q694 356 694 346T687 331Q685 329 395 192L107 56H101Q83 58 83 76Q83 77 83 79Q82 86 98 95Q117 105 248 167Q326 204 378 228L626 346L360 472Q291 505 200 548Q112 589 98 597T83 616ZM84 -118Q84 -108 99 -98H678Q694 -104 694 -118Q694 -130 679 -138H98Q84 -131 84 -118Z"/>
+          <path id="pytorch-pinned-dma-and-data-hazards-g7" d="M128 622Q121 629 117 631T101 634T58 637H25V683H36Q57 680 180 680Q315 680 324 683H335V637H302Q262 636 251 634T233 622L232 500V378H517V622Q510 629 506 631T490 634T447 637H414V683H425Q446 680 569 680Q704 680 713 683H724V637H691Q651 636 640 634T622 622V61Q628 51 639 49T691 46H724V0H713Q692 3 569 3Q434 3 425 0H414V46H447Q489 47 498 49T517 61V332H232V197L233 61Q239 51 250 49T302 46H335V0H324Q303 3 180 3Q45 3 36 0H25V46H58Q100 47 109 49T128 61V622Z"/>
+          <path id="pytorch-pinned-dma-and-data-hazards-g8" d="M109 429Q82 429 66 447T50 491Q50 562 103 614T235 666Q326 666 387 610T449 465Q449 422 429 383T381 315T301 241Q265 210 201 149L142 93L218 92Q375 92 385 97Q392 99 409 186V189H449V186Q448 183 436 95T421 3V0H50V19V31Q50 38 56 46T86 81Q115 113 136 137Q145 147 170 174T204 211T233 244T261 278T284 308T305 340T320 369T333 401T340 431T343 464Q343 527 309 573T212 619Q179 619 154 602T119 569T109 550Q109 549 114 549Q132 549 151 535T170 489Q170 464 154 447T109 429Z"/>
+          <path id="pytorch-pinned-dma-and-data-hazards-g9" d="M130 622Q123 629 119 631T103 634T60 637H27V683H228Q399 682 419 682T461 676Q504 667 546 641T626 573T685 470T708 336Q708 210 634 116T442 3Q429 1 228 0H27V46H60Q102 47 111 49T130 61V622ZM593 338Q593 439 571 501T493 602Q439 637 355 637H322H294Q238 637 234 628Q231 624 231 344Q231 62 232 59Q233 49 248 48T339 46H350Q456 46 515 95Q561 133 577 191T593 338Z"/>
+          <path id="pytorch-pinned-dma-and-data-hazards-g10" d="M0 -62V-25H499V-62H0Z"/>
+          <path id="pytorch-pinned-dma-and-data-hazards-g11" d="M376 495Q376 511 376 535T377 568Q377 613 367 624T316 637H298V660Q298 683 300 683L310 684Q320 685 339 686T376 688Q393 689 413 690T443 693T454 694H457V390Q457 84 458 81Q461 61 472 55T517 46H535V0Q533 0 459 -5T380 -11H373V44L365 37Q307 -11 235 -11Q158 -11 96 50T34 215Q34 315 97 378T244 442Q319 442 376 393V495ZM373 342Q328 405 260 405Q211 405 173 369Q146 341 139 305T131 211Q131 155 138 120T173 59Q203 26 251 26Q322 26 373 103V342Z"/>
+          <path id="pytorch-pinned-dma-and-data-hazards-g12" d="M28 214Q28 309 93 378T250 448Q340 448 405 380T471 215Q471 120 407 55T250 -10Q153 -10 91 57T28 214ZM250 30Q372 30 372 193V225V250Q372 272 371 288T364 326T348 362T317 390T268 410Q263 411 252 411Q222 411 195 399Q152 377 139 338T126 246V226Q126 130 145 91Q177 30 250 30Z"/>
+          <path id="pytorch-pinned-dma-and-data-hazards-g13" d="M41 46H55Q94 46 102 60V68Q102 77 102 91T102 122T103 161T103 203Q103 234 103 269T102 328V351Q99 370 88 376T43 385H25V408Q25 431 27 431L37 432Q47 433 65 434T102 436Q119 437 138 438T167 441T178 442H181V402Q181 364 182 364T187 369T199 384T218 402T247 421T285 437Q305 442 336 442Q450 438 463 329Q464 322 464 190V104Q464 66 466 59T477 49Q498 46 526 46H542V0H534L510 1Q487 2 460 2T422 3Q319 3 310 0H302V46H318Q379 46 379 62Q380 64 380 200Q379 335 378 343Q372 371 358 385T334 402T308 404Q263 404 229 370Q202 343 195 315T187 232V168V108Q187 78 188 68T191 55T200 49Q221 46 249 46H265V0H257L234 1Q210 2 183 2T145 3Q42 3 33 0H25V46H41Z"/>
+          <path id="pytorch-pinned-dma-and-data-hazards-g14" d="M137 305T115 305T78 320T63 359Q63 394 97 421T218 448Q291 448 336 416T396 340Q401 326 401 309T402 194V124Q402 76 407 58T428 40Q443 40 448 56T453 109V145H493V106Q492 66 490 59Q481 29 455 12T400 -6T353 12T329 54V58L327 55Q325 52 322 49T314 40T302 29T287 17T269 6T247 -2T221 -8T190 -11Q130 -11 82 20T34 107Q34 128 41 147T68 188T116 225T194 253T304 268H318V290Q318 324 312 340Q290 411 215 411Q197 411 181 410T156 406T148 403Q170 388 170 359Q170 334 154 320ZM126 106Q126 75 150 51T209 26Q247 26 276 49T315 109Q317 116 318 175Q318 233 317 233Q309 233 296 232T251 223T193 203T147 166T126 106Z"/>
+        </defs>
+
+  <!-- Opaque Warm Alabaster background -->
+  <rect x="0" y="0" width="960" height="600" rx="8" fill="#faf9f5"/>
+
+  <!-- Top Zone: DMA Transfer Paths -->
+  <rect x="32" y="24" width="896" height="236" rx="8" fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.12"/>
+  <rect x="44" y="28" width="236" height="16" rx="2" fill="#faf9f5"/>
+  <text x="52" y="40" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" letter-spacing="0.14em">DMA TRANSFER PATHS · H2D COMPARISON</text>
+
+  <!-- Bottom Zone: Async Data Hazards -->
+  <rect x="32" y="276" width="896" height="248" rx="8" fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.12"/>
+  <rect x="44" y="280" width="268" height="16" rx="2" fill="#faf9f5"/>
+  <text x="52" y="292" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" letter-spacing="0.14em">ASYNC DATA HAZARDS · CUDA EVENT FENCES</text>
+
+  <!-- Two inner panels in Bottom Zone -->
+  <rect x="48" y="308" width="420" height="200" rx="6" fill="#faf9f5" stroke="#d4cfc4" stroke-width="1"/>
+  <rect x="492" y="308" width="420" height="200" rx="6" fill="#faf9f5" stroke="#d4cfc4" stroke-width="1"/>
+
+  <!-- ARROWS (drawn BEFORE nodes) -->
+  <!-- Path A: Pageable -> Staging -> GPU -->
+  <line x1="224" y1="92" x2="344" y2="92" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#pytorch-pinned-dma-and-data-hazards-arrow)"/>
+  <rect x="236" y="68" width="96" height="16" rx="2" fill="#faf9f5"/>
+  <text x="284" y="79" fill="#6b675e" font-size="8" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">CPU COPY</text>
+
+  <line x1="528" y1="92" x2="648" y2="92" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#pytorch-pinned-dma-and-data-hazards-arrow)"/>
+  <rect x="544" y="68" width="88" height="16" rx="2" fill="#faf9f5"/>
+  <text x="588" y="79" fill="#6b675e" font-size="8" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PCIE DMA</text>
+
+  <!-- Path B: Pinned -> GPU (Direct) -->
+  <line x1="224" y1="200" x2="648" y2="200" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#pytorch-pinned-dma-and-data-hazards-arrow-accent)"/>
+  <rect x="336" y="176" width="200" height="16" rx="2" fill="#faf9f5"/>
+  <text x="436" y="187" fill="#a64b2c" font-size="8" font-weight="600" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">DIRECT DMA (ZERO STAGING)</text>
+
+  <!-- NODES: Top Zone -->
+  <!-- Row A: Pageable Path -->
+  <!-- Node A1: Pageable RAM -->
+  <rect x="56" y="60" width="168" height="64" rx="6" fill="#faf9f5"/>
+  <rect x="56" y="60" width="168" height="64" rx="6" fill="#4e4b45" stroke="#6b675e" stroke-width="1" fill-opacity="0.10"/>
+  <rect x="64" y="68" width="52" height="12" rx="2" fill="none" stroke="#6b675e" stroke-width="0.8" stroke-opacity="0.45"/>
+  <text x="90" y="77" fill="#6b675e" font-size="7" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">PAGEABLE</text>
+  <text x="140" y="98" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" text-anchor="middle">Host Pageable RAM</text>
+  <text x="140" y="114" fill="#4e4b45" font-size="9" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle">MMU virtual · swappable</text>
+
+  <!-- Node A2: Staging Buffer -->
+  <rect x="348" y="60" width="180" height="64" rx="6" fill="#faf9f5"/>
+  <rect x="348" y="60" width="180" height="64" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.05"/>
+  <rect x="356" y="68" width="52" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.45"/>
+  <text x="382" y="77" fill="#4e4b45" font-size="7" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">STAGING</text>
+  <text x="438" y="98" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" text-anchor="middle">Pinned Staging Buf</text>
+  <text x="438" y="114" fill="#4e4b45" font-size="9" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle">Driver temp · sync copy</text>
+
+  <!-- Node A3: GPU VRAM (Row A) -->
+  <rect x="652" y="60" width="136" height="64" rx="6" fill="#faf9f5"/>
+  <rect x="652" y="60" width="136" height="64" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <rect x="660" y="68" width="40" height="12" rx="2" fill="none" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.35"/>
+  <text x="680" y="77" fill="#4e4b45" font-size="7" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DEVICE</text>
+  <text x="720" y="98" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" text-anchor="middle">GPU VRAM</text>
+  <text x="720" y="114" fill="#4e4b45" font-size="9" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle">Device HBM</text>
+
+  <!-- Row A Outcome Note -->
+  <rect x="804" y="68" width="108" height="48" rx="4" fill="#1f1e1c" stroke="#1f1e1c" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.03" stroke-opacity="0.20"/>
+  <text x="858" y="88" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" text-anchor="middle">Host Blocks</text>
+  <text x="858" y="104" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle">No overlap</text>
+
+  <!-- Subtle divider between Row A and Row B -->
+  <line x1="56" y1="148" x2="912" y2="148" stroke="#1f1e1c" stroke-width="0.8" stroke-dasharray="3,3" stroke-opacity="0.10"/>
+
+  <!-- Row B: Pinned Path (Focal) -->
+  <!-- Node B1: Pinned RAM -->
+  <rect x="56" y="168" width="168" height="64" rx="6" fill="#faf9f5"/>
+  <rect x="56" y="168" width="168" height="64" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+  <rect x="64" y="176" width="44" height="12" rx="2" fill="none" stroke="#a64b2c" stroke-width="0.8" stroke-opacity="0.50"/>
+  <text x="86" y="185" fill="#a64b2c" font-size="7" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">PINNED</text>
+  <text x="140" y="206" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" text-anchor="middle">Host Pinned RAM</text>
+  <text x="140" y="222" fill="#4e4b45" font-size="9" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle">cudaHostAlloc · locked</text>
+
+  <!-- Node B2: GPU VRAM (Row B) -->
+  <rect x="652" y="168" width="136" height="64" rx="6" fill="#faf9f5"/>
+  <rect x="652" y="168" width="136" height="64" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <rect x="660" y="176" width="40" height="12" rx="2" fill="none" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.35"/>
+  <text x="680" y="185" fill="#4e4b45" font-size="7" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DEVICE</text>
+  <text x="720" y="206" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" text-anchor="middle">GPU VRAM</text>
+  <text x="720" y="222" fill="#4e4b45" font-size="9" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle">Device HBM</text>
+
+  <!-- Row B Outcome Note -->
+  <rect x="804" y="176" width="108" height="48" rx="4" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.06"/>
+  <text x="858" y="196" fill="#2b4c7e" font-size="11" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" text-anchor="middle">Async Return</text>
+  <text x="858" y="212" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle">Overlaps SM</text>
+
+  <!-- BOTTOM LEFT PANEL: H2D Write Hazard (WAR) -->
+  <text x="64" y="328" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif">H2D Write Hazard (WAR)</text>
+  <text x="452" y="328" fill="#6b675e" font-size="8" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="end">NON_BLOCKING + PINNED</text>
+  <line x1="64" y1="336" x2="452" y2="336" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.10"/>
+
+  <!-- Left panel tracks -->
+  <text x="64" y="368" fill="#4e4b45" font-size="9" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace">CPU</text>
+  <text x="64" y="424" fill="#4e4b45" font-size="9" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace">DMA</text>
+
+  <!-- Track baselines -->
+  <line x1="104" y1="364" x2="452" y2="364" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.12"/>
+  <line x1="104" y1="420" x2="452" y2="420" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.12"/>
+
+  <!-- Left panel bars -->
+  <!-- CPU Submit -->
+  <rect x="108" y="352" width="52" height="24" rx="4" fill="#f2efe7" stroke="#4e4b45" stroke-width="1"/>
+  <text x="134" y="367" fill="#1f1e1c" font-size="8.5" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle">Submit</text>
+
+  <!-- DMA Read window -->
+  <rect x="136" y="408" width="184" height="24" rx="4" fill="#4e4b45" stroke="#4e4b45" stroke-width="1" fill-opacity="0.14"/>
+  <text x="228" y="423" fill="#1f1e1c" font-size="9" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle">DMA reads pinned_buf</text>
+
+  <!-- Unsafe CPU Overwrite -->
+  <rect x="176" y="352" width="128" height="24" rx="4" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" stroke-dasharray="4,3" fill-opacity="0.12"/>
+  <text x="240" y="367" fill="#a64b2c" font-size="8.5" font-weight="600" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle">Unsafe Overwrite</text>
+
+  <!-- Event Fence (Left) -->
+  <line x1="328" y1="344" x2="328" y2="444" stroke="#2b4c7e" stroke-width="1.4" stroke-dasharray="4,3"/>
+  <circle cx="328" cy="420" r="4" fill="#2b4c7e"/>
+  <rect x="284" y="448" width="112" height="14" rx="2" fill="#faf9f5"/>
+  <text x="340" y="458" fill="#2b4c7e" font-size="8" font-weight="600" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle">h2d_done.sync()</text>
+
+  <!-- Safe Reuse -->
+  <rect x="340" y="352" width="108" height="24" rx="4" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.08"/>
+  <text x="394" y="367" fill="#2b4c7e" font-size="8.5" font-weight="600" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle">Safe Reuse</text>
+
+  <!-- Left panel TeX safety rule -->
+  <text x="64" y="492" fill="#4e4b45" font-size="9" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace">Safe write rule:</text>
+  <g transform="translate(167.599,491.543) scale(0.0115,-0.0115)" fill="#1f1e1c" stroke="none"><use href="#pytorch-pinned-dma-and-data-hazards-g0"/><g transform="translate(394,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#pytorch-pinned-dma-and-data-hazards-g1"/><use href="#pytorch-pinned-dma-and-data-hazards-g2" transform="translate(722,0)"/><use href="#pytorch-pinned-dma-and-data-hazards-g3" transform="translate(1114,0)"/><use href="#pytorch-pinned-dma-and-data-hazards-g4" transform="translate(1392,0)"/><use href="#pytorch-pinned-dma-and-data-hazards-g5" transform="translate(1781,0)"/></g><g transform="translate(2295.1,0)"><use href="#pytorch-pinned-dma-and-data-hazards-g6"/></g><g transform="translate(3350.9,0)"><use href="#pytorch-pinned-dma-and-data-hazards-g0"/><g transform="translate(394,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#pytorch-pinned-dma-and-data-hazards-g7"/><use href="#pytorch-pinned-dma-and-data-hazards-g8" transform="translate(750,0)"/><use href="#pytorch-pinned-dma-and-data-hazards-g9" transform="translate(1250,0)"/><use href="#pytorch-pinned-dma-and-data-hazards-g10" transform="translate(2014,0)"/><use href="#pytorch-pinned-dma-and-data-hazards-g11" transform="translate(2514,0)"/><use href="#pytorch-pinned-dma-and-data-hazards-g12" transform="translate(3070,0)"/><use href="#pytorch-pinned-dma-and-data-hazards-g13" transform="translate(3570,0)"/><use href="#pytorch-pinned-dma-and-data-hazards-g5" transform="translate(4126,0)"/></g></g></g>
+
+  <!-- BOTTOM RIGHT PANEL: D2H Read Hazard (RAW) -->
+  <text x="508" y="328" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif">D2H Read Hazard (RAW)</text>
+  <text x="896" y="328" fill="#6b675e" font-size="8" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="end">NON_BLOCKING + PINNED</text>
+  <line x1="508" y1="336" x2="896" y2="336" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.10"/>
+
+  <!-- Right panel tracks -->
+  <text x="508" y="368" fill="#4e4b45" font-size="9" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace">DMA</text>
+  <text x="508" y="424" fill="#4e4b45" font-size="9" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace">CPU</text>
+
+  <!-- Track baselines -->
+  <line x1="548" y1="364" x2="896" y2="364" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.12"/>
+  <line x1="548" y1="420" x2="896" y2="420" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.12"/>
+
+  <!-- Right panel bars -->
+  <!-- CPU Submit -->
+  <rect x="552" y="408" width="52" height="24" rx="4" fill="#f2efe7" stroke="#4e4b45" stroke-width="1"/>
+  <text x="578" y="423" fill="#1f1e1c" font-size="8.5" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle">Submit</text>
+
+  <!-- DMA Write window -->
+  <rect x="580" y="352" width="184" height="24" rx="4" fill="#4e4b45" stroke="#4e4b45" stroke-width="1" fill-opacity="0.14"/>
+  <text x="672" y="367" fill="#1f1e1c" font-size="9" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle">DMA writes pinned_buf</text>
+
+  <!-- Unsafe CPU Read -->
+  <rect x="620" y="408" width="128" height="24" rx="4" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" stroke-dasharray="4,3" fill-opacity="0.12"/>
+  <text x="684" y="423" fill="#a64b2c" font-size="8.5" font-weight="600" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle">Unsafe CPU Read</text>
+
+  <!-- Event Fence (Right) -->
+  <line x1="772" y1="344" x2="772" y2="444" stroke="#2b4c7e" stroke-width="1.4" stroke-dasharray="4,3"/>
+  <circle cx="772" cy="364" r="4" fill="#2b4c7e"/>
+  <rect x="728" y="448" width="112" height="14" rx="2" fill="#faf9f5"/>
+  <text x="784" y="458" fill="#2b4c7e" font-size="8" font-weight="600" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle">d2h_done.sync()</text>
+
+  <!-- Safe Read -->
+  <rect x="784" y="408" width="108" height="24" rx="4" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.08"/>
+  <text x="838" y="423" fill="#2b4c7e" font-size="8.5" font-weight="600" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" text-anchor="middle">Safe Read</text>
+
+  <!-- Right panel TeX safety rule -->
+  <text x="508" y="492" fill="#4e4b45" font-size="9" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace">Safe read rule:</text>
+  <g transform="translate(604.952,491.543) scale(0.0115,-0.0115)" fill="#1f1e1c" stroke="none"><use href="#pytorch-pinned-dma-and-data-hazards-g0"/><g transform="translate(394,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#pytorch-pinned-dma-and-data-hazards-g2"/><use href="#pytorch-pinned-dma-and-data-hazards-g5" transform="translate(392,0)"/><use href="#pytorch-pinned-dma-and-data-hazards-g14" transform="translate(836,0)"/><use href="#pytorch-pinned-dma-and-data-hazards-g11" transform="translate(1336,0)"/></g><g transform="translate(2059.6,0)"><use href="#pytorch-pinned-dma-and-data-hazards-g6"/></g><g transform="translate(3115.4,0)"><use href="#pytorch-pinned-dma-and-data-hazards-g0"/><g transform="translate(394,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#pytorch-pinned-dma-and-data-hazards-g9"/><use href="#pytorch-pinned-dma-and-data-hazards-g8" transform="translate(764,0)"/><use href="#pytorch-pinned-dma-and-data-hazards-g7" transform="translate(1264,0)"/><use href="#pytorch-pinned-dma-and-data-hazards-g10" transform="translate(2014,0)"/><use href="#pytorch-pinned-dma-and-data-hazards-g11" transform="translate(2514,0)"/><use href="#pytorch-pinned-dma-and-data-hazards-g12" transform="translate(3070,0)"/><use href="#pytorch-pinned-dma-and-data-hazards-g13" transform="translate(3570,0)"/><use href="#pytorch-pinned-dma-and-data-hazards-g5" transform="translate(4126,0)"/></g></g></g>
+
+  <!-- LEGEND STRIP -->
+  <line x1="32" y1="544" x2="928" y2="544" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.12"/>
+  <text x="32" y="572" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
+
+  <rect x="116" y="562" width="16" height="12" rx="2" fill="#4e4b45" stroke="#4e4b45" stroke-width="1" fill-opacity="0.14"/>
+  <text x="140" y="572" fill="#4e4b45" font-size="9" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace">Staging / DMA Transfer</text>
+
+  <rect x="320" y="562" width="16" height="12" rx="2" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.10"/>
+  <text x="344" y="572" fill="#4e4b45" font-size="9" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace">Pinned Direct DMA / Hazard Window</text>
+
+  <line x1="600" y1="568" x2="624" y2="568" stroke="#2b4c7e" stroke-width="1.4" stroke-dasharray="4,3"/>
+  <text x="632" y="572" fill="#4e4b45" font-size="9" font-family="'Geist Mono', Menlo, Consolas, ui-monospace, monospace">CUDA Event Sync Fence (Safe Access)</text>
+</svg>
