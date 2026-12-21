@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 648" width="960" height="648" xmlns="http://www.w3.org/2000/svg"
+           role="img" aria-labelledby="pytorch-multistream-allocator-stashing-title pytorch-multistream-allocator-stashing-desc" id="pytorch-multistream-allocator-stashing-root">
+        <title id="pytorch-multistream-allocator-stashing-title">Multi-Stream Allocator: record_stream vs CPU-Side Stashing</title>
+        <desc id="pytorch-multistream-allocator-stashing-desc">Side-by-side timeline comparing legacy record_stream delayed physical reclamation causing active minus allocated memory bloat against PyTorch 2.8 PR 150398 CPU-side stashing with wait_event enabling instant host logical reuse bounded to W layers.</desc>
+        <defs>
+      <style>#pytorch-multistream-allocator-stashing-root { --paper: #faf9f5;
+      --paper-2: #f2efe7;
+      --ink: #1f1e1c;
+      --muted: #4e4b45;
+      --soft: #6b675e;
+      --rule: rgba(31,30,28,0.12);
+      --rule-solid: #d4cfc4;
+      --accent: #a64b2c;
+      --accent-tint: rgba(166,75,44,0.08);
+      --link: #2b4c7e;
+      --font-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+      --font-sans: 'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+      --font-mono: 'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace; }
+      #pytorch-multistream-allocator-stashing-root { font-family: var(--font-sans); color: var(--ink); }
+      #pytorch-multistream-allocator-stashing-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#pytorch-multistream-allocator-stashing-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="pytorch-multistream-allocator-stashing-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+          </marker>
+          <marker id="pytorch-multistream-allocator-stashing-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+          </marker>
+          <marker id="pytorch-multistream-allocator-stashing-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+          </marker>
+        
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="pytorch-multistream-allocator-stashing-g0" d="M137 305T115 305T78 320T63 359Q63 394 97 421T218 448Q291 448 336 416T396 340Q401 326 401 309T402 194V124Q402 76 407 58T428 40Q443 40 448 56T453 109V145H493V106Q492 66 490 59Q481 29 455 12T400 -6T353 12T329 54V58L327 55Q325 52 322 49T314 40T302 29T287 17T269 6T247 -2T221 -8T190 -11Q130 -11 82 20T34 107Q34 128 41 147T68 188T116 225T194 253T304 268H318V290Q318 324 312 340Q290 411 215 411Q197 411 181 410T156 406T148 403Q170 388 170 359Q170 334 154 320ZM126 106Q126 75 150 51T209 26Q247 26 276 49T315 109Q317 116 318 175Q318 233 317 233Q309 233 296 232T251 223T193 203T147 166T126 106Z"/>
+          <path id="pytorch-multistream-allocator-stashing-g1" d="M370 305T349 305T313 320T297 358Q297 381 312 396Q317 401 317 402T307 404Q281 408 258 408Q209 408 178 376Q131 329 131 219Q131 137 162 90Q203 29 272 29Q313 29 338 55T374 117Q376 125 379 127T395 129H409Q415 123 415 120Q415 116 411 104T395 71T366 33T318 2T249 -11Q163 -11 99 53T34 214Q34 318 99 383T250 448T370 421T404 357Q404 334 387 320Z"/>
+          <path id="pytorch-multistream-allocator-stashing-g2" d="M27 422Q80 426 109 478T141 600V615H181V431H316V385H181V241Q182 116 182 100T189 68Q203 29 238 29Q282 29 292 100Q293 108 293 146V181H333V146V134Q333 57 291 17Q264 -10 221 -10Q187 -10 162 2T124 33T105 68T98 100Q97 107 97 248V385H18V422H27Z"/>
+          <path id="pytorch-multistream-allocator-stashing-g3" d="M69 609Q69 637 87 653T131 669Q154 667 171 652T188 609Q188 579 171 564T129 549Q104 549 87 564T69 609ZM247 0Q232 3 143 3Q132 3 106 3T56 1L34 0H26V46H42Q70 46 91 49Q100 53 102 60T104 102V205V293Q104 345 102 359T88 378Q74 385 41 385H30V408Q30 431 32 431L42 432Q52 433 70 434T106 436Q123 437 142 438T171 441T182 442H185V62Q190 52 197 50T232 46H255V0H247Z"/>
+          <path id="pytorch-multistream-allocator-stashing-g4" d="M338 431Q344 429 422 429Q479 429 503 431H508V385H497Q439 381 423 345Q421 341 356 172T288 -2Q283 -11 263 -11Q244 -11 239 -2Q99 359 98 364Q93 378 82 381T43 385H19V431H25L33 430Q41 430 53 430T79 430T104 429T122 428Q217 428 232 431H240V385H226Q187 384 184 370Q184 366 235 234L286 102L377 341V349Q377 363 367 372T349 383T335 385H331V431H338Z"/>
+          <path id="pytorch-multistream-allocator-stashing-g5" d="M28 218Q28 273 48 318T98 391T163 433T229 448Q282 448 320 430T378 380T406 316T415 245Q415 238 408 231H126V216Q126 68 226 36Q246 30 270 30Q312 30 342 62Q359 79 369 104L379 128Q382 131 395 131H398Q415 131 415 121Q415 117 412 108Q393 53 349 21T250 -11Q155 -11 92 58T28 218ZM333 275Q322 403 238 411H236Q228 411 220 410T195 402T166 381T143 340T127 274V267H333V275Z"/>
+          <path id="pytorch-multistream-allocator-stashing-g6" d="M84 237T84 250T98 270H679Q694 262 694 250T679 230H98Q84 237 84 250Z"/>
+          <path id="pytorch-multistream-allocator-stashing-g7" d="M42 46H56Q95 46 103 60V68Q103 77 103 91T103 124T104 167T104 217T104 272T104 329Q104 366 104 407T104 482T104 542T103 586T103 603Q100 622 89 628T44 637H26V660Q26 683 28 683L38 684Q48 685 67 686T104 688Q121 689 141 690T171 693T182 694H185V379Q185 62 186 60Q190 52 198 49Q219 46 247 46H263V0H255L232 1Q209 2 183 2T145 3T107 3T57 1L34 0H26V46H42Z"/>
+          <path id="pytorch-multistream-allocator-stashing-g8" d="M28 214Q28 309 93 378T250 448Q340 448 405 380T471 215Q471 120 407 55T250 -10Q153 -10 91 57T28 214ZM250 30Q372 30 372 193V225V250Q372 272 371 288T364 326T348 362T317 390T268 410Q263 411 252 411Q222 411 195 399Q152 377 139 338T126 246V226Q126 130 145 91Q177 30 250 30Z"/>
+          <path id="pytorch-multistream-allocator-stashing-g9" d="M376 495Q376 511 376 535T377 568Q377 613 367 624T316 637H298V660Q298 683 300 683L310 684Q320 685 339 686T376 688Q393 689 413 690T443 693T454 694H457V390Q457 84 458 81Q461 61 472 55T517 46H535V0Q533 0 459 -5T380 -11H373V44L365 37Q307 -11 235 -11Q158 -11 96 50T34 215Q34 315 97 378T244 442Q319 442 376 393V495ZM373 342Q328 405 260 405Q211 405 173 369Q146 341 139 305T131 211Q131 155 138 120T173 59Q203 26 251 26Q322 26 373 103V342Z"/>
+          <path id="pytorch-multistream-allocator-stashing-g10" d="M55 539T55 547T60 561T74 567Q81 567 207 498Q297 449 365 412Q633 265 636 261Q639 255 639 250Q639 241 626 232Q614 224 365 88Q83 -65 79 -66Q76 -67 73 -67Q65 -67 60 -61T55 -47Q55 -39 61 -33Q62 -33 95 -15T193 39T320 109L321 110H322L323 111H324L325 112L326 113H327L329 114H330L331 115H332L333 116L334 117H335L336 118H337L338 119H339L340 120L341 121H342L343 122H344L345 123H346L347 124L348 125H349L351 126H352L353 127H354L355 128L356 129H357L358 130H359L360 131H361L362 132L363 133H364L365 134H366L367 135H368L369 136H370L371 137L372 138H373L374 139H375L376 140L378 141L576 251Q63 530 62 533Q55 539 55 547ZM360 539T360 547T365 561T379 567Q386 567 512 498Q602 449 670 412Q938 265 941 261Q944 255 944 250Q944 241 931 232Q919 224 670 88Q388 -65 384 -66Q381 -67 378 -67Q370 -67 365 -61T360 -47Q360 -39 366 -33Q367 -33 400 -15T498 39T625 109L626 110H627L628 111H629L630 112L631 113H632L634 114H635L636 115H637L638 116L639 117H640L641 118H642L643 119H644L645 120L646 121H647L648 122H649L650 123H651L652 124L653 125H654L656 126H657L658 127H659L660 128L661 129H662L663 130H664L665 131H666L667 132L668 133H669L670 134H671L672 135H673L674 136H675L676 137L677 138H678L679 139H680L681 140L683 141L881 251Q368 530 367 533Q360 539 360 547Z"/>
+          <path id="pytorch-multistream-allocator-stashing-g11" d="M96 585Q152 666 249 666Q297 666 345 640T423 548Q460 465 460 320Q460 165 417 83Q397 41 362 16T301 -15T250 -22Q224 -22 198 -16T137 16T82 83Q39 165 39 320Q39 494 96 585ZM321 597Q291 629 250 629Q208 629 178 597Q153 571 145 525T137 333Q137 175 145 125T181 46Q209 16 250 16Q290 16 318 46Q347 76 354 130T362 333Q362 478 354 524T321 597Z"/>
+          <path id="pytorch-multistream-allocator-stashing-g12" d="M55 507Q55 590 112 647T243 704H257Q342 704 405 641L426 672Q431 679 436 687T446 700L449 704Q450 704 453 704T459 705H463Q466 705 472 699V462L466 456H448Q437 456 435 459T430 479Q413 605 329 646Q292 662 254 662Q201 662 168 626T135 542Q135 508 152 480T200 435Q210 431 286 412T370 389Q427 367 463 314T500 191Q500 110 448 45T301 -21Q245 -21 201 -4T140 27L122 41Q118 36 107 21T87 -7T78 -21Q76 -22 68 -22H64Q61 -22 55 -16V101Q55 220 56 222Q58 227 76 227H89Q95 221 95 214Q95 182 105 151T139 90T205 42T305 24Q352 24 386 62T420 155Q420 198 398 233T340 281Q284 295 266 300Q261 301 239 306T206 314T174 325T141 343T112 367T85 402Q55 451 55 507Z"/>
+          <path id="pytorch-multistream-allocator-stashing-g13" d="M295 316Q295 356 268 385T190 414Q154 414 128 401Q98 382 98 349Q97 344 98 336T114 312T157 287Q175 282 201 278T245 269T277 256Q294 248 310 236T342 195T359 133Q359 71 321 31T198 -10H190Q138 -10 94 26L86 19L77 10Q71 4 65 -1L54 -11H46H42Q39 -11 33 -5V74V132Q33 153 35 157T45 162H54Q66 162 70 158T75 146T82 119T101 77Q136 26 198 26Q295 26 295 104Q295 133 277 151Q257 175 194 187T111 210Q75 227 54 256T33 318Q33 357 50 384T93 424T143 442T187 447H198Q238 447 268 432L283 424L292 431Q302 440 314 448H322H326Q329 448 335 442V310L329 304H301Q295 310 295 316Z"/>
+          <path id="pytorch-multistream-allocator-stashing-g14" d="M41 46H55Q94 46 102 60V68Q102 77 102 91T102 124T102 167T103 217T103 272T103 329Q103 366 103 407T103 482T102 542T102 586T102 603Q99 622 88 628T43 637H25V660Q25 683 27 683L37 684Q47 685 66 686T103 688Q120 689 140 690T170 693T181 694H184V367Q244 442 328 442Q451 442 463 329Q464 322 464 190V104Q464 66 466 59T477 49Q498 46 526 46H542V0H534L510 1Q487 2 460 2T422 3Q319 3 310 0H302V46H318Q379 46 379 62Q380 64 380 200Q379 335 378 343Q372 371 358 385T334 402T308 404Q263 404 229 370Q202 343 195 315T187 232V168V108Q187 78 188 68T191 55T200 49Q221 46 249 46H265V0H257L234 1Q210 2 183 2T145 3Q42 3 33 0H25V46H41Z"/>
+          <path id="pytorch-multistream-allocator-stashing-g15" d="M674 636Q682 636 688 630T694 615T687 601Q686 600 417 472L151 346L399 228Q687 92 691 87Q694 81 694 76Q694 58 676 56H670L382 192Q92 329 90 331Q83 336 83 348Q84 359 96 365Q104 369 382 500T665 634Q669 636 674 636ZM84 -118Q84 -108 99 -98H678Q694 -104 694 -118Q694 -130 679 -138H98Q84 -131 84 -118Z"/>
+          <path id="pytorch-multistream-allocator-stashing-g16" d="M436 683Q450 683 486 682T553 680Q604 680 638 681T677 682Q695 682 695 674Q695 670 692 659Q687 641 683 639T661 637Q636 636 621 632T600 624T597 615Q597 603 613 377T629 138L631 141Q633 144 637 151T649 170T666 200T690 241T720 295T759 362Q863 546 877 572T892 604Q892 619 873 628T831 637Q817 637 817 647Q817 650 819 660Q823 676 825 679T839 682Q842 682 856 682T895 682T949 681Q1015 681 1034 683Q1048 683 1048 672Q1048 666 1045 655T1038 640T1028 637Q1006 637 988 631T958 617T939 600T927 584L923 578L754 282Q586 -14 585 -15Q579 -22 561 -22Q546 -22 542 -17Q539 -14 523 229T506 480L494 462Q472 425 366 239Q222 -13 220 -15T215 -19Q210 -22 197 -22Q178 -22 176 -15Q176 -12 154 304T131 622Q129 631 121 633T82 637H58Q51 644 51 648Q52 671 64 683H76Q118 680 176 680Q301 680 313 683H323Q329 677 329 674T327 656Q322 641 318 637H297Q236 634 232 620Q262 160 266 136L501 550L499 587Q496 629 489 632Q483 636 447 637Q428 637 422 639T416 648Q416 650 418 660Q419 664 420 669T421 676T424 680T428 682T436 683Z"/>
+          <path id="pytorch-multistream-allocator-stashing-g17" d="M69 -66Q91 -66 104 -80T118 -116Q118 -134 109 -145T91 -160Q84 -163 97 -166Q104 -168 111 -168Q131 -168 148 -159T175 -138T197 -106T213 -75T225 -43L242 0L170 183Q150 233 125 297Q101 358 96 368T80 381Q79 382 78 382Q66 385 34 385H19V431H26L46 430Q65 430 88 429T122 428Q129 428 142 428T171 429T200 430T224 430L233 431H241V385H232Q183 385 185 366L286 112Q286 113 332 227L376 341V350Q376 365 366 373T348 383T334 385H331V431H337H344Q351 431 361 431T382 430T405 429T422 429Q477 429 503 431H508V385H497Q441 380 422 345Q420 343 378 235T289 9T227 -131Q180 -204 113 -204Q69 -204 44 -177T19 -116Q19 -89 35 -78T69 -66Z"/>
+          <path id="pytorch-multistream-allocator-stashing-g18" d="M36 46H50Q89 46 97 60V68Q97 77 97 91T98 122T98 161T98 203Q98 234 98 269T98 328L97 351Q94 370 83 376T38 385H20V408Q20 431 22 431L32 432Q42 433 60 434T96 436Q112 437 131 438T160 441T171 442H174V373Q213 441 271 441H277Q322 441 343 419T364 373Q364 352 351 337T313 322Q288 322 276 338T263 372Q263 381 265 388T270 400T273 405Q271 407 250 401Q234 393 226 386Q179 341 179 207V154Q179 141 179 127T179 101T180 81T180 66V61Q181 59 183 57T188 54T193 51T200 49T207 48T216 47T225 47T235 46T245 46H276V0H267Q249 3 140 3Q37 3 28 0H20V46H36Z"/>
+          <path id="pytorch-multistream-allocator-stashing-g19" d="M55 319Q55 360 72 393T114 444T163 472T205 482Q207 482 213 482T223 483Q262 483 296 468T393 413L443 381Q502 346 553 346Q609 346 649 375T694 454Q694 465 698 474T708 483Q722 483 722 452Q722 386 675 338T555 289Q514 289 468 310T388 357T308 404T224 426Q164 426 125 393T83 318Q81 289 69 289Q55 289 55 319ZM55 85Q55 126 72 159T114 210T163 238T205 248Q207 248 213 248T223 249Q262 249 296 234T393 179L443 147Q502 112 553 112Q609 112 649 141T694 220Q694 249 708 249T722 217Q722 153 675 104T555 55Q514 55 468 76T388 123T308 170T224 192Q164 192 125 159T83 84Q80 55 69 55Q55 55 55 85Z"/>
+        </defs>
+
+        <!-- Opaque Warm Alabaster background -->
+        <rect x="0" y="0" width="960" height="648" rx="8" fill="#faf9f5"/>
+
+        <!-- TOP ZONE: Path A Legacy record_stream() -->
+        <rect x="32" y="24" width="896" height="264" rx="8" fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.12"/>
+        <rect x="44" y="28" width="444" height="16" rx="2" fill="#faf9f5"/>
+        <text x="52" y="40" fill="#a64b2c" font-size="8" font-weight="600"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.14em">PATH A · LEGACY RECORD_STREAM() — DELAYED PHYSICAL RECLAIM</text>
+
+        <!-- Path A lane dividers & labels -->
+        <line x1="168" y1="52" x2="168" y2="276" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.12"/>
+        <line x1="44" y1="116" x2="716" y2="116" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.08"/>
+        <line x1="44" y1="208" x2="716" y2="208" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.08"/>
+
+        <text x="48" y="84" fill="#1f1e1c" font-size="11.5" font-weight="600"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">Host Dispatch</text>
+        <text x="48" y="100" fill="#6b675e" font-size="8.5"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">CPU timeline</text>
+
+        <text x="48" y="150" fill="#1f1e1c" font-size="11.5" font-weight="600"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">Allocator Pool</text>
+        <text x="48" y="166" fill="#6b675e" font-size="8.5"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">compute_stream</text>
+
+        <text x="48" y="238" fill="#1f1e1c" font-size="11.5" font-weight="600"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">D2H Stream</text>
+        <text x="48" y="254" fill="#6b675e" font-size="8.5"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">GPU DMA engine</text>
+
+        <!-- BOTTOM ZONE: Path B PyTorch 2.8 CPU-Side Stashing -->
+        <rect x="32" y="308" width="896" height="272" rx="8" fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.12"/>
+        <rect x="44" y="312" width="496" height="16" rx="2" fill="#faf9f5"/>
+        <text x="52" y="324" fill="#2b4c7e" font-size="8" font-weight="600"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.14em">PATH B · PYTORCH 2.8 (PR #150398) CPU-SIDE STASHING + WAIT_EVENT()</text>
+
+        <!-- Path B lane dividers & labels -->
+        <line x1="168" y1="336" x2="168" y2="568" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.12"/>
+        <line x1="44" y1="400" x2="716" y2="400" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.08"/>
+        <line x1="44" y1="492" x2="716" y2="492" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.08"/>
+
+        <text x="48" y="368" fill="#1f1e1c" font-size="11.5" font-weight="600"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">Host Dispatch</text>
+        <text x="48" y="384" fill="#6b675e" font-size="8.5"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">CPU timeline</text>
+
+        <text x="48" y="434" fill="#1f1e1c" font-size="11.5" font-weight="600"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">Allocator Pool</text>
+        <text x="48" y="450" fill="#6b675e" font-size="8.5"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">compute_stream</text>
+
+        <text x="48" y="524" fill="#1f1e1c" font-size="11.5" font-weight="600"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">GPU Exec Order</text>
+        <text x="48" y="540" fill="#6b675e" font-size="8.5"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Stream barrier</text>
+
+        <!-- ARROWS (drawn BEFORE boxes; strictly orthogonal, 8px label gaps) -->
+        <!-- Path A: DMA physically finishes -> triggers Block A free in Allocator -->
+        <path d="M 608,240 H 656 Q 664,240 664,232 V 166" fill="none" stroke="#a64b2c" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#pytorch-multistream-allocator-stashing-arrow-accent)"/>
+        <rect x="596" y="192" width="60" height="14" rx="2" fill="#faf9f5"/>
+        <text x="626" y="202" fill="#a64b2c" font-size="7.5" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.06em">DMA DONE</text>
+
+        <!-- Path B: Host wait_event + drop ref -> instant logical reuse in Allocator -->
+        <line x1="496" y1="384" x2="496" y2="418" stroke="#2b4c7e" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#pytorch-multistream-allocator-stashing-arrow-link)"/>
+
+        <!-- Path B: GPU hardware order arrow between D2H DMA and Compute L(i+W) -->
+        <line x1="504" y1="532" x2="558" y2="532" stroke="#2b4c7e" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#pytorch-multistream-allocator-stashing-arrow-link)"/>
+        <rect x="492" y="500" width="80" height="14" rx="2" fill="#faf9f5"/>
+        <text x="532" y="510" fill="#2b4c7e" font-size="7.5" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.06em">EVENT ORDER</text>
+
+        <!-- PATH A BARS -->
+        <!-- Track 1: Host Dispatch (y=68, h=28) -->
+        <rect x="180" y="68" width="92" height="28" rx="4" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <text x="226" y="85" fill="#1f1e1c" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Fwd L0 + D2H</text>
+
+        <rect x="284" y="68" width="132" height="28" rx="4" fill="#f2efe7" stroke="#4e4b45" stroke-width="1"/>
+        <text x="350" y="85" fill="#1f1e1c" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">record_stream + del A</text>
+
+        <rect x="428" y="68" width="140" height="28" rx="4" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <text x="498" y="85" fill="#1f1e1c" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Alloc L1, L2, L3...</text>
+
+        <rect x="580" y="68" width="128" height="28" rx="4" fill="#f2efe7" stroke="#4e4b45" stroke-width="1"/>
+        <text x="644" y="85" fill="#4e4b45" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">cudaEventQuery()</text>
+
+        <!-- Track 2: Allocator Pool (y=136, h=28) -->
+        <rect x="180" y="136" width="92" height="28" rx="4" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <text x="226" y="153" fill="#1f1e1c" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Block A used</text>
+
+        <!-- Focal #1: Delayed reclaim bloat bubble -->
+        <rect x="284" y="136" width="324" height="28" rx="4" fill="#faf9f5"/>
+        <rect x="284" y="136" width="324" height="28" rx="4" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" stroke-dasharray="4,3" fill-opacity="0.10"/>
+        <text x="446" y="153" fill="#a64b2c" font-size="8.5" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">LOCKED IN AWAITING-FREE QUEUE (NO REUSE)</text>
+
+        <rect x="620" y="136" width="88" height="28" rx="4" fill="#f2efe7" stroke="#4e4b45" stroke-width="1"/>
+        <text x="664" y="153" fill="#1f1e1c" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Block A free</text>
+
+        <!-- Bloat annotation below Track 2 -->
+        <text x="284" y="188" fill="#a64b2c" font-size="8.5" font-weight="600"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Bloat bubble:</text>
+        <g transform="translate(359.604,188.213) scale(0.0105,-0.0105)" fill="#a64b2c" stroke="none"><use href="#pytorch-multistream-allocator-stashing-g0"/><use href="#pytorch-multistream-allocator-stashing-g1" transform="translate(500,0)"/><use href="#pytorch-multistream-allocator-stashing-g2" transform="translate(944,0)"/><use href="#pytorch-multistream-allocator-stashing-g3" transform="translate(1333,0)"/><use href="#pytorch-multistream-allocator-stashing-g4" transform="translate(1611,0)"/><use href="#pytorch-multistream-allocator-stashing-g5" transform="translate(2139,0)"/><g transform="translate(2805.2,0)"><use href="#pytorch-multistream-allocator-stashing-g6"/></g><g transform="translate(3805.4,0)"><use href="#pytorch-multistream-allocator-stashing-g0"/><use href="#pytorch-multistream-allocator-stashing-g7" transform="translate(500,0)"/><use href="#pytorch-multistream-allocator-stashing-g7" transform="translate(778,0)"/><use href="#pytorch-multistream-allocator-stashing-g8" transform="translate(1056,0)"/><use href="#pytorch-multistream-allocator-stashing-g1" transform="translate(1556,0)"/><use href="#pytorch-multistream-allocator-stashing-g0" transform="translate(2000,0)"/><use href="#pytorch-multistream-allocator-stashing-g2" transform="translate(2500,0)"/><use href="#pytorch-multistream-allocator-stashing-g5" transform="translate(2889,0)"/><use href="#pytorch-multistream-allocator-stashing-g9" transform="translate(3333,0)"/></g></g>
+        <text x="448" y="188" fill="#6b675e" font-size="8.5"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">· new blocks alloc → OOM</text>
+
+        <!-- Track 3: D2H Copy Stream (y=224, h=28) -->
+        <rect x="336" y="224" width="272" height="28" rx="4" fill="#4e4b45" stroke="#4e4b45" stroke-width="1" fill-opacity="0.12"/>
+        <text x="472" y="241" fill="#1f1e1c" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">GPU DMA reads Block A (lags behind CPU)</text>
+
+        <!-- Path A Outcome Card (FOCAL #2) -->
+        <rect x="728" y="56" width="184" height="216" rx="6" fill="#faf9f5"/>
+        <rect x="728" y="56" width="184" height="216" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.06"/>
+        <rect x="740" y="66" width="88" height="14" rx="2" fill="none" stroke="#a64b2c" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="784" y="76" fill="#a64b2c" font-size="7" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.08em">LEGACY TRAP</text>
+        <text x="740" y="102" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">物理回收引发滞留</text>
+        <text x="740" y="128" fill="#4e4b45" font-size="12"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">del 仅降 allocated</text>
+        <text x="740" y="152" fill="#4e4b45" font-size="12"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">块滞留 active 队列</text>
+        <line x1="740" y1="168" x2="900" y2="168" stroke="#a64b2c" stroke-width="0.8" stroke-opacity="0.25"/>
+        <g transform="translate(768.813,199.213) scale(0.0105,-0.0105)" fill="#a64b2c" stroke="none"><use href="#pytorch-multistream-allocator-stashing-g0"/><use href="#pytorch-multistream-allocator-stashing-g1" transform="translate(500,0)"/><use href="#pytorch-multistream-allocator-stashing-g2" transform="translate(944,0)"/><use href="#pytorch-multistream-allocator-stashing-g3" transform="translate(1333,0)"/><use href="#pytorch-multistream-allocator-stashing-g4" transform="translate(1611,0)"/><use href="#pytorch-multistream-allocator-stashing-g5" transform="translate(2139,0)"/><g transform="translate(2805.2,0)"><use href="#pytorch-multistream-allocator-stashing-g6"/></g><g transform="translate(3805.4,0)"><use href="#pytorch-multistream-allocator-stashing-g0"/><use href="#pytorch-multistream-allocator-stashing-g7" transform="translate(500,0)"/><use href="#pytorch-multistream-allocator-stashing-g7" transform="translate(778,0)"/><use href="#pytorch-multistream-allocator-stashing-g8" transform="translate(1056,0)"/><use href="#pytorch-multistream-allocator-stashing-g1" transform="translate(1556,0)"/><use href="#pytorch-multistream-allocator-stashing-g0" transform="translate(2000,0)"/><use href="#pytorch-multistream-allocator-stashing-g2" transform="translate(2500,0)"/><use href="#pytorch-multistream-allocator-stashing-g5" transform="translate(2889,0)"/><use href="#pytorch-multistream-allocator-stashing-g9" transform="translate(3333,0)"/></g><g transform="translate(7972.2,0)"><use href="#pytorch-multistream-allocator-stashing-g10"/></g><g transform="translate(9250,0)"><use href="#pytorch-multistream-allocator-stashing-g11"/></g></g>
+        <text x="820" y="228" fill="#6b675e" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Waits physical DMA</text>
+        <text x="820" y="248" fill="#a64b2c" font-size="8.5" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Fast CPU → OOM</text>
+
+        <!-- PATH B BARS -->
+        <!-- Track 1: Host Dispatch (y=356, h=28) -->
+        <rect x="180" y="356" width="92" height="28" rx="4" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <text x="226" y="373" fill="#1f1e1c" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Fwd L0 + D2H</text>
+
+        <rect x="284" y="356" width="124" height="28" rx="4" fill="#f2efe7" stroke="#4e4b45" stroke-width="1"/>
+        <text x="346" y="373" fill="#1f1e1c" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Stash gpu_ref (W)</text>
+
+        <rect x="420" y="356" width="152" height="28" rx="4" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.09"/>
+        <text x="496" y="373" fill="#2b4c7e" font-size="8.5" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">wait_event + drop ref</text>
+
+        <rect x="584" y="356" width="124" height="28" rx="4" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <text x="646" y="373" fill="#1f1e1c" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Alloc L(i+W) reuse</text>
+
+        <!-- Track 2: Allocator Pool (y=420, h=28) -->
+        <rect x="180" y="420" width="92" height="28" rx="4" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <text x="226" y="437" fill="#1f1e1c" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Block A used</text>
+
+        <rect x="284" y="420" width="124" height="28" rx="4" fill="#f2efe7" stroke="#4e4b45" stroke-width="1"/>
+        <text x="346" y="437" fill="#4e4b45" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Stashed (W layers)</text>
+
+        <rect x="420" y="420" width="288" height="28" rx="4" fill="#faf9f5"/>
+        <rect x="420" y="420" width="288" height="28" rx="4" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1.2" fill-opacity="0.10"/>
+        <text x="564" y="437" fill="#2b4c7e" font-size="8.5" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">BLOCK A REUSED IMMEDIATELY (ZERO WAIT)</text>
+
+        <!-- Reuse note below Track 2 -->
+        <text x="420" y="472" fill="#2b4c7e" font-size="8.5" font-weight="500"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">No record_stream tag → instant logical reuse on host</text>
+
+        <!-- Track 3: GPU Execution Order (y=518, h=28) -->
+        <rect x="336" y="518" width="168" height="28" rx="4" fill="#4e4b45" stroke="#4e4b45" stroke-width="1" fill-opacity="0.12"/>
+        <text x="420" y="535" fill="#1f1e1c" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">d2h_stream: DMA reads A</text>
+
+        <rect x="560" y="518" width="148" height="28" rx="4" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.08"/>
+        <text x="634" y="535" fill="#2b4c7e" font-size="8.5" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">compute: L(i+W) on A</text>
+
+        <text x="180" y="535" fill="#6b675e" font-size="8"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">HW stream waits d2h_done →</text>
+
+        <!-- Path B Outcome Card (Link Blue) -->
+        <rect x="728" y="340" width="184" height="224" rx="6" fill="#faf9f5"/>
+        <rect x="728" y="340" width="184" height="224" rx="6" fill="#ffffff" stroke="#2b4c7e" stroke-width="1.2"/>
+        <rect x="740" y="350" width="96" height="14" rx="2" fill="none" stroke="#2b4c7e" stroke-width="0.8" stroke-opacity="0.45"/>
+        <text x="788" y="360" fill="#2b4c7e" font-size="7" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.08em">PYTORCH 2.8+</text>
+        <text x="740" y="386" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">流间全序 + 零等待</text>
+        <text x="740" y="412" fill="#4e4b45" font-size="12"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">CPU 暂存限于 W 层</text>
+        <text x="740" y="436" fill="#4e4b45" font-size="12"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">wait_event 后即归还</text>
+        <line x1="740" y1="452" x2="900" y2="452" stroke="#2b4c7e" stroke-width="0.8" stroke-opacity="0.22"/>
+        <g transform="translate(772.906,482.756) scale(0.011,-0.011)" fill="#2b4c7e" stroke="none"><use href="#pytorch-multistream-allocator-stashing-g12"/><use href="#pytorch-multistream-allocator-stashing-g2" transform="translate(556,0)"/><use href="#pytorch-multistream-allocator-stashing-g0" transform="translate(945,0)"/><use href="#pytorch-multistream-allocator-stashing-g13" transform="translate(1445,0)"/><use href="#pytorch-multistream-allocator-stashing-g14" transform="translate(1839,0)"/><use href="#pytorch-multistream-allocator-stashing-g5" transform="translate(2395,0)"/><use href="#pytorch-multistream-allocator-stashing-g9" transform="translate(2839,0)"/><g transform="translate(3672.8,0)"><use href="#pytorch-multistream-allocator-stashing-g15"/></g><g transform="translate(4728.6,0)"><use href="#pytorch-multistream-allocator-stashing-g16"/></g><g transform="translate(5776.6,0)"><use href="#MJX-3-TEX-N-A0"/><use href="#pytorch-multistream-allocator-stashing-g7" transform="translate(250,0)"/><use href="#pytorch-multistream-allocator-stashing-g0" transform="translate(528,0)"/><use href="#pytorch-multistream-allocator-stashing-g17" transform="translate(1028,0)"/><use href="#pytorch-multistream-allocator-stashing-g5" transform="translate(1556,0)"/><use href="#pytorch-multistream-allocator-stashing-g18" transform="translate(2000,0)"/><use href="#pytorch-multistream-allocator-stashing-g13" transform="translate(2392,0)"/></g></g>
+        <g transform="translate(779.021,515.586) scale(0.0105,-0.0105)" fill="#1f1e1c" stroke="none"><use href="#pytorch-multistream-allocator-stashing-g0"/><use href="#pytorch-multistream-allocator-stashing-g1" transform="translate(500,0)"/><use href="#pytorch-multistream-allocator-stashing-g2" transform="translate(944,0)"/><use href="#pytorch-multistream-allocator-stashing-g3" transform="translate(1333,0)"/><use href="#pytorch-multistream-allocator-stashing-g4" transform="translate(1611,0)"/><use href="#pytorch-multistream-allocator-stashing-g5" transform="translate(2139,0)"/><g transform="translate(2860.8,0)"><use href="#pytorch-multistream-allocator-stashing-g19"/></g><g transform="translate(3916.6,0)"><use href="#pytorch-multistream-allocator-stashing-g0"/><use href="#pytorch-multistream-allocator-stashing-g7" transform="translate(500,0)"/><use href="#pytorch-multistream-allocator-stashing-g7" transform="translate(778,0)"/><use href="#pytorch-multistream-allocator-stashing-g8" transform="translate(1056,0)"/><use href="#pytorch-multistream-allocator-stashing-g1" transform="translate(1556,0)"/><use href="#pytorch-multistream-allocator-stashing-g0" transform="translate(2000,0)"/><use href="#pytorch-multistream-allocator-stashing-g2" transform="translate(2500,0)"/><use href="#pytorch-multistream-allocator-stashing-g5" transform="translate(2889,0)"/><use href="#pytorch-multistream-allocator-stashing-g9" transform="translate(3333,0)"/></g></g>
+        <text x="820" y="544" fill="#2b4c7e" font-size="8.5" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Instant host reuse</text>
+
+        <!-- LEGEND STRIP -->
+        <line x1="32" y1="596" x2="928" y2="596" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.12"/>
+        <text x="32" y="624" fill="#6b675e" font-size="8" font-weight="500"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.14em">LEGEND</text>
+
+        <rect x="108" y="614" width="16" height="12" rx="2" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <text x="132" y="624" fill="#4e4b45" font-size="9"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Host / Active Block</text>
+
+        <rect x="276" y="614" width="16" height="12" rx="2" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" stroke-dasharray="3,2" fill-opacity="0.10"/>
+        <text x="300" y="624" fill="#4e4b45" font-size="9"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">record_stream() Bloat</text>
+
+        <rect x="468" y="614" width="16" height="12" rx="2" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1.2" fill-opacity="0.10"/>
+        <text x="492" y="624" fill="#4e4b45" font-size="9"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Instant Logical Reuse</text>
+
+        <line x1="668" y1="620" x2="692" y2="620" stroke="#2b4c7e" stroke-width="1.3" stroke-dasharray="4,3"/>
+        <text x="700" y="624" fill="#4e4b45" font-size="9"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">CUDA Event Sync Barrier</text>
+      </svg>

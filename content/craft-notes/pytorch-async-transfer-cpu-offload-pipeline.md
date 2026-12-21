@@ -118,6 +118,8 @@ PyTorch 传统给出的标准保护手段是调用 `A.record_stream(d2h_stream)`
 - **不要**在 `pack_hook` 里无节制地对每层激活调用 `record_stream(d2h_stream)` 后立刻 `del`，否则主机跑太快会瞬间堆爆 `active - allocated`。
 - **应当**由卸载管理器在 CPU 侧暂存正在 D2H 的 GPU 张量引用，并用滑动窗口限制在途（in-flight）层数（例如窗口大小 $W = 1$ 或 $2$）：当第 $i + W$ 层前向开始前，在 `compute_stream` 上对第 $i$ 层的 `d2h_done[i]` 执行 `wait_event`（设备侧排队，不阻塞 CPU），然后立即从暂存队列弹出第 $i$ 层的 GPU 引用。此时第 $i$ 层的显存块立刻归还 `compute_stream` 空闲池供后续层逻辑复用，显存上界被严格锁定在 $W$ 层激活之内。
 
+![多流 CUDACachingAllocator 中 record_stream 延迟回收滞留与 PyTorch 2.8 CPU-Side Stashing 零等待逻辑复用对比](./assets/pytorch-multistream-allocator-stashing.svg)
+
 ## 4. 大模型训练中的分层异步 Activation Offload 与带宽边界
 
 在大模型训练中，中间激活（`saved_featureMap`）随 Batch Size、序列长度和层数线性增长，往往是长上下文训练的首要显存大户。PyTorch 提供了无侵入拦截自动微分保存张量的底层入口：`torch.autograd.graph.saved_tensors_hooks(pack_hook, unpack_hook)`。
@@ -175,183 +177,73 @@ $$
 
 ### 模板代码一：带 Event 安全栅栏的异步锁页缓冲环
 
-下面这段精简模板演示如何在复用固定锁页缓冲区时，用细粒度 `torch.cuda.Event` 同时消除 H2D 写冒险（WAR）与 D2H 读冒险（RAW），全程无需全局 `torch.cuda.synchronize()`：
+下面这段骨架演示如何复用预先分配好的锁页缓冲区（`torch.empty(shape, dtype=dtype, pin_memory=True)`），用细粒度 `torch.cuda.Event` 分别消除 H2D 写冒险（WAR）与 D2H 读冒险（RAW），全程无需全局 `torch.cuda.synchronize()`（未记录过的 `Event.synchronize()` 在 PyTorch CUDA 中默认安全空返回）：
 
 ```python title="async_pinned_transfer_events.py"
 import torch
 
+def launch_h2d(pinned_buf, host_src, gpu_buf, h2d_stream, compute_stream, h2d_done):
+    h2d_done.synchronize()  # WAR fence: wait for previous DMA read
+    pinned_buf.copy_(host_src, non_blocking=False)
+    with torch.cuda.stream(h2d_stream):
+        gpu_buf.copy_(pinned_buf, non_blocking=True)
+        h2d_done.record(h2d_stream)
+    compute_stream.wait_event(h2d_done)  # Device barrier; CPU does not stall
+    return gpu_buf
 
-class AsyncPinnedTransferSlot:
-    """Single reusable pinned-memory slot with explicit CUDA Event fences."""
+def launch_d2h(gpu_src, pinned_buf, compute_stream, d2h_stream, d2h_done):
+    fwd_ready = torch.cuda.Event()
+    fwd_ready.record(compute_stream)
+    with torch.cuda.stream(d2h_stream):
+        d2h_stream.wait_event(fwd_ready)
+        pinned_buf.copy_(gpu_src, non_blocking=True)
+        d2h_done.record(d2h_stream)
 
-    def __init__(self, shape: tuple[int, ...], dtype: torch.dtype, device: torch.device) -> None:
-        self.device = device
-        self.pinned_buf = torch.empty(shape, dtype=dtype, pin_memory=True, device="cpu")
-        self.gpu_buf = torch.empty(shape, dtype=dtype, device=device)
-        self.h2d_done = torch.cuda.Event()
-        self.d2h_done = torch.cuda.Event()
-        self._h2d_in_flight = False
-        self._d2h_in_flight = False
-
-    def launch_h2d(
-        self,
-        host_src: torch.Tensor,
-        h2d_stream: torch.cuda.Stream,
-        compute_stream: torch.cuda.Stream,
-    ) -> torch.Tensor:
-        # Prevent WAR hazard: wait until previous DMA finished reading pinned_buf.
-        if self._h2d_in_flight:
-            self.h2d_done.synchronize()
-        self.pinned_buf.copy_(host_src, non_blocking=False)
-
-        with torch.cuda.stream(h2d_stream):
-            self.gpu_buf.copy_(self.pinned_buf, non_blocking=True)
-            self.h2d_done.record(h2d_stream)
-        self._h2d_in_flight = True
-
-        # Device-side barrier only: CPU keeps running without stalling.
-        compute_stream.wait_event(self.h2d_done)
-        return self.gpu_buf
-
-    def launch_d2h(
-        self,
-        gpu_src: torch.Tensor,
-        compute_stream: torch.cuda.Stream,
-        d2h_stream: torch.cuda.Stream,
-    ) -> None:
-        ready_evt = torch.cuda.Event()
-        ready_evt.record(compute_stream)
-        with torch.cuda.stream(d2h_stream):
-            d2h_stream.wait_event(ready_evt)
-            self.pinned_buf.copy_(gpu_src, non_blocking=True)
-            self.d2h_done.record(d2h_stream)
-        self._d2h_in_flight = True
-
-    def read_d2h_on_cpu(self) -> torch.Tensor:
-        # Prevent RAW hazard: block CPU until DMA finished writing pinned_buf.
-        if self._d2h_in_flight:
-            self.d2h_done.synchronize()
-            self._d2h_in_flight = False
-        return self.pinned_buf
+def read_d2h_on_cpu(pinned_buf, d2h_done):
+    d2h_done.synchronize()  # RAW fence: wait for DMA write before CPU read
+    return pinned_buf
 ```
 
 ### 模板代码二：基于 `saved_tensors_hooks` 的分层异步卸载与预取
 
-下面这段模板将 `saved_tensors_hooks`、独立 D2H / H2D 拷贝流、主机侧窗口暂存（规避 `record_stream` 显存滞留）与反向提前 1 层预取串成完整闭环：
+下面四个核心函数对应图中的「前向异步 D2H 暂存 → 窗口点对齐释放 → 反向提前 1 层 H2D 预取 → 反向等待恢复」四步流程。其中预取目标 `dst` 故意在 `compute_stream` 上分配，使其生命周期始终归属主计算流缓存池，避免触发 `record_stream()` 滞留：
 
 ```python title="layerwise_async_offload.py"
-from contextlib import contextmanager
-from dataclasses import dataclass
-from typing import Iterator
 import torch
 
+def pack_d2h(tensor, d2h_stream, compute_stream):
+    fwd = torch.cuda.Event()
+    fwd.record(compute_stream)
+    cpu_buf = torch.empty(tensor.shape, dtype=tensor.dtype, pin_memory=True)
+    with torch.cuda.stream(d2h_stream):
+        d2h_stream.wait_event(fwd)
+        cpu_buf.copy_(tensor, non_blocking=True)
+        d2h_done = torch.cuda.Event()
+        d2h_done.record(d2h_stream)
+    return {"dev": tensor.device, "cpu": cpu_buf, "gpu": tensor, "d2h_done": d2h_done}
 
-@dataclass
-class OffloadedTensorEntry:
-    device: torch.device
-    cpu_pinned: torch.Tensor
-    gpu_ref: torch.Tensor | None = None
-    d2h_done: torch.cuda.Event | None = None
-    h2d_gpu: torch.Tensor | None = None
-    h2d_done: torch.cuda.Event | None = None
+def release_stashed(entry, compute_stream):
+    compute_stream.wait_event(entry["d2h_done"])
+    entry["gpu"] = None  # Drop stashed ref -> instant logical reuse
 
+def prefetch_h2d(entry, h2d_stream, compute_stream):
+    dst = torch.empty_like(entry["cpu"], device=entry["dev"])
+    ready = torch.cuda.Event()
+    ready.record(compute_stream)
+    with torch.cuda.stream(h2d_stream):
+        h2d_stream.wait_event(ready)
+        h2d_stream.wait_event(entry["d2h_done"])
+        dst.copy_(entry["cpu"], non_blocking=True)
+        h2d_done = torch.cuda.Event()
+        h2d_done.record(h2d_stream)
+    entry["h2d"], entry["h2d_done"] = dst, h2d_done
 
-class LayerwiseAsyncOffloadManager:
-    """Layer-level async activation offload with stashed release and 1-layer prefetch."""
-
-    def __init__(self, num_layers: int, min_numel: int = 4096) -> None:
-        self.num_layers = num_layers
-        self.min_numel = min_numel
-        self.d2h_stream = torch.cuda.Stream()
-        self.h2d_stream = torch.cuda.Stream()
-        self.layer_entries: list[list[OffloadedTensorEntry]] = [[] for _ in range(num_layers)]
-
-    def _release_previous_layer_gpu_refs(self, layer_idx: int) -> None:
-        """Stash-and-release pattern: align compute stream with D2H before dropping GPU refs."""
-        if layer_idx <= 0:
-            return
-        compute_stream = torch.cuda.current_stream()
-        for entry in self.layer_entries[layer_idx - 1]:
-            if entry.gpu_ref is not None and entry.d2h_done is not None:
-                compute_stream.wait_event(entry.d2h_done)
-                entry.gpu_ref = None
-
-    def prefetch_layer_for_backward(self, layer_idx: int) -> None:
-        """Launch async H2D for layer_idx while layer_idx + 1 runs backward."""
-        if layer_idx < 0 or layer_idx >= self.num_layers:
-            return
-        compute_stream = torch.cuda.current_stream()
-        for entry in self.layer_entries[layer_idx]:
-            if entry.gpu_ref is not None or entry.h2d_gpu is not None:
-                continue
-            # Allocate destination on compute_stream so its lifetime stays in
-            # compute_stream's allocator pool without needing record_stream().
-            dst = torch.empty_like(entry.cpu_pinned, device=entry.device)
-            buf_ready = torch.cuda.Event()
-            buf_ready.record(compute_stream)
-            with torch.cuda.stream(self.h2d_stream):
-                self.h2d_stream.wait_event(buf_ready)
-                if entry.d2h_done is not None:
-                    self.h2d_stream.wait_event(entry.d2h_done)
-                dst.copy_(entry.cpu_pinned, non_blocking=True)
-                evt = torch.cuda.Event()
-                evt.record(self.h2d_stream)
-                entry.h2d_gpu = dst
-                entry.h2d_done = evt
-
-    @contextmanager
-    def offload_layer_forward(self, layer_idx: int) -> Iterator[None]:
-        self._release_previous_layer_gpu_refs(layer_idx)
-        compute_stream = torch.cuda.current_stream()
-        entries = self.layer_entries[layer_idx]
-        entries.clear()
-
-        def pack_hook(tensor: torch.Tensor):
-            if not tensor.is_cuda or tensor.numel() < self.min_numel:
-                return ("keep", tensor)
-
-            fwd_ready = torch.cuda.Event()
-            fwd_ready.record(compute_stream)
-            cpu_buf = torch.empty(
-                tensor.shape, dtype=tensor.dtype, layout=tensor.layout, pin_memory=True
-            )
-            with torch.cuda.stream(self.d2h_stream):
-                self.d2h_stream.wait_event(fwd_ready)
-                cpu_buf.copy_(tensor, non_blocking=True)
-                d2h_done = torch.cuda.Event()
-                d2h_done.record(self.d2h_stream)
-
-            # Stash gpu_ref until the next layer's wait_event releases it cleanly.
-            entry = OffloadedTensorEntry(
-                device=tensor.device,
-                cpu_pinned=cpu_buf,
-                gpu_ref=tensor,
-                d2h_done=d2h_done,
-            )
-            entries.append(entry)
-            return ("offload", entry)
-
-        def unpack_hook(packed):
-            kind, payload = packed
-            if kind == "keep":
-                return payload
-            entry: OffloadedTensorEntry = payload
-            cur_stream = torch.cuda.current_stream()
-            if entry.gpu_ref is not None:
-                return entry.gpu_ref
-            if entry.h2d_gpu is None:
-                self.prefetch_layer_for_backward(layer_idx)
-            assert entry.h2d_done is not None and entry.h2d_gpu is not None
-            cur_stream.wait_event(entry.h2d_done)
-            restored = entry.h2d_gpu
-            entry.h2d_gpu = None
-            return restored
-
-        with torch.autograd.graph.saved_tensors_hooks(pack_hook, unpack_hook):
-            yield
+def unpack_wait(entry, compute_stream):
+    compute_stream.wait_event(entry["h2d_done"])
+    return entry["h2d"]
 ```
 
-使用该管理器时，只需在每个 Transformer 层前向用 `with mgr.offload_layer_forward(i):` 包裹，并在第 `i` 层注册 `register_full_backward_pre_hook` 触发 `mgr.prefetch_layer_for_backward(i - 1)`，即可在反向进入第 `i` 层时自动启动第 `i - 1` 层的异步 H2D 预取。
+接入训练循环时，按层维护 `entries[layer_idx]` 列表即可：前向在每层用 `torch.autograd.graph.saved_tensors_hooks(pack, unpack)` 包裹（跳过非 CUDA 张量、小于阈值如 `4096` 元素的小张量，以及无需卸载的最后一层），在进入第 `i + W` 层前对第 `i` 层批量调用 `release_stashed` 释放显存；反向在第 `i` 层注册 `register_full_backward_pre_hook` 提前触发第 `i - 1` 层的 `prefetch_h2d`，待反向推进到第 `i - 1` 层的 `unpack` 时（若尚未预取则回退现场拉取）直接执行 `unpack_wait` 投入计算。
 
 ## 5. 昇腾 NPU 上的 Swap 机制与重计算协同
 
@@ -366,61 +258,39 @@ class LayerwiseAsyncOffloadManager:
 3. **前向后置钩子对齐流并原地清空存储（`"d2h" -> "host"`）**：MindSpeed 在目标层注册 `register_forward_hook` 触发 `sync_d2h(module_name)`。当前向完成该层计算进入钩子时，对首张量调用 `torch.npu.current_stream().wait_stream(stream)` 建立流间全序关系，随后直接调用 **`tensor.storage().resize_(0)`** 将 NPU HBM 存储块立即归还 `NPUCachingAllocator`，同时保留 Autograd 图中 `SwapTensor` 对象及其 `storage_size`、`tensor_cpu` 元数据。与第 3 节「对齐事件后立即释放显存」思路一致，这一写法避免了 `record_stream` 引起的 `active_awaiting_free` 滞留。
 4. **反向提前若干层异步预取 H2D（`"host" -> "h2d" -> "device"`）**：框架在模块上注册反向钩子触发 `h2d(module_name)`，按预设间隔 `interval` 提前锁定待恢复层（`swap_tensor.layer_id + interval == cur_layer_id`）：先在计算流记录 `backward_event` 并调用 `tensor.storage().resize_(self.storage_size)` 重新申请 HBM 空间，再在 `prefetch_stream` 等待 `backward_event` 并异步将 `tensor_cpu` 拷回设备、记录 `h2d_event`。当反向推进到该层触发 `unpack_hook` 时，对尾张量执行 `wait_h2d_finished` 等待拷贝流就绪即可投入反传计算。
 
-下面这段简化脚本展示了 `torch_npu` 下基于 `storage().resize_(0)` 的 `SwapTensor` 四态流转骨架：
+![昇腾 NPU MindSpeed --swap-attention 的 SwapTensor 四态生命周期与单层选择性重计算协同架构](./assets/ascend-mindspeed-swap-attention-flow.svg)
+
+下面这段核心骨架展示了 `torch_npu` 下基于 `storage().resize_(0)` 的 `SwapTensor` 四态流转（同层多张量时仅在首尾张量执行一次 `wait_stream` 即可对齐整组拷贝）：
 
 ```python title="npu_swap_tensor_fsm.py"
 import torch
 
-
 class NpuSwapTensor:
-    """Minimal 4-state NPU swap entry mirroring MindSpeed SwapTensor lifecycle."""
+    def __init__(self, tensor: torch.Tensor):
+        self.tensor, self.nbytes = tensor, tensor.untyped_storage().nbytes()
+        self.cpu_pinned = torch.empty(tensor.shape, dtype=tensor.dtype, pin_memory=True)
 
-    def __init__(self, tensor: torch.Tensor) -> None:
-        self.tensor = tensor
-        self.storage_size = tensor.untyped_storage().nbytes()
-        self.cpu_pinned = torch.empty(
-            tensor.shape, dtype=tensor.dtype, pin_memory=True, device="cpu"
-        )
-        self.state = "device"
-        self.h2d_event = None
-
-    def launch_d2h(self, npu_mod, copy_stream) -> None:
-        if self.state != "device":
-            return
-        fwd_event = npu_mod.Event()
-        fwd_event.record()
-        with torch.no_grad(), npu_mod.stream(copy_stream):
-            copy_stream.wait_event(fwd_event)
+    def launch_d2h(self, npu, copy_stream):
+        fwd = npu.Event()
+        fwd.record()
+        with torch.no_grad(), npu.stream(copy_stream):
+            copy_stream.wait_event(fwd)
             self.cpu_pinned.copy_(self.tensor, non_blocking=True)
-        self.state = "d2h"
 
-    def finish_d2h_and_free_hbm(self, npu_mod, copy_stream, need_wait: bool) -> None:
-        if self.state != "d2h":
-            return
-        if need_wait:
-            npu_mod.current_stream().wait_stream(copy_stream)
-        # Immediately return HBM storage to NPUCachingAllocator while keeping metadata.
-        self.tensor.untyped_storage().resize_(0)
-        self.state = "host"
+    def free_hbm(self, npu, copy_stream):
+        npu.current_stream().wait_stream(copy_stream)
+        self.tensor.untyped_storage().resize_(0)  # Free HBM; keep metadata
 
-    def launch_h2d(self, npu_mod, copy_stream) -> None:
-        if self.state != "host":
-            return
-        bwd_event = npu_mod.Event()
-        bwd_event.record()
-        self.tensor.untyped_storage().resize_(self.storage_size)
-        with torch.no_grad(), npu_mod.stream(copy_stream):
-            copy_stream.wait_event(bwd_event)
+    def launch_h2d(self, npu, copy_stream):
+        bwd = npu.Event()
+        bwd.record()
+        self.tensor.untyped_storage().resize_(self.nbytes)
+        with torch.no_grad(), npu.stream(copy_stream):
+            copy_stream.wait_event(bwd)
             self.tensor.copy_(self.cpu_pinned, non_blocking=True)
-            self.h2d_event = npu_mod.Event()
-            self.h2d_event.record()
-        self.state = "h2d"
 
-    def wait_h2d(self, npu_mod, copy_stream, need_wait: bool) -> torch.Tensor:
-        if self.state == "h2d":
-            if need_wait:
-                npu_mod.current_stream().wait_stream(copy_stream)
-            self.state = "device"
+    def wait_h2d(self, npu, copy_stream):
+        npu.current_stream().wait_stream(copy_stream)
         return self.tensor
 ```
 

@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 648" width="960" height="648" xmlns="http://www.w3.org/2000/svg"
+           role="img" aria-labelledby="ascend-mindspeed-swap-attention-flow-title ascend-mindspeed-swap-attention-flow-desc" id="ascend-mindspeed-swap-attention-flow-root">
+        <title id="ascend-mindspeed-swap-attention-flow-title">Ascend MindSpeed Swap Attention Lifecycle and Layer Co-Design</title>
+        <desc id="ascend-mindspeed-swap-attention-flow-desc">Four-state SwapTensor lifecycle using pack_hook, async D2H stream, storage resize_(0) HBM release, one-layer-ahead H2D prefetch, and unpack_hook, paired with Transformer layer selective recompute versus async swap division and NUMA binding.</desc>
+        <defs>
+      <style>#ascend-mindspeed-swap-attention-flow-root { --paper: #faf9f5;
+      --paper-2: #f2efe7;
+      --ink: #1f1e1c;
+      --muted: #4e4b45;
+      --soft: #6b675e;
+      --rule: rgba(31,30,28,0.12);
+      --rule-solid: #d4cfc4;
+      --accent: #a64b2c;
+      --accent-tint: rgba(166,75,44,0.08);
+      --link: #2b4c7e;
+      --font-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+      --font-sans: 'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+      --font-mono: 'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace; }
+      #ascend-mindspeed-swap-attention-flow-root { font-family: var(--font-sans); color: var(--ink); }
+      #ascend-mindspeed-swap-attention-flow-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#ascend-mindspeed-swap-attention-flow-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="ascend-mindspeed-swap-attention-flow-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+          </marker>
+          <marker id="ascend-mindspeed-swap-attention-flow-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+          </marker>
+          <marker id="ascend-mindspeed-swap-attention-flow-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+          </marker>
+        
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="ascend-mindspeed-swap-attention-flow-g0" d="M26 385Q19 392 19 395Q19 399 22 411T27 425Q29 430 36 430T87 431H140L159 511Q162 522 166 540T173 566T179 586T187 603T197 615T211 624T229 626Q247 625 254 615T261 596Q261 589 252 549T232 470L222 433Q222 431 272 431H323Q330 424 330 420Q330 398 317 385H210L174 240Q135 80 135 68Q135 26 162 26Q197 26 230 60T283 144Q285 150 288 151T303 153H307Q322 153 322 145Q322 142 319 133Q314 117 301 95T267 48T216 6T155 -11Q125 -11 98 4T59 56Q57 64 57 83V101L92 241Q127 382 128 383Q128 385 77 385H26Z"/>
+          <path id="ascend-mindspeed-swap-attention-flow-g1" d="M295 316Q295 356 268 385T190 414Q154 414 128 401Q98 382 98 349Q97 344 98 336T114 312T157 287Q175 282 201 278T245 269T277 256Q294 248 310 236T342 195T359 133Q359 71 321 31T198 -10H190Q138 -10 94 26L86 19L77 10Q71 4 65 -1L54 -11H46H42Q39 -11 33 -5V74V132Q33 153 35 157T45 162H54Q66 162 70 158T75 146T82 119T101 77Q136 26 198 26Q295 26 295 104Q295 133 277 151Q257 175 194 187T111 210Q75 227 54 256T33 318Q33 357 50 384T93 424T143 442T187 447H198Q238 447 268 432L283 424L292 431Q302 440 314 448H322H326Q329 448 335 442V310L329 304H301Q295 310 295 316Z"/>
+          <path id="ascend-mindspeed-swap-attention-flow-g2" d="M90 368Q84 378 76 380T40 385H18V431H24L43 430Q62 430 84 429T116 428Q206 428 221 431H229V385H215Q177 383 177 368Q177 367 221 239L265 113L339 328L333 345Q323 374 316 379Q308 384 278 385H258V431H264Q270 428 348 428Q439 428 454 431H461V385H452Q404 385 404 369Q404 366 418 324T449 234T481 143L496 100L537 219Q579 341 579 347Q579 363 564 373T530 385H522V431H529Q541 428 624 428Q692 428 698 431H703V385H697Q696 385 691 385T682 384Q635 377 619 334L559 161Q546 124 528 71Q508 12 503 1T487 -11H479Q460 -11 456 -4Q455 -3 407 133L361 267Q359 263 266 -4Q261 -11 243 -11H238Q225 -11 220 -3L90 368Z"/>
+          <path id="ascend-mindspeed-swap-attention-flow-g3" d="M137 305T115 305T78 320T63 359Q63 394 97 421T218 448Q291 448 336 416T396 340Q401 326 401 309T402 194V124Q402 76 407 58T428 40Q443 40 448 56T453 109V145H493V106Q492 66 490 59Q481 29 455 12T400 -6T353 12T329 54V58L327 55Q325 52 322 49T314 40T302 29T287 17T269 6T247 -2T221 -8T190 -11Q130 -11 82 20T34 107Q34 128 41 147T68 188T116 225T194 253T304 268H318V290Q318 324 312 340Q290 411 215 411Q197 411 181 410T156 406T148 403Q170 388 170 359Q170 334 154 320ZM126 106Q126 75 150 51T209 26Q247 26 276 49T315 109Q317 116 318 175Q318 233 317 233Q309 233 296 232T251 223T193 203T147 166T126 106Z"/>
+          <path id="ascend-mindspeed-swap-attention-flow-g4" d="M36 -148H50Q89 -148 97 -134V-126Q97 -119 97 -107T97 -77T98 -38T98 6T98 55T98 106Q98 140 98 177T98 243T98 296T97 335T97 351Q94 370 83 376T38 385H20V408Q20 431 22 431L32 432Q42 433 61 434T98 436Q115 437 135 438T165 441T176 442H179V416L180 390L188 397Q247 441 326 441Q407 441 464 377T522 216Q522 115 457 52T310 -11Q242 -11 190 33L182 40V-45V-101Q182 -128 184 -134T195 -145Q216 -148 244 -148H260V-194H252L228 -193Q205 -192 178 -192T140 -191Q37 -191 28 -194H20V-148H36ZM424 218Q424 292 390 347T305 402Q234 402 182 337V98Q222 26 294 26Q345 26 384 80T424 218Z"/>
+          <path id="ascend-mindspeed-swap-attention-flow-g5" d="M674 636Q682 636 688 630T694 615T687 601Q686 600 417 472L151 346L399 228Q687 92 691 87Q694 81 694 76Q694 58 676 56H670L382 192Q92 329 90 331Q83 336 83 348Q84 359 96 365Q104 369 382 500T665 634Q669 636 674 636ZM84 -118Q84 -108 99 -98H678Q694 -104 694 -118Q694 -130 679 -138H98Q84 -131 84 -118Z"/>
+          <path id="ascend-mindspeed-swap-attention-flow-g6" d="M42 46H56Q95 46 103 60V68Q103 77 103 91T103 124T104 167T104 217T104 272T104 329Q104 366 104 407T104 482T104 542T103 586T103 603Q100 622 89 628T44 637H26V660Q26 683 28 683L38 684Q48 685 67 686T104 688Q121 689 141 690T171 693T182 694H185V379Q185 62 186 60Q190 52 198 49Q219 46 247 46H263V0H255L232 1Q209 2 183 2T145 3T107 3T57 1L34 0H26V46H42Z"/>
+          <path id="ascend-mindspeed-swap-attention-flow-g7" d="M69 -66Q91 -66 104 -80T118 -116Q118 -134 109 -145T91 -160Q84 -163 97 -166Q104 -168 111 -168Q131 -168 148 -159T175 -138T197 -106T213 -75T225 -43L242 0L170 183Q150 233 125 297Q101 358 96 368T80 381Q79 382 78 382Q66 385 34 385H19V431H26L46 430Q65 430 88 429T122 428Q129 428 142 428T171 429T200 430T224 430L233 431H241V385H232Q183 385 185 366L286 112Q286 113 332 227L376 341V350Q376 365 366 373T348 383T334 385H331V431H337H344Q351 431 361 431T382 430T405 429T422 429Q477 429 503 431H508V385H497Q441 380 422 345Q420 343 378 235T289 9T227 -131Q180 -204 113 -204Q69 -204 44 -177T19 -116Q19 -89 35 -78T69 -66Z"/>
+          <path id="ascend-mindspeed-swap-attention-flow-g8" d="M28 218Q28 273 48 318T98 391T163 433T229 448Q282 448 320 430T378 380T406 316T415 245Q415 238 408 231H126V216Q126 68 226 36Q246 30 270 30Q312 30 342 62Q359 79 369 104L379 128Q382 131 395 131H398Q415 131 415 121Q415 117 412 108Q393 53 349 21T250 -11Q155 -11 92 58T28 218ZM333 275Q322 403 238 411H236Q228 411 220 410T195 402T166 381T143 340T127 274V267H333V275Z"/>
+          <path id="ascend-mindspeed-swap-attention-flow-g9" d="M36 46H50Q89 46 97 60V68Q97 77 97 91T98 122T98 161T98 203Q98 234 98 269T98 328L97 351Q94 370 83 376T38 385H20V408Q20 431 22 431L32 432Q42 433 60 434T96 436Q112 437 131 438T160 441T171 442H174V373Q213 441 271 441H277Q322 441 343 419T364 373Q364 352 351 337T313 322Q288 322 276 338T263 372Q263 381 265 388T270 400T273 405Q271 407 250 401Q234 393 226 386Q179 341 179 207V154Q179 141 179 127T179 101T180 81T180 66V61Q181 59 183 57T188 54T193 51T200 49T207 48T216 47T225 47T235 46T245 46H276V0H267Q249 3 140 3Q37 3 28 0H20V46H36Z"/>
+          <path id="ascend-mindspeed-swap-attention-flow-g10" d="M78 35T78 60T94 103T137 121Q165 121 187 96T210 8Q210 -27 201 -60T180 -117T154 -158T130 -185T117 -194Q113 -194 104 -185T95 -172Q95 -168 106 -156T131 -126T157 -76T173 -3V9L172 8Q170 7 167 6T161 3T152 1T140 0Q113 0 96 17Z"/>
+          <path id="ascend-mindspeed-swap-attention-flow-g11" d="M128 622Q121 629 117 631T101 634T58 637H25V683H36Q57 680 180 680Q315 680 324 683H335V637H302Q262 636 251 634T233 622L232 500V378H517V622Q510 629 506 631T490 634T447 637H414V683H425Q446 680 569 680Q704 680 713 683H724V637H691Q651 636 640 634T622 622V61Q628 51 639 49T691 46H724V0H713Q692 3 569 3Q434 3 425 0H414V46H447Q489 47 498 49T517 61V332H232V197L233 61Q239 51 250 49T302 46H335V0H324Q303 3 180 3Q45 3 36 0H25V46H58Q100 47 109 49T128 61V622Z"/>
+          <path id="ascend-mindspeed-swap-attention-flow-g12" d="M131 622Q124 629 120 631T104 634T61 637H28V683H229H267H346Q423 683 459 678T531 651Q574 627 599 590T624 512Q624 461 583 419T476 360L466 357Q539 348 595 302T651 187Q651 119 600 67T469 3Q456 1 242 0H28V46H61Q103 47 112 49T131 61V622ZM511 513Q511 560 485 594T416 636Q415 636 403 636T371 636T333 637Q266 637 251 636T232 628Q229 624 229 499V374H312L396 375L406 377Q410 378 417 380T442 393T474 417T499 456T511 513ZM537 188Q537 239 509 282T430 336L329 337H229V200V116Q229 57 234 52Q240 47 334 47H383Q425 47 443 53Q486 67 511 104T537 188Z"/>
+          <path id="ascend-mindspeed-swap-attention-flow-g13" d="M132 622Q125 629 121 631T105 634T62 637H29V683H135Q221 683 232 682T249 675Q250 674 354 398L458 124L562 398Q666 674 668 675Q671 681 683 682T781 683H887V637H854Q814 636 803 634T785 622V61Q791 51 802 49T854 46H887V0H876Q855 3 736 3Q605 3 596 0H585V46H618Q660 47 669 49T688 61V347Q688 424 688 461T688 546T688 613L687 632Q454 14 450 7Q446 1 430 1T410 7Q409 9 292 316L176 624V606Q175 588 175 543T175 463T175 356L176 86Q187 50 261 46H278V0H269Q254 3 154 3Q52 3 37 0H29V46H46Q78 48 98 56T122 69T132 86V622Z"/>
+          <path id="ascend-mindspeed-swap-attention-flow-g14" d="M56 237T56 250T70 270H835Q719 357 692 493Q692 494 692 496T691 499Q691 511 708 511H711Q720 511 723 510T729 506T732 497T735 481T743 456Q765 389 816 336T935 261Q944 258 944 250Q944 244 939 241T915 231T877 212Q836 186 806 152T761 85T740 35T732 4Q730 -6 727 -8T711 -11Q691 -11 691 0Q691 7 696 25Q728 151 835 230H70Q56 237 56 250Z"/>
+          <path id="ascend-mindspeed-swap-attention-flow-g15" d="M96 585Q152 666 249 666Q297 666 345 640T423 548Q460 465 460 320Q460 165 417 83Q397 41 362 16T301 -15T250 -22Q224 -22 198 -16T137 16T82 83Q39 165 39 320Q39 494 96 585ZM321 597Q291 629 250 629Q208 629 178 597Q153 571 145 525T137 333Q137 175 145 125T181 46Q209 16 250 16Q290 16 318 46Q347 76 354 130T362 333Q362 478 354 524T321 597Z"/>
+        </defs>
+
+        <!-- Opaque Warm Alabaster background -->
+        <rect x="0" y="0" width="960" height="648" rx="8" fill="#faf9f5"/>
+
+        <!-- TOP ZONE: SwapTensor 4-State Lifecycle -->
+        <rect x="32" y="24" width="896" height="320" rx="8" fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.12"/>
+        <rect x="44" y="28" width="424" height="16" rx="2" fill="#faf9f5"/>
+        <text x="52" y="40" fill="#6b675e" font-size="8" font-weight="500"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.14em">SWAPTENSOR 4-STATE LIFECYCLE · MINDSPEED --SWAP-ATTENTION</text>
+
+        <!-- Phase direction hints inside Top Zone -->
+        <text x="912" y="40" fill="#4e4b45" font-size="7.5" font-weight="600" text-anchor="end"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.12em">FORWARD PASS (PACK &amp; OFFLOAD) →</text>
+        <text x="588" y="216" fill="#2b4c7e" font-size="7.5" font-weight="600" text-anchor="end"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.12em">← BACKWARD PASS (1-LAYER PREFETCH &amp; UNPACK)</text>
+
+        <!-- BOTTOM ZONE: Layer Co-Design -->
+        <rect x="32" y="360" width="896" height="220" rx="8" fill="#1f1e1c" stroke="#1f1e1c" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.12"/>
+        <rect x="44" y="364" width="428" height="16" rx="2" fill="#faf9f5"/>
+        <text x="52" y="376" fill="#6b675e" font-size="8" font-weight="500"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.14em">TRANSFORMER LAYER CO-DESIGN · RECOMPUTE VS ASYNC SWAP</text>
+
+        <!-- ARROWS (drawn BEFORE boxes; strictly orthogonal, 8px label gaps) -->
+        <!-- 1. State 1 (Device) -> State 2 (D2H In-Flight) -->
+        <line x1="264" y1="112" x2="370" y2="112" stroke="#2b4c7e" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#ascend-mindspeed-swap-attention-flow-arrow-link)"/>
+        <rect x="276" y="88" width="84" height="16" rx="2" fill="#faf9f5"/>
+        <text x="318" y="99" fill="#2b4c7e" font-size="8" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.06em">D2H STREAM</text>
+
+        <!-- 2. State 2 (D2H In-Flight) -> State 3 (Host Pinned) -->
+        <line x1="588" y1="112" x2="694" y2="112" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#ascend-mindspeed-swap-attention-flow-arrow-accent)"/>
+        <rect x="600" y="88" width="84" height="16" rx="2" fill="#faf9f5"/>
+        <text x="642" y="99" fill="#a64b2c" font-size="8" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.06em">RESIZE_(0)</text>
+
+        <!-- 3. State 3 (Host Pinned) -> State 4 (H2D Prefetch) -->
+        <line x1="804" y1="160" x2="804" y2="226" stroke="#2b4c7e" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#ascend-mindspeed-swap-attention-flow-arrow-link)"/>
+        <rect x="692" y="184" width="104" height="16" rx="2" fill="#faf9f5"/>
+        <text x="744" y="195" fill="#2b4c7e" font-size="8" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.06em">BWD L-1 FETCH</text>
+
+        <!-- 4. State 4 (H2D Prefetch) -> State 5 (Device Ready) -->
+        <line x1="696" y1="276" x2="590" y2="276" stroke="#2b4c7e" stroke-width="1.3" marker-end="url(#ascend-mindspeed-swap-attention-flow-arrow-link)"/>
+        <rect x="598" y="252" width="88" height="16" rx="2" fill="#faf9f5"/>
+        <text x="642" y="263" fill="#2b4c7e" font-size="8" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.06em">WAIT_EVENT</text>
+
+        <!-- 5. Bottom Zone: Async Swap Track -> SwapManager Host Runtime -->
+        <line x1="540" y1="528" x2="622" y2="528" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#ascend-mindspeed-swap-attention-flow-arrow-accent)"/>
+        <rect x="546" y="504" width="72" height="16" rx="2" fill="#faf9f5"/>
+        <text x="582" y="515" fill="#a64b2c" font-size="8" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.06em">DMA / HCCS</text>
+
+        <!-- TOP ZONE NODES -->
+        <!-- Node 1: State 1 Device -->
+        <rect x="52" y="64" width="212" height="96" rx="6" fill="#faf9f5"/>
+        <rect x="52" y="64" width="212" height="96" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <rect x="64" y="72" width="108" height="14" rx="2" fill="none" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.35"/>
+        <text x="118" y="82" fill="#4e4b45" font-size="7" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.08em">STATE 1 · DEVICE</text>
+        <text x="158" y="108" fill="#1f1e1c" font-size="12" font-weight="600" text-anchor="middle"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">pack_hook 拦截激活</text>
+        <text x="158" y="128" fill="#4e4b45" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Filter: &gt;= 512 KiB &amp; grad_fn</text>
+        <text x="158" y="146" fill="#6b675e" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">HBM: 100% · Host: 0%</text>
+
+        <!-- Node 2: State 2 D2H In-Flight -->
+        <rect x="372" y="64" width="216" height="96" rx="6" fill="#faf9f5"/>
+        <rect x="372" y="64" width="216" height="96" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.06"/>
+        <rect x="384" y="72" width="128" height="14" rx="2" fill="none" stroke="#2b4c7e" stroke-width="0.8" stroke-opacity="0.45"/>
+        <text x="448" y="82" fill="#2b4c7e" font-size="7" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.08em">STATE 2 · D2H IN-FLIGHT</text>
+        <text x="480" y="108" fill="#1f1e1c" font-size="12" font-weight="600" text-anchor="middle"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">独立流异步换出 D2H</text>
+        <text x="480" y="128" fill="#4e4b45" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">prefetch_stream.wait(fwd_evt)</text>
+        <text x="480" y="146" fill="#2b4c7e" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">pinned.copy_(x, nb=True)</text>
+
+        <!-- Node 3: State 3 Host Pinned (FOCAL #1) -->
+        <rect x="696" y="64" width="216" height="96" rx="6" fill="#faf9f5"/>
+        <rect x="696" y="64" width="216" height="96" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+        <rect x="708" y="72" width="136" height="14" rx="2" fill="none" stroke="#a64b2c" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="776" y="82" fill="#a64b2c" font-size="7" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.08em">STATE 3 · HOST PINNED</text>
+        <text x="804" y="108" fill="#1f1e1c" font-size="12" font-weight="600" text-anchor="middle"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">锁页驻留 · HBM 归零</text>
+        <text x="804" y="128" fill="#4e4b45" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">wait_stream + resize_(0)</text>
+        <text x="804" y="146" fill="#a64b2c" font-size="8.5" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">HBM: 0% · Host Pinned: 100%</text>
+
+        <!-- Node 4: State 4 H2D Prefetch -->
+        <rect x="696" y="228" width="216" height="96" rx="6" fill="#faf9f5"/>
+        <rect x="696" y="228" width="216" height="96" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.06"/>
+        <rect x="708" y="236" width="132" height="14" rx="2" fill="none" stroke="#2b4c7e" stroke-width="0.8" stroke-opacity="0.45"/>
+        <text x="774" y="246" fill="#2b4c7e" font-size="7" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.08em">STATE 4 · H2D PREFETCH</text>
+        <text x="804" y="272" fill="#1f1e1c" font-size="12" font-weight="600" text-anchor="middle"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">反向提前 1 层异步预取</text>
+        <text x="804" y="292" fill="#4e4b45" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">storage().resize_(orig_size)</text>
+        <text x="804" y="310" fill="#2b4c7e" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">H2D stream copy_ + h2d_evt</text>
+
+        <!-- Node 5: Device Ready (unpack_hook) -->
+        <rect x="372" y="228" width="216" height="96" rx="6" fill="#faf9f5"/>
+        <rect x="372" y="228" width="216" height="96" rx="6" fill="#f2efe7" stroke="#1f1e1c" stroke-width="1"/>
+        <rect x="384" y="236" width="128" height="14" rx="2" fill="none" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.35"/>
+        <text x="448" y="246" fill="#4e4b45" font-size="7" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.08em">UNPACK · DEVICE READY</text>
+        <text x="480" y="272" fill="#1f1e1c" font-size="12" font-weight="600" text-anchor="middle"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">unpack_hook 恢复反传</text>
+        <text x="480" y="292" fill="#4e4b45" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">wait_event(h2d_evt) on compute</text>
+        <text x="480" y="310" fill="#6b675e" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">HBM: Ready · Zero stall</text>
+
+        <!-- Info Card: Overlap Condition & Allocator Note -->
+        <rect x="52" y="228" width="212" height="96" rx="6" fill="#faf9f5" stroke="#d4cfc4" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="158" y="248" fill="#6b675e" font-size="7.5" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.12em">ZERO-STALL OVERLAP BOUND</text>
+        <g transform="translate(96.457,274.236) scale(0.0115,-0.0115)" fill="#a64b2c" stroke="none"><use href="#ascend-mindspeed-swap-attention-flow-g0"/><g transform="translate(394,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#ascend-mindspeed-swap-attention-flow-g1"/><use href="#ascend-mindspeed-swap-attention-flow-g2" transform="translate(394,0)"/><use href="#ascend-mindspeed-swap-attention-flow-g3" transform="translate(1116,0)"/><use href="#ascend-mindspeed-swap-attention-flow-g4" transform="translate(1616,0)"/></g><g transform="translate(2257.6,0)"><use href="#ascend-mindspeed-swap-attention-flow-g5"/></g><g transform="translate(3313.4,0)"><use href="#ascend-mindspeed-swap-attention-flow-g0"/><g transform="translate(394,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#ascend-mindspeed-swap-attention-flow-g6"/><use href="#ascend-mindspeed-swap-attention-flow-g3" transform="translate(278,0)"/><use href="#ascend-mindspeed-swap-attention-flow-g7" transform="translate(778,0)"/><use href="#ascend-mindspeed-swap-attention-flow-g8" transform="translate(1306,0)"/><use href="#ascend-mindspeed-swap-attention-flow-g9" transform="translate(1750,0)"/></g></g><g transform="translate(5272,0)"><use href="#ascend-mindspeed-swap-attention-flow-g10"/></g><g transform="translate(5550,0)"></g><g transform="translate(5828,0)"></g><g transform="translate(6272.7,0)"><use href="#ascend-mindspeed-swap-attention-flow-g11"/><use href="#ascend-mindspeed-swap-attention-flow-g12" transform="translate(750,0)"/><use href="#ascend-mindspeed-swap-attention-flow-g13" transform="translate(1458,0)"/></g><g transform="translate(8925.5,0)"><use href="#ascend-mindspeed-swap-attention-flow-g14"/></g><g transform="translate(10203.2,0)"><use href="#ascend-mindspeed-swap-attention-flow-g15"/></g></g>
+        <text x="158" y="298" fill="#4e4b45" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">In-place resize_(0) frees block</text>
+        <text x="158" y="314" fill="#6b675e" font-size="8.5" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Avoids record_stream() lag</text>
+
+        <!-- BOTTOM ZONE NODES -->
+        <!-- Track A: Selective Recompute -->
+        <rect x="52" y="396" width="488" height="76" rx="6" fill="#faf9f5"/>
+        <rect x="52" y="396" width="488" height="76" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <line x1="292" y1="404" x2="292" y2="464" stroke="#d4cfc4" stroke-width="0.8"/>
+
+        <rect x="64" y="404" width="120" height="14" rx="2" fill="none" stroke="#4e4b45" stroke-width="0.8" stroke-opacity="0.45"/>
+        <text x="124" y="414" fill="#4e4b45" font-size="7" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.08em">LIGHT OPS · HIGH MEM</text>
+        <text x="64" y="438" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">RMSNorm / SiLU / 轻量投影</text>
+        <text x="64" y="458" fill="#6b675e" font-size="8.5"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Dropout · shallow FFN acts</text>
+
+        <rect x="304" y="404" width="128" height="14" rx="2" fill="#f2efe7" stroke="#d4cfc4" stroke-width="0.8"/>
+        <text x="368" y="414" fill="#4e4b45" font-size="7" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.08em">SELECTIVE RECOMPUTE</text>
+        <text x="304" y="438" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">选择性重计算（省链路带宽）</text>
+        <text x="304" y="458" fill="#6b675e" font-size="8.5"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">--recompute-num-layers · 0 PCIe</text>
+
+        <!-- Track B: Async Swap (FOCAL #2) -->
+        <rect x="52" y="488" width="488" height="76" rx="6" fill="#faf9f5"/>
+        <rect x="52" y="488" width="488" height="76" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+        <line x1="292" y1="496" x2="292" y2="556" stroke="#a64b2c" stroke-width="0.8" stroke-opacity="0.28"/>
+
+        <rect x="64" y="496" width="136" height="14" rx="2" fill="none" stroke="#a64b2c" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="132" y="506" fill="#a64b2c" font-size="7" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.08em">HEAVY FLOPS · LARGE ACT</text>
+        <text x="64" y="530" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">Attention 中间激活</text>
+        <text x="64" y="550" fill="#4e4b45" font-size="8.5"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">FlashAttention fused forward</text>
+
+        <rect x="304" y="496" width="124" height="14" rx="2" fill="#faf9f5" stroke="#a64b2c" stroke-width="0.8" stroke-opacity="0.55"/>
+        <text x="366" y="506" fill="#a64b2c" font-size="7" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.08em">ASYNC SWAP OFFLOAD</text>
+        <text x="304" y="530" fill="#a64b2c" font-size="12" font-weight="600"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">异步换出预取（保 NPU 算力）</text>
+        <text x="304" y="550" fill="#4e4b45" font-size="8.5"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">--swap-attention · 0 extra FLOPs</text>
+
+        <!-- Host Runtime Card: SwapManager & NUMA -->
+        <rect x="624" y="396" width="288" height="168" rx="6" fill="#faf9f5"/>
+        <rect x="624" y="396" width="288" height="168" rx="6" fill="#ffffff" stroke="#2b4c7e" stroke-width="1.1"/>
+        <rect x="636" y="406" width="144" height="14" rx="2" fill="none" stroke="#2b4c7e" stroke-width="0.8" stroke-opacity="0.45"/>
+        <text x="708" y="416" fill="#2b4c7e" font-size="7" font-weight="600" text-anchor="middle"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.08em">HOST RUNTIME · PINNED POOL</text>
+        <text x="636" y="440" fill="#1f1e1c" font-size="12" font-weight="600"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">SwapManager 锁页池与绑核</text>
+        <text x="636" y="460" fill="#4e4b45" font-size="8.5"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Pool: device_tensors / host_tensors</text>
+        <text x="636" y="476" fill="#6b675e" font-size="8.5"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">smart_swap: Warmup → Search → Stable</text>
+
+        <rect x="636" y="492" width="264" height="60" rx="4" fill="#f2efe7" stroke="#d4cfc4" stroke-width="0.8"/>
+        <text x="648" y="514" fill="#2b4c7e" font-size="8.5" font-weight="600"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">export CPU_AFFINITY_CONF=1,lazy_bind:0</text>
+        <text x="648" y="538" fill="#4e4b45" font-size="12"
+              font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">绑定 NPU 直连 NUMA 核，防跨节点抖动</text>
+
+        <!-- LEGEND STRIP -->
+        <line x1="32" y1="596" x2="928" y2="596" stroke="#1f1e1c" stroke-width="0.8" stroke-opacity="0.12"/>
+        <text x="32" y="624" fill="#6b675e" font-size="8" font-weight="500"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
+              letter-spacing="0.14em">LEGEND</text>
+
+        <rect x="108" y="614" width="16" height="12" rx="2" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <text x="132" y="624" fill="#4e4b45" font-size="9"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">HBM Active / Recompute</text>
+
+        <rect x="292" y="614" width="16" height="12" rx="2" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.08"/>
+        <text x="316" y="624" fill="#4e4b45" font-size="9"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Async Copy / Host Pool</text>
+
+        <rect x="488" y="614" width="16" height="12" rx="2" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.10"/>
+        <text x="512" y="624" fill="#4e4b45" font-size="9"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Focal: HBM=0 &amp; Attn Swap</text>
+
+        <line x1="704" y1="620" x2="728" y2="620" stroke="#2b4c7e" stroke-width="1.3" stroke-dasharray="5,4"/>
+        <text x="736" y="624" fill="#4e4b45" font-size="9"
+              font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace">Async Stream / Event Fence</text>
+      </svg>
