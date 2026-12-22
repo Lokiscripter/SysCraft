@@ -25,6 +25,24 @@ hljs.registerLanguage('yml', yaml);
 hljs.registerLanguage('text', plaintext);
 hljs.registerLanguage('plaintext', plaintext);
 
+import {
+  PILLAR_META,
+  estimateReadingTime,
+  extractHeadingKeywords,
+  parseFrontmatter,
+  type FrontmatterResult,
+  type Locale,
+} from './content-discovery.ts';
+
+export {
+  PILLAR_META,
+  estimateReadingTime,
+  extractHeadingKeywords,
+  parseFrontmatter,
+  type FrontmatterResult,
+  type Locale,
+};
+
 export interface TocItem {
   id: string;
   text: string;
@@ -40,11 +58,7 @@ export interface CompiledMarkdown {
 export interface CompileMarkdownOptions {
   resolveImage?: (href: string) => string;
   isSingleFile?: boolean;
-}
-
-export interface FrontmatterResult {
-  data: Record<string, string | boolean | string[]>;
-  body: string;
+  locale?: Locale;
 }
 
 interface InlineParserContext {
@@ -54,114 +68,88 @@ interface InlineParserContext {
   };
 }
 
-export const PILLAR_META: Record<string, { name: string; zhLabel: string }> = {
-  'model-architecture': { name: 'Model Architecture', zhLabel: '模型结构与架构演进' },
-  'pre-training': { name: 'Pre-Training', zhLabel: '大规模预训练系统' },
-  'post-training': { name: 'Post-Training', zhLabel: 'SFT、RL 与策略蒸馏系统' },
-  inference: { name: 'Inference', zhLabel: '大模型推理引擎与服务调度' },
-  'hardware-kernel': { name: 'Hardware & Kernel', zhLabel: '底层硬件架构与高性能算子' },
-  'craft-notes': { name: 'Craft & Notes', zhLabel: '排查复盘与日常笔记' },
+interface CompilerI18nStrings {
+  callouts: Record<string, { kind: string; title: string }>;
+  copyCodeAria: string;
+  copyLabel: string;
+  mermaidZoomAria: string;
+  mermaidZoomTitle: string;
+  mermaidZoomLabel: string;
+  mermaidToggleAria: string;
+  mermaidToggleTitle: string;
+  mermaidToggleLabel: string;
+  mermaidCopyAria: string;
+  mermaidRendering: string;
+  interactiveExpandAria: string;
+  interactiveExpandTitle: string;
+  interactiveExpandLabel: string;
+  interactiveOpenAria: string;
+  interactiveOpenTitle: string;
+  interactiveOpenLabel: string;
+  interactiveResetAria: string;
+  interactiveResetTitle: string;
+  interactiveResetLabel: string;
+  interactiveLoading: string;
+}
+
+const COMPILER_I18N: Record<Locale, CompilerI18nStrings> = {
+  zh: {
+    callouts: {
+      NOTE: { kind: 'note', title: '说明' },
+      TIP: { kind: 'tip', title: '实践提示' },
+      IMPORTANT: { kind: 'important', title: '关键结论' },
+      WARNING: { kind: 'warning', title: '注意事项' },
+    },
+    copyCodeAria: '复制代码',
+    copyLabel: '复制',
+    mermaidZoomAria: '放大查看图表',
+    mermaidZoomTitle: '放大查看',
+    mermaidZoomLabel: '放大',
+    mermaidToggleAria: '查看 Mermaid 源码',
+    mermaidToggleTitle: '切换图表与源码',
+    mermaidToggleLabel: '源码',
+    mermaidCopyAria: '复制 Mermaid 源码',
+    mermaidRendering: '正在渲染图表…',
+    interactiveExpandAria: '展开全屏交互视图',
+    interactiveExpandTitle: '展开全屏',
+    interactiveExpandLabel: '展开全屏',
+    interactiveOpenAria: '在新窗口打开交互演示',
+    interactiveOpenTitle: '新窗口打开',
+    interactiveOpenLabel: '新窗口打开',
+    interactiveResetAria: '重置交互演示状态',
+    interactiveResetTitle: '重置',
+    interactiveResetLabel: '重置',
+    interactiveLoading: '正在加载交互演示…',
+  },
+  en: {
+    callouts: {
+      NOTE: { kind: 'note', title: 'Note' },
+      TIP: { kind: 'tip', title: 'Tip' },
+      IMPORTANT: { kind: 'important', title: 'Important' },
+      WARNING: { kind: 'warning', title: 'Warning' },
+    },
+    copyCodeAria: 'Copy code',
+    copyLabel: 'Copy',
+    mermaidZoomAria: 'Zoom diagram',
+    mermaidZoomTitle: 'Zoom diagram',
+    mermaidZoomLabel: 'Zoom',
+    mermaidToggleAria: 'View Mermaid source',
+    mermaidToggleTitle: 'Toggle diagram and source',
+    mermaidToggleLabel: 'Source',
+    mermaidCopyAria: 'Copy Mermaid source',
+    mermaidRendering: 'Rendering diagram…',
+    interactiveExpandAria: 'Expand fullscreen interactive view',
+    interactiveExpandTitle: 'Fullscreen',
+    interactiveExpandLabel: 'Fullscreen',
+    interactiveOpenAria: 'Open interactive demo in new tab',
+    interactiveOpenTitle: 'Open in new tab',
+    interactiveOpenLabel: 'Open in new tab',
+    interactiveResetAria: 'Reset interactive demo state',
+    interactiveResetTitle: 'Reset',
+    interactiveResetLabel: 'Reset',
+    interactiveLoading: 'Loading interactive demo…',
+  },
 };
-
-const CALLOUT_LABELS: Record<string, { kind: string; title: string }> = {
-  NOTE: { kind: 'note', title: '说明' },
-  TIP: { kind: 'tip', title: '实践提示' },
-  IMPORTANT: { kind: 'important', title: '关键结论' },
-  WARNING: { kind: 'warning', title: '注意事项' },
-};
-
-function unquote(raw: string): string {
-  const s = raw.trim();
-  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
-    return s.slice(1, -1).trim();
-  }
-  return s;
-}
-
-function parseKeywordList(raw: string): string[] {
-  const trimmed = raw.trim();
-  const inner =
-    trimmed.startsWith('[') && trimmed.endsWith(']') ? trimmed.slice(1, -1) : trimmed;
-  if (!inner.trim()) return [];
-  return inner
-    .split(/[,，]/)
-    .map((item) => unquote(item))
-    .filter(Boolean);
-}
-
-export function parseFrontmatter(raw: string): FrontmatterResult {
-  const normalized = raw.replace(/\r\n/g, '\n');
-  const match = normalized.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
-  if (!match) {
-    return { data: {}, body: normalized.trim() };
-  }
-
-  const yamlBlock = match[1];
-  const body = match[2].trim();
-  const data: Record<string, string | boolean | string[]> = {};
-  let activeListKey: string | null = null;
-
-  for (const line of yamlBlock.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-
-    if (activeListKey && trimmed.startsWith('- ')) {
-      const current = Array.isArray(data[activeListKey]) ? (data[activeListKey] as string[]) : [];
-      const item = unquote(trimmed.slice(2));
-      if (item) current.push(item);
-      data[activeListKey] = current;
-      continue;
-    }
-
-    activeListKey = null;
-    const colonIdx = trimmed.indexOf(':');
-    if (colonIdx === -1) continue;
-
-    const key = trimmed.slice(0, colonIdx).trim();
-    const rawVal = trimmed.slice(colonIdx + 1).trim();
-
-    if (key === 'keywords' || key === 'tags') {
-      if (!rawVal) {
-        data[key] = [];
-        activeListKey = key;
-      } else {
-        data[key] = parseKeywordList(rawVal);
-      }
-      continue;
-    }
-
-    const val = unquote(rawVal);
-    if (val === 'true') {
-      data[key] = true;
-    } else if (val === 'false') {
-      data[key] = false;
-    } else {
-      data[key] = val;
-    }
-  }
-
-  return { data, body };
-}
-
-export function extractHeadingKeywords(body: string): string {
-  const matches = body.match(/^#{2,3}\s+(.+)$/gm);
-  if (!matches) return '';
-  return matches.map((line) => line.replace(/^#{2,3}\s+/, '').trim()).join(' ');
-}
-
-export function estimateReadingTime(text: string): { minutes: number; words: number } {
-  const stripped = text
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/\$\$[\s\S]*?\$\$/g, ' ')
-    .replace(/[#>*`_\-[\]()]/g, ' ');
-
-  const cjkCount = (stripped.match(/[\u4e00-\u9fff]/g) ?? []).length;
-  const latinWords = (stripped.replace(/[\u4e00-\u9fff]/g, ' ').match(/[a-zA-Z0-9_]+/g) ?? []).length;
-
-  const totalUnits = cjkCount + latinWords;
-  const minutes = Math.max(2, Math.ceil(cjkCount / 300 + latinWords / 210));
-  return { minutes, words: totalUnits };
-}
 
 function escapeHtml(raw: string): string {
   return raw
@@ -172,16 +160,31 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function normalizeInternalSpaHref(rawHref: string, isSingleFile: boolean): string {
+function normalizeInternalSpaHref(
+  rawHref: string,
+  isSingleFile: boolean,
+  locale: Locale,
+): string {
   const trimmed = rawHref.trim();
-  if (!trimmed.startsWith('#/')) return rawHref;
-  const withoutQueryOrHash = trimmed.slice(1).split(/[?#]/, 1)[0] ?? '';
-  const cleaned = withoutQueryOrHash.replace(/^\/+|\/+$/g, '').trim();
-  if (!cleaned) return isSingleFile ? '#/' : '/';
+  const isHashSpa = trimmed.startsWith('#/');
+  const isRootSpa = trimmed.startsWith('/') && !trimmed.startsWith('//');
+  if (!isHashSpa && !isRootSpa) return rawHref;
 
-  const parts = cleaned.split('/').filter(Boolean);
+  const rawBody = isHashSpa ? trimmed.slice(1) : trimmed;
+  const suffixMatch = rawBody.match(/^([^?#]+)([?#].*)?$/);
+  const pathPart = suffixMatch?.[1] ?? rawBody;
+  const suffix = suffixMatch?.[2] ?? '';
+  const cleaned = pathPart.replace(/^\/+|\/+$/g, '').trim();
+
+  const parts = cleaned ? cleaned.split('/').filter(Boolean) : [];
+  if (parts[0] === 'en') {
+    parts.shift();
+  }
+
   let normalizedPath: string | null = null;
-  if (parts[0] === 'columns') {
+  if (parts.length === 0) {
+    normalizedPath = '/';
+  } else if (parts[0] === 'columns') {
     if (parts.length === 1) normalizedPath = '/columns';
     else if (parts.length === 2 && parts[1] in PILLAR_META) normalizedPath = `/columns/${parts[1]}`;
   } else if (parts[0] === 'archive' && parts.length === 1) {
@@ -199,7 +202,18 @@ function normalizeInternalSpaHref(rawHref: string, isSingleFile: boolean): strin
   }
 
   if (!normalizedPath) return rawHref;
-  return isSingleFile ? `#${normalizedPath}` : normalizedPath;
+
+  const localizedPath =
+    locale === 'en'
+      ? normalizedPath === '/'
+        ? '/en'
+        : `/en${normalizedPath}`
+      : normalizedPath;
+
+  if (isSingleFile) {
+    return `#${localizedPath}`;
+  }
+  return `${localizedPath}${suffix}`;
 }
 
 function slugifyHeading(text: string, seen: Map<string, number>): string {
@@ -257,7 +271,11 @@ function parseMermaidBlock(rawText: string, infoTitle: string): { source: string
   return { source, caption };
 }
 
-function renderMermaidFrameHtml(rawText: string, infoTitle: string): string {
+function renderMermaidFrameHtml(
+  rawText: string,
+  infoTitle: string,
+  i18n: CompilerI18nStrings,
+): string {
   const { source, caption } = parseMermaidBlock(rawText, infoTitle);
   const encodedSource = encodeURIComponent(source);
   const escapedCaption = escapeHtml(caption);
@@ -275,25 +293,25 @@ function renderMermaidFrameHtml(rawText: string, infoTitle: string): string {
         <span class="md-mermaid-lang">mermaid</span>${captionMeta}
       </div>
       <div class="md-mermaid-actions">
-        <button type="button" class="md-mermaid-btn md-mermaid-zoom" aria-label="放大查看图表" title="放大查看" hidden>
+        <button type="button" class="md-mermaid-btn md-mermaid-zoom" aria-label="${escapeHtml(i18n.mermaidZoomAria)}" title="${escapeHtml(i18n.mermaidZoomTitle)}" hidden>
           <span class="md-mermaid-btn-icon" aria-hidden="true">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
           </span>
-          <span class="md-mermaid-btn-label">放大</span>
+          <span class="md-mermaid-btn-label">${escapeHtml(i18n.mermaidZoomLabel)}</span>
         </button>
-        <button type="button" class="md-mermaid-btn md-mermaid-toggle" aria-pressed="false" aria-label="查看 Mermaid 源码" title="切换图表与源码">
+        <button type="button" class="md-mermaid-btn md-mermaid-toggle" aria-pressed="false" aria-label="${escapeHtml(i18n.mermaidToggleAria)}" title="${escapeHtml(i18n.mermaidToggleTitle)}">
           <span class="md-mermaid-btn-icon" aria-hidden="true">
             <svg class="icon-source" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
             <svg class="icon-diagram" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="6" rx="1"/><rect x="14" y="4" width="7" height="6" rx="1"/><rect x="8.5" y="14" width="7" height="6" rx="1"/><path d="M6.5 10v2h11v-2"/><path d="M12 12v2"/></svg>
           </span>
-          <span class="md-mermaid-toggle-label">源码</span>
+          <span class="md-mermaid-toggle-label">${escapeHtml(i18n.mermaidToggleLabel)}</span>
         </button>
-        <button type="button" class="code-copy-btn md-mermaid-copy" data-code="${encodedSource}" aria-label="复制 Mermaid 源码">
+        <button type="button" class="code-copy-btn md-mermaid-copy" data-code="${encodedSource}" aria-label="${escapeHtml(i18n.mermaidCopyAria)}">
           <span class="code-copy-icon" aria-hidden="true">
             <svg class="icon-copy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
             <svg class="icon-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
           </span>
-          <span class="code-copy-label">复制</span>
+          <span class="code-copy-label">${escapeHtml(i18n.copyLabel)}</span>
         </button>
       </div>
     </div>
@@ -301,7 +319,7 @@ function renderMermaidFrameHtml(rawText: string, infoTitle: string): string {
       <div class="md-mermaid-diagram" hidden></div>
       <div class="md-mermaid-error" role="alert" hidden></div>
       <div class="md-mermaid-source">
-        <div class="md-mermaid-status" aria-live="polite">正在渲染图表…</div>
+        <div class="md-mermaid-status" aria-live="polite">${escapeHtml(i18n.mermaidRendering)}</div>
         <pre class="code-pre md-mermaid-pre"><code class="language-mermaid">${escapeHtml(source)}</code></pre>
       </div>
     </div>
@@ -348,7 +366,12 @@ function parseInteractiveBlock(
   return { src, title, height };
 }
 
-function renderInteractiveFrameHtml(rawText: string, rawInfo: string, infoTitle: string): string {
+function renderInteractiveFrameHtml(
+  rawText: string,
+  rawInfo: string,
+  infoTitle: string,
+  i18n: CompilerI18nStrings,
+): string {
   const { src, title, height } = parseInteractiveBlock(rawText, rawInfo, infoTitle);
   const escapedSrc = escapeHtml(src);
   const escapedTitle = escapeHtml(title);
@@ -367,29 +390,29 @@ function renderInteractiveFrameHtml(rawText: string, rawInfo: string, infoTitle:
         <span class="md-interactive-badge">interactive</span>${titleMeta}
       </div>
       <div class="md-interactive-actions">
-        <button type="button" class="md-interactive-btn md-interactive-expand" aria-label="展开全屏交互视图" title="展开全屏" disabled>
+        <button type="button" class="md-interactive-btn md-interactive-expand" aria-label="${escapeHtml(i18n.interactiveExpandAria)}" title="${escapeHtml(i18n.interactiveExpandTitle)}" disabled>
           <span class="md-interactive-btn-icon" aria-hidden="true">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
           </span>
-          <span class="md-interactive-btn-label">展开全屏</span>
+          <span class="md-interactive-btn-label">${escapeHtml(i18n.interactiveExpandLabel)}</span>
         </button>
-        <button type="button" class="md-interactive-btn md-interactive-open" aria-label="在新窗口打开交互演示" title="新窗口打开" disabled>
+        <button type="button" class="md-interactive-btn md-interactive-open" aria-label="${escapeHtml(i18n.interactiveOpenAria)}" title="${escapeHtml(i18n.interactiveOpenTitle)}" disabled>
           <span class="md-interactive-btn-icon" aria-hidden="true">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
           </span>
-          <span class="md-interactive-btn-label">新窗口打开</span>
+          <span class="md-interactive-btn-label">${escapeHtml(i18n.interactiveOpenLabel)}</span>
         </button>
-        <button type="button" class="md-interactive-btn md-interactive-reset" aria-label="重置交互演示状态" title="重置" disabled>
+        <button type="button" class="md-interactive-btn md-interactive-reset" aria-label="${escapeHtml(i18n.interactiveResetAria)}" title="${escapeHtml(i18n.interactiveResetTitle)}" disabled>
           <span class="md-interactive-btn-icon" aria-hidden="true">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
           </span>
-          <span class="md-interactive-btn-label">重置</span>
+          <span class="md-interactive-btn-label">${escapeHtml(i18n.interactiveResetLabel)}</span>
         </button>
       </div>
     </div>
     <div class="md-interactive-stage" style="min-height:${height}px">
       <div class="md-interactive-placeholder" aria-live="polite">
-        <span class="md-interactive-status">正在加载交互演示…</span>
+        <span class="md-interactive-status">${escapeHtml(i18n.interactiveLoading)}</span>
         ${pathMeta}
       </div>
       <div class="md-interactive-error" role="alert" hidden></div>
@@ -405,6 +428,8 @@ export function compileMarkdown(
   const toc: TocItem[] = [];
   const seenSlugs = new Map<string, number>();
   const isSingleFile = options?.isSingleFile === true;
+  const locale: Locale = options?.locale === 'en' ? 'en' : 'zh';
+  const i18n = COMPILER_I18N[locale];
 
   // Step 1: Protect fenced code blocks and inline code so '$' inside code is never parsed as math
   const codePlaceholders: string[] = [];
@@ -510,7 +535,7 @@ export function compileMarkdown(
       );
       if (alertMatch) {
         const key = alertMatch[1].toUpperCase();
-        const meta = CALLOUT_LABELS[key] ?? CALLOUT_LABELS.NOTE;
+        const meta = i18n.callouts[key] ?? i18n.callouts.NOTE;
         const customTitle = alertMatch[2]?.trim();
         const firstParaBody = alertMatch[3]?.trim();
         const restHtml = alertMatch[4] ?? '';
@@ -536,10 +561,10 @@ export function compileMarkdown(
       const filename = titleMatch?.[1] ?? titleMatch?.[2] ?? '';
       const cleanLang = rawInfo.split(/\s+/)[0]?.toLowerCase() || 'text';
       if (cleanLang === 'mermaid') {
-        return renderMermaidFrameHtml(text, filename);
+        return renderMermaidFrameHtml(text, filename, i18n);
       }
       if (cleanLang === 'interactive') {
-        return renderInteractiveFrameHtml(text, rawInfo, filename);
+        return renderInteractiveFrameHtml(text, rawInfo, filename, i18n);
       }
       const displayLang = cleanLang === 'py' ? 'python' : cleanLang === 'sh' ? 'bash' : cleanLang;
       const barLabel = filename ? `${filename} · ${displayLang}` : displayLang;
@@ -555,12 +580,12 @@ export function compileMarkdown(
       return `<div class="code-frame">
   <div class="code-frame-bar">
     <span class="code-lang">${escapeHtml(barLabel)}</span>
-    <button type="button" class="code-copy-btn" data-code="${encodedRaw}" aria-label="复制代码">
+    <button type="button" class="code-copy-btn" data-code="${encodedRaw}" aria-label="${escapeHtml(i18n.copyCodeAria)}">
       <span class="code-copy-icon" aria-hidden="true">
         <svg class="icon-copy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
         <svg class="icon-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
       </span>
-      <span class="code-copy-label">复制</span>
+      <span class="code-copy-label">${escapeHtml(i18n.copyLabel)}</span>
     </button>
   </div>
   <pre class="code-pre"><code class="hljs language-${escapeHtml(cleanLang)}">${highlighted}</code></pre>
@@ -668,11 +693,11 @@ export function compileMarkdown(
     '<figure class="md-figure">$1<figcaption class="md-figcaption">$2</figcaption></figure>',
   );
 
-  // Normalize internal SPA links (`#/post/...`, `#/columns/...`) for clean History API routing
+  // Normalize internal SPA links (`/post/...`, `#/post/...`, `/columns/...`) for clean locale-aware History API routing
   html = html.replace(
-    /(<a\b[^>]*?\bhref=)(["'])(#\/[^"']*)\2/gi,
+    /(<a\b[^>]*?\bhref=)(["'])((?:#\/|\/)[^"']*)\2/gi,
     (_, prefix: string, quote: string, href: string) =>
-      `${prefix}${quote}${normalizeInternalSpaHref(href, isSingleFile)}${quote}`,
+      `${prefix}${quote}${normalizeInternalSpaHref(href, isSingleFile, locale)}${quote}`,
   );
 
   // Step 6: Restore pre-rendered KaTeX HTML

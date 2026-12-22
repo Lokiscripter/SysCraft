@@ -33,6 +33,10 @@ body {
   overflow-x: hidden;
 }
 
+[data-lang='en'] body {
+  line-height: 1.64;
+}
+
 a {
   color: inherit;
   text-decoration: none;

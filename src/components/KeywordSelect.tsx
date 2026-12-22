@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, ChevronDown } from './Icons';
 import type { KeywordStat } from '../data/posts';
+import { useLocale } from '../lib/i18n';
 import { useHoverTracker } from '../lib/useHoverTracker';
 
 interface KeywordSelectProps {
@@ -14,12 +15,15 @@ interface KeywordSelectProps {
 
 export function KeywordSelect({
   id,
-  ariaLabel = '按关键词筛选',
+  ariaLabel,
   value,
   options,
   align = 'right',
   onChange,
 }: KeywordSelectProps) {
+  const { locale } = useLocale();
+  const isEn = locale === 'en';
+  const resolvedAriaLabel = ariaLabel ?? (isEn ? 'Filter by keyword' : '按关键词筛选');
   const [open, setOpen] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -29,7 +33,7 @@ export function KeywordSelect({
   const { indicatorRef, onItemEnter, onListLeave } = useHoverTracker();
 
   const items: Array<{ value: string; label: string; count?: number }> = [
-    { value: '', label: '全部关键词' },
+    { value: '', label: isEn ? 'All keywords' : '全部关键词' },
     ...options.map((kw) => ({ value: kw.name, label: kw.name, count: kw.count })),
   ];
 
@@ -135,7 +139,7 @@ export function KeywordSelect({
         id={id}
         type="button"
         className="kw-select-trigger"
-        aria-label={ariaLabel}
+        aria-label={resolvedAriaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listboxId}
@@ -157,7 +161,7 @@ export function KeywordSelect({
         <div
           id={listboxId}
           role="listbox"
-          aria-label={ariaLabel}
+          aria-label={resolvedAriaLabel}
           className={`kw-select-menu${align === 'left' ? ' align-left' : ' align-right'}`}
           onPointerLeave={onListLeave}
         >

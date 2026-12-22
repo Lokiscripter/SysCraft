@@ -1,15 +1,18 @@
 import { loadPostInteractiveHtml } from '../data/posts';
 
 export type InteractiveThemeMode = 'light' | 'dark';
+export type InteractiveLocale = 'zh' | 'en';
 
 export interface MountInteractiveOptions {
   frames: readonly HTMLElement[];
   postFilePath: string;
+  locale?: InteractiveLocale;
   onLayoutChange?: () => void;
 }
 
 export interface PrepareInteractiveHtmlOptions {
   theme: InteractiveThemeMode;
+  lang?: InteractiveLocale;
   frameId: string;
   mode: 'inline' | 'modal' | 'standalone';
   resetSeq?: number;
@@ -29,6 +32,9 @@ interface MountedFrameEntry {
 interface ActiveModalState {
   backdrop: HTMLDivElement;
   iframe: HTMLIFrameElement;
+  openTabBtn: HTMLButtonElement;
+  resetBtn: HTMLButtonElement;
+  closeBtn: HTMLButtonElement;
   frameId: string;
   rawHtml: string;
   title: string;
@@ -57,6 +63,47 @@ function getDocumentTheme(): InteractiveThemeMode {
   return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
 }
 
+function getDocumentLang(): InteractiveLocale {
+  return document.documentElement.getAttribute('data-lang') === 'en' ? 'en' : 'zh';
+}
+
+function getInteractiveCopy(lang: InteractiveLocale) {
+  if (lang === 'en') {
+    return {
+      loadErrorFallback: 'Asset loading error',
+      fullscreenTitle: 'Fullscreen interactive demo',
+      inlineTitle: 'Interactive demo',
+      openNewTab: 'Open in new tab',
+      openNewTabAria: 'Open interactive demo in a new tab',
+      reset: 'Reset',
+      resetModalAria: 'Reset fullscreen interactive demo',
+      close: 'Close',
+      closeAria: 'Close fullscreen interactive view',
+      closeTitle: 'Close (Esc)',
+      incompleteConfigTitle: 'Incomplete interactive demo config',
+      incompleteConfigDetail: 'Missing HTML asset path (e.g. ./assets/demo.html)',
+      loadFailedTitle: 'Failed to load interactive demo',
+      notFoundTitle: 'Interactive demo asset not found',
+    };
+  }
+  return {
+    loadErrorFallback: '资源加载异常',
+    fullscreenTitle: '全屏交互演示',
+    inlineTitle: '交互式演示',
+    openNewTab: '新窗口打开',
+    openNewTabAria: '在新窗口打开交互演示',
+    reset: '重置',
+    resetModalAria: '重置全屏交互演示',
+    close: '关闭',
+    closeAria: '关闭全屏交互视图',
+    closeTitle: '关闭 (Esc)',
+    incompleteConfigTitle: '交互演示配置不完整',
+    incompleteConfigDetail: '未指定 HTML 资源路径（例如 ./assets/demo.html）',
+    loadFailedTitle: '交互演示加载失败',
+    notFoundTitle: '未找到交互演示资源',
+  };
+}
+
 function escapeAttr(raw: string): string {
   return raw
     .replace(/&/g, '&amp;')
@@ -72,37 +119,41 @@ function parseInitialHeight(frame: HTMLElement): number {
   return Math.min(MAX_EXPLICIT_INLINE_HEIGHT, Math.max(MIN_INLINE_HEIGHT, parsed));
 }
 
-function formatErrorMessage(err: unknown): string {
+function formatErrorMessage(err: unknown, lang: InteractiveLocale): string {
   if (err instanceof Error && err.message.trim()) {
     return err.message.trim().split('\n')[0].slice(0, 220);
   }
   if (typeof err === 'string' && err.trim()) {
     return err.trim().split('\n')[0].slice(0, 220);
   }
-  return '资源加载异常';
+  return getInteractiveCopy(lang).loadErrorFallback;
 }
 
 function applyHtmlRootAttributes(
   html: string,
   theme: InteractiveThemeMode,
+  lang: InteractiveLocale,
   frameId: string,
   resetSeq: number,
 ): string {
   const htmlTagRegex = /<html\b([^>]*)>/i;
+  const htmlLang = lang === 'en' ? 'en' : 'zh-CN';
   const frameAttr = frameId ? ` data-syscraft-frame-id="${escapeAttr(frameId)}"` : '';
   const resetAttr = resetSeq > 0 ? ` data-syscraft-reset="${resetSeq}"` : '';
 
   if (htmlTagRegex.test(html)) {
     return html.replace(htmlTagRegex, (_full, attrs: string) => {
       const cleaned = attrs
+        .replace(/\s+lang\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+        .replace(/\s+data-lang\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
         .replace(/\s+data-theme\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
         .replace(/\s+data-syscraft-frame-id\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
         .replace(/\s+data-syscraft-reset\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-      return `<html${cleaned} data-theme="${theme}"${frameAttr}${resetAttr}>`;
+      return `<html${cleaned} lang="${htmlLang}" data-lang="${lang}" data-theme="${theme}"${frameAttr}${resetAttr}>`;
     });
   }
 
-  return `<!DOCTYPE html><html data-theme="${theme}"${frameAttr}${resetAttr}><head><meta charset="utf-8"></head><body>${html}</body></html>`;
+  return `<!DOCTYPE html><html lang="${htmlLang}" data-lang="${lang}" data-theme="${theme}"${frameAttr}${resetAttr}><head><meta charset="utf-8"></head><body>${html}</body></html>`;
 }
 
 function buildBridgeScript(
@@ -118,8 +169,14 @@ function buildBridgeScript(
     'try{if(id)window.name=id;}catch(_){}',
     'window.addEventListener("message",function(ev){',
     'var d=ev&&ev.data;',
-    'if(d&&d.type==="syscraft-theme"&&(d.theme==="dark"||d.theme==="light")){',
+    'if(!d||typeof d!=="object")return;',
+    'if(d.type==="syscraft-theme"&&(d.theme==="dark"||d.theme==="light")){',
     'document.documentElement.setAttribute("data-theme",d.theme);',
+    '}',
+    'if(d.type==="syscraft-lang"&&(d.lang==="en"||d.lang==="zh")){',
+    'document.documentElement.setAttribute("data-lang",d.lang);',
+    'document.documentElement.lang=d.lang==="en"?"en":"zh-CN";',
+    'try{window.dispatchEvent(new CustomEvent("syscraft-lang",{detail:{lang:d.lang}}));}catch(_){}',
     '}',
     '});',
   ];
@@ -172,15 +229,15 @@ function injectBridgeIntoHead(html: string, scriptTag: string): string {
 
 /**
  * Prepare a standalone HTML document for sandboxed `srcdoc` or new-tab viewing:
- * sets initial `data-theme` on `<html>`, exposes `window.__SYSCRAFT_FRAME_ID__`,
- * and injects a tiny non-intrusive theme/resize/escape bridge into `<head>`.
+ * sets initial `data-theme` and `data-lang` on `<html>`, exposes `window.__SYSCRAFT_FRAME_ID__`,
+ * and injects a tiny non-intrusive theme/lang/resize/escape bridge into `<head>`.
  */
 export function prepareInteractiveHtml(
   rawHtml: string,
   options: PrepareInteractiveHtmlOptions,
 ): string {
-  const { theme, frameId, mode, resetSeq = 0 } = options;
-  const withRootAttrs = applyHtmlRootAttributes(rawHtml, theme, frameId, resetSeq);
+  const { theme, lang = getDocumentLang(), frameId, mode, resetSeq = 0 } = options;
+  const withRootAttrs = applyHtmlRootAttributes(rawHtml, theme, lang, frameId, resetSeq);
   if (mode === 'standalone') {
     return withRootAttrs;
   }
@@ -199,9 +256,22 @@ function postThemeToIframe(iframe: HTMLIFrameElement, theme: InteractiveThemeMod
   }
 }
 
-export function openInteractiveInNewTab(rawHtml: string, theme: InteractiveThemeMode): void {
+function postLangToIframe(iframe: HTMLIFrameElement, lang: InteractiveLocale): void {
+  try {
+    iframe.contentWindow?.postMessage({ type: 'syscraft-lang', lang }, '*');
+  } catch {
+    // Ignore detached iframe windows
+  }
+}
+
+export function openInteractiveInNewTab(
+  rawHtml: string,
+  theme: InteractiveThemeMode,
+  lang: InteractiveLocale = getDocumentLang(),
+): void {
   const html = prepareInteractiveHtml(rawHtml, {
     theme,
+    lang,
     frameId: '',
     mode: 'standalone',
   });
@@ -237,6 +307,20 @@ function createModalActionButton(
 
   btn.append(iconSpan, labelSpan);
   return btn;
+}
+
+function updateModalActionButton(
+  btn: HTMLButtonElement,
+  label: string,
+  ariaLabel: string,
+  title: string,
+): void {
+  btn.setAttribute('aria-label', ariaLabel);
+  btn.title = title;
+  const labelSpan = btn.querySelector('.md-interactive-btn-label');
+  if (labelSpan) {
+    labelSpan.textContent = label;
+  }
 }
 
 function showFrameError(frame: HTMLElement, title: string, detail: string): void {
@@ -275,7 +359,7 @@ function showFrameError(frame: HTMLElement, title: string, detail: string): void
 /**
  * Mount and manage all `.md-interactive-frame` embeds inside an article:
  * - Lazily loads raw HTML assets via `loadPostInteractiveHtml`
- * - Synchronizes `data-theme` via initial injection + `postMessage` (`syscraft-theme`)
+ * - Synchronizes `data-theme` (`syscraft-theme`) and `data-lang` (`syscraft-lang`) via injection + `postMessage`
  * - Auto-resizes inline iframes via `postMessage` (`syscraft-resize`) and notifies layout observer
  * - Powers Expand Fullscreen Modal, Open in New Tab, and Reset controls
  * - Returns a cleanup disposer that tears down listeners, observers, and any open modal
@@ -287,6 +371,8 @@ export function mountInteractiveFrames(options: MountInteractiveOptions): () => 
   let activeModal: ActiveModalState | null = null;
   const entriesById = new Map<string, MountedFrameEntry>();
   const cleanups: Array<() => void> = [];
+
+  const getActiveLang = (): InteractiveLocale => options.locale ?? getDocumentLang();
 
   const closeModal = () => {
     if (!activeModal) return;
@@ -308,6 +394,8 @@ export function mountInteractiveFrames(options: MountInteractiveOptions): () => 
 
     const modalFrameId = `syscraft-interactive-modal-${++frameSeq}`;
     const theme = getDocumentTheme();
+    const lang = getDocumentLang();
+    const copy = getInteractiveCopy(lang);
     const prevBodyOverflow = document.body.style.overflow;
     const prevActiveElement =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -316,7 +404,7 @@ export function mountInteractiveFrames(options: MountInteractiveOptions): () => 
     backdrop.className = 'interactive-modal-backdrop';
     backdrop.setAttribute('role', 'dialog');
     backdrop.setAttribute('aria-modal', 'true');
-    backdrop.setAttribute('aria-label', entry.title || '全屏交互演示');
+    backdrop.setAttribute('aria-label', entry.title || copy.fullscreenTitle);
 
     const dialog = document.createElement('div');
     dialog.className = 'interactive-modal-dialog';
@@ -351,23 +439,23 @@ export function mountInteractiveFrames(options: MountInteractiveOptions): () => 
     const openTabBtn = createModalActionButton(
       'md-interactive-btn',
       SVG_OPEN_NEW_TAB,
-      '新窗口打开',
-      '在新窗口打开交互演示',
-      '新窗口打开',
+      copy.openNewTab,
+      copy.openNewTabAria,
+      copy.openNewTab,
     );
     const resetBtn = createModalActionButton(
       'md-interactive-btn',
       SVG_RESET,
-      '重置',
-      '重置全屏交互演示',
-      '重置',
+      copy.reset,
+      copy.resetModalAria,
+      copy.reset,
     );
     const closeBtn = createModalActionButton(
       'md-interactive-btn interactive-modal-close',
       SVG_CLOSE,
-      '关闭',
-      '关闭全屏交互视图',
-      '关闭 (Esc)',
+      copy.close,
+      copy.closeAria,
+      copy.closeTitle,
     );
 
     actions.append(openTabBtn, resetBtn, closeBtn);
@@ -379,14 +467,16 @@ export function mountInteractiveFrames(options: MountInteractiveOptions): () => 
     const modalIframe = document.createElement('iframe');
     modalIframe.className = 'interactive-modal-iframe';
     modalIframe.setAttribute('sandbox', 'allow-scripts');
-    modalIframe.title = entry.title || '全屏交互演示';
+    modalIframe.title = entry.title || copy.fullscreenTitle;
 
     modalIframe.addEventListener('load', () => {
       postThemeToIframe(modalIframe, getDocumentTheme());
+      postLangToIframe(modalIframe, getDocumentLang());
     });
 
     modalIframe.srcdoc = prepareInteractiveHtml(entry.rawHtml, {
       theme,
+      lang,
       frameId: modalFrameId,
       mode: 'modal',
     });
@@ -406,6 +496,9 @@ export function mountInteractiveFrames(options: MountInteractiveOptions): () => 
     const modalState: ActiveModalState = {
       backdrop,
       iframe: modalIframe,
+      openTabBtn,
+      resetBtn,
+      closeBtn,
       frameId: modalFrameId,
       rawHtml: entry.rawHtml,
       title: entry.title,
@@ -422,13 +515,14 @@ export function mountInteractiveFrames(options: MountInteractiveOptions): () => 
     });
 
     openTabBtn.addEventListener('click', () => {
-      openInteractiveInNewTab(modalState.rawHtml, getDocumentTheme());
+      openInteractiveInNewTab(modalState.rawHtml, getDocumentTheme(), getDocumentLang());
     });
 
     resetBtn.addEventListener('click', () => {
       modalState.resetSeq += 1;
       modalState.iframe.srcdoc = prepareInteractiveHtml(modalState.rawHtml, {
         theme: getDocumentTheme(),
+        lang: getDocumentLang(),
         frameId: modalState.frameId,
         mode: 'modal',
         resetSeq: modalState.resetSeq,
@@ -504,23 +598,57 @@ export function mountInteractiveFrames(options: MountInteractiveOptions): () => 
   window.addEventListener('message', onMessage);
 
   let lastTheme = getDocumentTheme();
-  const themeObserver = new MutationObserver(() => {
+  let lastLang = getDocumentLang();
+  const rootObserver = new MutationObserver(() => {
     if (disposed) return;
-    const nextTheme = getDocumentTheme();
-    if (nextTheme === lastTheme) return;
-    lastTheme = nextTheme;
 
-    for (const entry of entriesById.values()) {
-      postThemeToIframe(entry.iframe, nextTheme);
+    const nextTheme = getDocumentTheme();
+    if (nextTheme !== lastTheme) {
+      lastTheme = nextTheme;
+      for (const entry of entriesById.values()) {
+        postThemeToIframe(entry.iframe, nextTheme);
+      }
+      if (activeModal) {
+        postThemeToIframe(activeModal.iframe, nextTheme);
+      }
     }
-    if (activeModal) {
-      postThemeToIframe(activeModal.iframe, nextTheme);
+
+    const nextLang = getDocumentLang();
+    if (nextLang !== lastLang) {
+      lastLang = nextLang;
+      for (const entry of entriesById.values()) {
+        postLangToIframe(entry.iframe, nextLang);
+      }
+      if (activeModal) {
+        postLangToIframe(activeModal.iframe, nextLang);
+        const copy = getInteractiveCopy(nextLang);
+        activeModal.backdrop.setAttribute('aria-label', activeModal.title || copy.fullscreenTitle);
+        activeModal.iframe.title = activeModal.title || copy.fullscreenTitle;
+        updateModalActionButton(
+          activeModal.openTabBtn,
+          copy.openNewTab,
+          copy.openNewTabAria,
+          copy.openNewTab,
+        );
+        updateModalActionButton(
+          activeModal.resetBtn,
+          copy.reset,
+          copy.resetModalAria,
+          copy.reset,
+        );
+        updateModalActionButton(
+          activeModal.closeBtn,
+          copy.close,
+          copy.closeAria,
+          copy.closeTitle,
+        );
+      }
     }
   });
 
-  themeObserver.observe(document.documentElement, {
+  rootObserver.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['data-theme'],
+    attributeFilter: ['data-theme', 'data-lang'],
   });
 
   for (const frame of frames) {
@@ -529,7 +657,8 @@ export function mountInteractiveFrames(options: MountInteractiveOptions): () => 
     const initialHeight = parseInitialHeight(frame);
 
     if (!rawSrc) {
-      showFrameError(frame, '交互演示配置不完整', '未指定 HTML 资源路径（例如 ./assets/demo.html）');
+      const copy = getInteractiveCopy(getActiveLang());
+      showFrameError(frame, copy.incompleteConfigTitle, copy.incompleteConfigDetail);
       onLayoutChange?.();
       continue;
     }
@@ -540,7 +669,9 @@ export function mountInteractiveFrames(options: MountInteractiveOptions): () => 
         rawHtml = await loadPostInteractiveHtml(postFilePath, rawSrc);
       } catch (err) {
         if (disposed || !frame.isConnected) return;
-        showFrameError(frame, '交互演示加载失败', `${rawSrc} · ${formatErrorMessage(err)}`);
+        const lang = getActiveLang();
+        const copy = getInteractiveCopy(lang);
+        showFrameError(frame, copy.loadFailedTitle, `${rawSrc} · ${formatErrorMessage(err, lang)}`);
         onLayoutChange?.();
         return;
       }
@@ -548,7 +679,8 @@ export function mountInteractiveFrames(options: MountInteractiveOptions): () => 
       if (disposed || !frame.isConnected) return;
 
       if (rawHtml === null) {
-        showFrameError(frame, '未找到交互演示资源', rawSrc);
+        const copy = getInteractiveCopy(getActiveLang());
+        showFrameError(frame, copy.notFoundTitle, rawSrc);
         onLayoutChange?.();
         return;
       }
@@ -560,12 +692,14 @@ export function mountInteractiveFrames(options: MountInteractiveOptions): () => 
         existing.remove();
       }
 
+      const lang = getDocumentLang();
+      const copy = getInteractiveCopy(lang);
       const frameId = `syscraft-interactive-${++frameSeq}`;
       const iframe = document.createElement('iframe');
       iframe.className = 'md-interactive-iframe';
       iframe.setAttribute('sandbox', 'allow-scripts');
       iframe.loading = 'lazy';
-      iframe.title = title || '交互式演示';
+      iframe.title = title || copy.inlineTitle;
       iframe.style.height = `${initialHeight}px`;
 
       const entry: MountedFrameEntry = {
@@ -583,11 +717,13 @@ export function mountInteractiveFrames(options: MountInteractiveOptions): () => 
       iframe.addEventListener('load', () => {
         if (!disposed) {
           postThemeToIframe(iframe, getDocumentTheme());
+          postLangToIframe(iframe, getDocumentLang());
         }
       });
 
       iframe.srcdoc = prepareInteractiveHtml(rawHtml, {
         theme: getDocumentTheme(),
+        lang,
         frameId,
         mode: 'inline',
       });
@@ -616,7 +752,7 @@ export function mountInteractiveFrames(options: MountInteractiveOptions): () => 
 
       if (openBtn) {
         openBtn.disabled = false;
-        const onOpen = () => openInteractiveInNewTab(entry.rawHtml, getDocumentTheme());
+        const onOpen = () => openInteractiveInNewTab(entry.rawHtml, getDocumentTheme(), getDocumentLang());
         openBtn.addEventListener('click', onOpen);
         cleanups.push(() => openBtn.removeEventListener('click', onOpen));
       }
@@ -629,6 +765,7 @@ export function mountInteractiveFrames(options: MountInteractiveOptions): () => 
           entry.iframe.style.height = `${entry.initialHeight}px`;
           entry.iframe.srcdoc = prepareInteractiveHtml(entry.rawHtml, {
             theme: getDocumentTheme(),
+            lang: getDocumentLang(),
             frameId: entry.frameId,
             mode: 'inline',
             resetSeq: entry.resetSeq,
@@ -646,7 +783,7 @@ export function mountInteractiveFrames(options: MountInteractiveOptions): () => 
   return () => {
     disposed = true;
     closeModal();
-    themeObserver.disconnect();
+    rootObserver.disconnect();
     window.removeEventListener('message', onMessage);
     for (const fn of cleanups) {
       fn();

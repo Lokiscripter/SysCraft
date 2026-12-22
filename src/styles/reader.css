@@ -552,6 +552,34 @@
   margin-bottom: 14px;
 }
 
+/* Untranslated Fallback / Translation Sync Notice Banner */
+.reader-lang-notice {
+  margin-top: 20px;
+  padding: 11px 16px;
+  border: 1px solid var(--border-hairline);
+  border-left: 3px solid var(--accent-line);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background-color: var(--bg-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.reader-lang-notice.is-subtle {
+  border-left-color: var(--border-strong);
+  color: var(--ink-muted);
+}
+
+.reader-lang-notice .inline-link {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 /* ==========================================================================
    Markdown Prose Typography (Wide Blog Reading Canvas)
    ========================================================================== */
@@ -561,6 +589,10 @@
   font-size: var(--text-body);
   line-height: 1.84;
   color: var(--ink-primary);
+}
+
+[data-lang='en'] .md-prose:not([lang='zh-CN']) {
+  line-height: 1.72;
 }
 
 .md-prose > * + * {
@@ -744,6 +776,8 @@
   border-radius: 4px;
   background-color: var(--bg-subtle);
   color: var(--ink-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 /* Code Frame */
@@ -1959,8 +1993,12 @@
 }
 
 @media (max-width: 960px) {
+  .docs-shell {
+    overflow-x: clip;
+  }
+
   .docs-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .docs-sidebar {
@@ -1973,6 +2011,7 @@
 
   .docs-main {
     padding-top: 12px;
+    overflow-x: clip;
   }
 
   .heading-anchor {
@@ -1985,9 +2024,24 @@
     padding-inline: 16px;
   }
 
+  .md-prose p,
+  .md-prose li,
+  .md-prose blockquote,
+  .md-callout-body {
+    overflow-wrap: break-word;
+  }
+
+  .md-prose :not(.math-block) > .katex {
+    display: inline-block;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    vertical-align: -0.15em;
+  }
+
   .docs-card-grid,
   .reader-pager {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .md-mermaid-bar {

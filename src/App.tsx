@@ -1,11 +1,35 @@
-import { Suspense, lazy, useCallback, useEffect, useState, type MouseEvent } from 'react';
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { BRAND, type PillarId } from './data/brand';
-import { getPostBySlug, prefetchPost } from './data/posts';
 import {
-  parseCurrentLocationRoute,
-  parseRoutePath,
+  ensureLocaleManifest,
+  getKeywordsForLocale,
+  getPostBySlug,
+  prefetchLocale,
+  prefetchPost,
+} from './data/posts';
+import {
+  LocaleContext,
+  applyDocumentLocale,
+  getInitialLocale,
+  loadCjkFont,
+  saveLocalePreference,
+  type Locale,
+} from './lib/i18n';
+import {
+  parseCurrentRoute,
+  parseRoutePathWithLocale,
   pushRoute,
+  replaceRoute,
   resolveInitialRoute,
   routeToPath,
   usesHashRouting,
@@ -31,11 +55,6 @@ const CommandPalette = lazy(() =>
   import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette })),
 );
 
-const INITIAL_ROUTE = resolveInitialRoute();
-if (INITIAL_ROUTE.view === 'post') {
-  prefetchPost(INITIAL_ROUTE.slug);
-}
-
 type ViewTransitionDocument = Document & {
   startViewTransition?: (update: () => void) => { ready: Promise<void> };
 };
@@ -48,31 +67,84 @@ function getInitialTheme(): 'light' | 'dark' {
   return 'light';
 }
 
-export function App() {
-  const [route, setRoute] = useState<RouteState>(INITIAL_ROUTE);
+function upsertAlternateLink(hreflang: string, href: string | null): void {
+  const selector = `link[rel="alternate"][hreflang="${hreflang}"]:not([type])`;
+  let link = document.querySelector<HTMLLinkElement>(selector);
+  if (!href) {
+    link?.remove();
+    return;
+  }
+  if (!link) {
+    link = document.createElement('link');
+    link.rel = 'alternate';
+    link.hreflang = hreflang;
+    document.head.appendChild(link);
+  }
+  link.href = href;
+}
+
+interface AppProps {
+  initialRoute?: RouteState;
+  initialLocale?: Locale;
+}
+
+export function App({ initialRoute, initialLocale }: AppProps = {}) {
+  const [route, setRoute] = useState<RouteState>(
+    () => initialRoute ?? resolveInitialRoute().route,
+  );
+  const [locale, setLocaleState] = useState<Locale>(() => initialLocale ?? getInitialLocale());
   const [selectedPillar, setSelectedPillar] = useState<PillarId | 'all'>('all');
   const [columnsKeyword, setColumnsKeyword] = useState<string>('');
   const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
+  const routeRef = useRef(route);
+  const localeRef = useRef(locale);
+  const localeReqSeqRef = useRef(0);
+
+  useEffect(() => {
+    routeRef.current = route;
+  }, [route]);
+
+  useEffect(() => {
+    localeRef.current = locale;
+  }, [locale]);
+
+  const applyResolvedLocation = useCallback((nextRoute: RouteState, nextLocale: Locale) => {
+    const reqSeq = ++localeReqSeqRef.current;
+    void ensureLocaleManifest(nextLocale)
+      .catch(() => {})
+      .then(() => {
+        if (reqSeq !== localeReqSeqRef.current) return;
+        applyDocumentLocale(nextLocale);
+        if (nextLocale === 'zh') {
+          loadCjkFont(true);
+        }
+        setLocaleState(nextLocale);
+        setRoute(nextRoute);
+      });
+  }, []);
+
   useEffect(() => {
     const onPopState = () => {
-      setRoute(parseCurrentLocationRoute());
+      const parsed = parseCurrentRoute();
+      applyResolvedLocation(parsed.route, parsed.locale);
     };
     const onHashChange = () => {
       if (usesHashRouting()) {
-        setRoute(parseRoutePath(window.location.hash));
+        const parsed = parseRoutePathWithLocale(window.location.hash);
+        applyResolvedLocation(parsed.route, parsed.locale);
         return;
       }
       if (window.location.hash.startsWith('#/')) {
-        const nextRoute = parseRoutePath(window.location.hash);
-        const canonicalPath = routeToPath(nextRoute);
+        const parsed = parseRoutePathWithLocale(window.location.hash);
+        const canonicalPath = routeToPath(parsed.route, parsed.locale);
         try {
           window.history.replaceState(null, '', canonicalPath);
         } catch {
           // Ignore History API errors in restricted preview sandboxes
         }
-        setRoute(nextRoute);
+        applyResolvedLocation(parsed.route, parsed.locale);
       }
     };
 
@@ -82,25 +154,50 @@ export function App() {
       window.removeEventListener('popstate', onPopState);
       window.removeEventListener('hashchange', onHashChange);
     };
-  }, []);
+  }, [applyResolvedLocation]);
+
+  const activePost = route.view === 'post' ? getPostBySlug(route.slug, locale) : undefined;
 
   useEffect(() => {
+    applyDocumentLocale(locale);
+
     let nextTitle: string;
     if (route.view === 'post') {
-      const post = getPostBySlug(route.slug);
-      nextTitle = post ? `${post.title} · ${BRAND.repoName}` : `${BRAND.siteTitle}`;
+      nextTitle = activePost ? `${activePost.title} · ${BRAND.repoName}` : `${BRAND.siteTitle}`;
     } else if (route.view === 'columns') {
-      nextTitle = `专栏 · ${BRAND.siteTitle}`;
+      nextTitle =
+        locale === 'en' ? `Columns · ${BRAND.siteTitle}` : `专栏 · ${BRAND.siteTitle}`;
     } else if (route.view === 'archive') {
-      nextTitle = `归档 · ${BRAND.siteTitle}`;
+      nextTitle =
+        locale === 'en' ? `Archive · ${BRAND.siteTitle}` : `归档 · ${BRAND.siteTitle}`;
     } else if (route.view === 'about') {
-      nextTitle = `关于 · ${BRAND.siteTitle}`;
+      nextTitle =
+        locale === 'en' ? `About · ${BRAND.siteTitle}` : `关于 · ${BRAND.siteTitle}`;
     } else {
-      nextTitle = `${BRAND.repoName} · ${BRAND.zhName}`;
+      nextTitle =
+        locale === 'en'
+          ? `${BRAND.repoName} · ${BRAND.enName}`
+          : `${BRAND.repoName} · ${BRAND.zhName}`;
     }
     document.title = nextTitle;
 
-    const canonicalUrl = `${BRAND.siteUrl}${routeToPath(route)}`;
+    const nextDescription =
+      route.view === 'post' && activePost?.summary
+        ? activePost.summary
+        : locale === 'en'
+          ? BRAND.metaDescriptionEn
+          : BRAND.metaDescriptionZh;
+
+    const descMeta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    if (descMeta) {
+      descMeta.content = nextDescription;
+    }
+    const ogDesc = document.querySelector<HTMLMetaElement>('meta[property="og:description"]');
+    if (ogDesc) {
+      ogDesc.content = nextDescription;
+    }
+
+    const canonicalUrl = `${BRAND.siteUrl}${routeToPath(route, locale)}`;
     const canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (canonicalLink) {
       canonicalLink.href = canonicalUrl;
@@ -113,7 +210,14 @@ export function App() {
     if (ogTitle) {
       ogTitle.content = nextTitle;
     }
-  }, [route]);
+
+    const zhUrl = `${BRAND.siteUrl}${routeToPath(route, 'zh')}`;
+    const enUrl = `${BRAND.siteUrl}${routeToPath(route, 'en')}`;
+    const includeEnAlternate = route.view !== 'post' || Boolean(activePost?.hasEn);
+    upsertAlternateLink('zh-CN', zhUrl);
+    upsertAlternateLink('en', includeEnAlternate ? enUrl : null);
+    upsertAlternateLink('x-default', zhUrl);
+  }, [route, locale, activePost]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -126,9 +230,64 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const navigate = useCallback((nextRoute: RouteState, scrollTop = true) => {
-    pushRoute(nextRoute, scrollTop);
+  const navigate = useCallback((nextRoute: RouteState, scrollTop = true, targetLocale?: Locale) => {
+    const resolvedLocale = targetLocale ?? localeRef.current;
+    if (resolvedLocale !== localeRef.current) {
+      const reqSeq = ++localeReqSeqRef.current;
+      void ensureLocaleManifest(resolvedLocale)
+        .catch(() => {})
+        .then(() => {
+          if (reqSeq !== localeReqSeqRef.current) return;
+          applyDocumentLocale(resolvedLocale);
+          if (resolvedLocale === 'zh') {
+            loadCjkFont(true);
+          }
+          pushRoute(nextRoute, resolvedLocale, scrollTop);
+          setLocaleState(resolvedLocale);
+          setRoute(nextRoute);
+        });
+      return;
+    }
+    pushRoute(nextRoute, resolvedLocale, scrollTop);
     setRoute(nextRoute);
+  }, []);
+
+  const handleSetLocale = useCallback((nextLocale: Locale) => {
+    if (nextLocale === localeRef.current) return;
+    const reqSeq = ++localeReqSeqRef.current;
+    const currentRoute = routeRef.current;
+
+    if (currentRoute.view === 'post') {
+      prefetchLocale(nextLocale, currentRoute.slug);
+    }
+
+    void ensureLocaleManifest(nextLocale)
+      .catch(() => {})
+      .then(() => {
+        if (reqSeq !== localeReqSeqRef.current) return;
+        saveLocalePreference(nextLocale);
+        applyDocumentLocale(nextLocale);
+        if (nextLocale === 'zh') {
+          loadCjkFont(true);
+        }
+        replaceRoute(routeRef.current, nextLocale, false);
+        setColumnsKeyword((prev) => {
+          if (!prev) return '';
+          const nextKeywords = getKeywordsForLocale(nextLocale);
+          return nextKeywords.some((k) => k.name === prev) ? prev : '';
+        });
+        setLocaleState(nextLocale);
+      });
+  }, []);
+
+  const handleToggleLocale = useCallback(() => {
+    handleSetLocale(localeRef.current === 'en' ? 'zh' : 'en');
+  }, [handleSetLocale]);
+
+  const handlePrefetchOtherLocale = useCallback(() => {
+    const nextLocale: Locale = localeRef.current === 'en' ? 'zh' : 'en';
+    const currentRoute = routeRef.current;
+    prefetchLocale(nextLocale, currentRoute.view === 'post' ? currentRoute.slug : undefined);
   }, []);
 
   const handleNavigate = useCallback(
@@ -142,9 +301,10 @@ export function App() {
   );
 
   const handleOpenPost = useCallback(
-    (slug: string) => {
-      prefetchPost(slug);
-      navigate({ view: 'post', slug }, false);
+    (slug: string, explicitLocale?: Locale) => {
+      const targetLocale = explicitLocale ?? localeRef.current;
+      prefetchPost(slug, targetLocale);
+      navigate({ view: 'post', slug }, false, targetLocale);
     },
     [navigate],
   );
@@ -214,6 +374,15 @@ export function App() {
       .catch(() => {});
   }, []);
 
+  const localeContextValue = useMemo(
+    () => ({
+      locale,
+      setLocale: handleSetLocale,
+      toggleLocale: handleToggleLocale,
+    }),
+    [locale, handleSetLocale, handleToggleLocale],
+  );
+
   const isDocsMode = route.view === 'columns' || route.view === 'post';
 
   const activeNavTab: NavTab =
@@ -225,74 +394,76 @@ export function App() {
           ? 'about'
           : 'home';
 
-  const activePost = route.view === 'post' ? getPostBySlug(route.slug) : undefined;
-
   return (
-    <div className="app-shell">
-      <Header
-        activeTab={activeNavTab}
-        theme={theme}
-        wide={isDocsMode}
-        onNavigate={handleNavigate}
-        onToggleTheme={handleToggleTheme}
-        onOpenSearch={() => setPaletteOpen(true)}
-      />
+    <LocaleContext.Provider value={localeContextValue}>
+      <div className="app-shell">
+        <Header
+          activeTab={activeNavTab}
+          theme={theme}
+          wide={isDocsMode}
+          onNavigate={handleNavigate}
+          onToggleTheme={handleToggleTheme}
+          onToggleLocale={handleToggleLocale}
+          onPrefetchLocale={handlePrefetchOtherLocale}
+          onOpenSearch={() => setPaletteOpen(true)}
+        />
 
-      <main className="app-main">
-        {route.view === 'post' && activePost ? (
-          <Suspense fallback={<div className="container" style={{ minHeight: '60vh' }} />}>
-            <ArticleReader
-              key={activePost.slug}
-              post={activePost}
-              onNavigate={handleNavigate}
+        <main className="app-main">
+          {route.view === 'post' && activePost ? (
+            <Suspense fallback={<div className="container" style={{ minHeight: '60vh' }} />}>
+              <ArticleReader
+                key={activePost.slug}
+                post={activePost}
+                onNavigate={handleNavigate}
+                onOpenPost={handleOpenPost}
+                onOpenColumn={handleOpenColumn}
+                onSelectOverview={() => navigate({ view: 'columns', pillar: null })}
+                onSelectKeyword={setColumnsKeyword}
+              />
+            </Suspense>
+          ) : route.view === 'columns' ? (
+            <Suspense fallback={<div className="container" style={{ minHeight: '60vh' }} />}>
+              <ColumnsView
+                focusPillar={route.pillar}
+                activeKeyword={columnsKeyword}
+                onSelectKeyword={setColumnsKeyword}
+                onOpenPost={handleOpenPost}
+                onSelectOverview={() => navigate({ view: 'columns', pillar: null })}
+              />
+            </Suspense>
+          ) : route.view === 'archive' ? (
+            <Suspense fallback={<div className="container" style={{ minHeight: '60vh' }} />}>
+              <ArchiveView onOpenPost={handleOpenPost} />
+            </Suspense>
+          ) : route.view === 'about' ? (
+            <Suspense fallback={<div className="container" style={{ minHeight: '60vh' }} />}>
+              <AboutView />
+            </Suspense>
+          ) : (
+            <HomeView
+              selectedPillar={selectedPillar}
+              onSelectPillar={setSelectedPillar}
               onOpenPost={handleOpenPost}
               onOpenColumn={handleOpenColumn}
-              onSelectOverview={() => navigate({ view: 'columns', pillar: null })}
-              onSelectKeyword={setColumnsKeyword}
             />
-          </Suspense>
-        ) : route.view === 'columns' ? (
-          <Suspense fallback={<div className="container" style={{ minHeight: '60vh' }} />}>
-            <ColumnsView
-              focusPillar={route.pillar}
-              activeKeyword={columnsKeyword}
-              onSelectKeyword={setColumnsKeyword}
+          )}
+        </main>
+
+        <Footer onNavigate={handleNavigate} wide={isDocsMode} />
+
+        {paletteOpen && (
+          <Suspense fallback={null}>
+            <CommandPalette
+              open={paletteOpen}
+              onClose={() => setPaletteOpen(false)}
               onOpenPost={handleOpenPost}
-              onSelectOverview={() => navigate({ view: 'columns', pillar: null })}
+              onOpenColumn={handleOpenColumn}
+              onSelectKeyword={handleJumpKeyword}
             />
           </Suspense>
-        ) : route.view === 'archive' ? (
-          <Suspense fallback={<div className="container" style={{ minHeight: '60vh' }} />}>
-            <ArchiveView onOpenPost={handleOpenPost} />
-          </Suspense>
-        ) : route.view === 'about' ? (
-          <Suspense fallback={<div className="container" style={{ minHeight: '60vh' }} />}>
-            <AboutView />
-          </Suspense>
-        ) : (
-          <HomeView
-            selectedPillar={selectedPillar}
-            onSelectPillar={setSelectedPillar}
-            onOpenPost={handleOpenPost}
-            onOpenColumn={handleOpenColumn}
-          />
         )}
-      </main>
-
-      <Footer onNavigate={handleNavigate} wide={isDocsMode} />
-
-      {paletteOpen && (
-        <Suspense fallback={null}>
-          <CommandPalette
-            open={paletteOpen}
-            onClose={() => setPaletteOpen(false)}
-            onOpenPost={handleOpenPost}
-            onOpenColumn={handleOpenColumn}
-            onSelectKeyword={handleJumpKeyword}
-          />
-        </Suspense>
-      )}
-    </div>
+      </div>
+    </LocaleContext.Provider>
   );
 }
 

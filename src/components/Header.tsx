@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { Moon, Search, Sun } from './Icons';
 import { BRAND } from '../data/brand';
+import { getNavLabel, useLocale } from '../lib/i18n';
 
 export type NavTab = 'home' | 'columns' | 'archive' | 'about';
 
@@ -10,15 +11,12 @@ interface HeaderProps {
   wide?: boolean;
   onNavigate: (tab: NavTab) => void;
   onToggleTheme: (event: MouseEvent<HTMLButtonElement>) => void;
+  onToggleLocale: () => void;
+  onPrefetchLocale: () => void;
   onOpenSearch: () => void;
 }
 
-const NAV_ITEMS: Array<{ id: NavTab; label: string }> = [
-  { id: 'home', label: '首页' },
-  { id: 'columns', label: '专栏' },
-  { id: 'archive', label: '归档' },
-  { id: 'about', label: '关于' },
-];
+const NAV_TABS: readonly NavTab[] = ['home', 'columns', 'archive', 'about'];
 
 export function Header({
   activeTab,
@@ -26,13 +24,18 @@ export function Header({
   wide = false,
   onNavigate,
   onToggleTheme,
+  onToggleLocale,
+  onPrefetchLocale,
   onOpenSearch,
 }: HeaderProps) {
+  const { locale } = useLocale();
+  const isEn = locale === 'en';
   const [scrolled, setScrolled] = useState(false);
   const scrolledRef = useRef(false);
   const navBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const navBarRef = useRef<HTMLSpanElement>(null);
   const navReadyRef = useRef(false);
+  const prevLocaleRef = useRef(locale);
 
   const syncNavBar = useCallback(
     (instant: boolean) => {
@@ -66,8 +69,10 @@ export function Header({
   );
 
   useLayoutEffect(() => {
-    syncNavBar(false);
-  }, [syncNavBar]);
+    const localeChanged = prevLocaleRef.current !== locale;
+    prevLocaleRef.current = locale;
+    syncNavBar(localeChanged);
+  }, [syncNavBar, locale]);
 
   useEffect(() => {
     let rafId = 0;
@@ -111,6 +116,16 @@ export function Header({
     };
   }, []);
 
+  const themeLabel = isEn
+    ? theme === 'dark'
+      ? 'Switch to light mode'
+      : 'Switch to dark mode'
+    : theme === 'dark'
+      ? '切换浅色模式'
+      : '切换深色模式';
+
+  const langToggleLabel = isEn ? '切换为中文' : 'Switch to English';
+
   return (
     <header className={`site-header${scrolled ? ' is-scrolled' : ''}`}>
       <div className={`${wide ? 'container-wide' : 'container'} header-inner`}>
@@ -118,7 +133,7 @@ export function Header({
           type="button"
           className="brand-lockup"
           onClick={() => onNavigate('home')}
-          aria-label={`${BRAND.repoName} 首页`}
+          aria-label={isEn ? `${BRAND.repoName} Home` : `${BRAND.repoName} 首页`}
         >
           <span className="brand-mark" aria-hidden="true">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
@@ -135,21 +150,21 @@ export function Header({
           <span className="brand-byline">by {BRAND.author}</span>
         </button>
 
-        <nav className="header-nav" aria-label="主导航">
+        <nav className="header-nav" aria-label={isEn ? 'Primary navigation' : '主导航'}>
           <span ref={navBarRef} className="nav-active-indicator" aria-hidden="true" />
-          {NAV_ITEMS.map((item) => (
+          {NAV_TABS.map((id) => (
             <button
-              key={item.id}
+              key={id}
               ref={(el) => {
-                navBtnRefs.current[item.id] = el;
+                navBtnRefs.current[id] = el;
               }}
               type="button"
-              id={`nav-${item.id}`}
-              className={`nav-link${activeTab === item.id ? ' is-active' : ''}`}
-              aria-current={activeTab === item.id ? 'page' : undefined}
-              onClick={() => onNavigate(item.id)}
+              id={`nav-${id}`}
+              className={`nav-link${activeTab === id ? ' is-active' : ''}`}
+              aria-current={activeTab === id ? 'page' : undefined}
+              onClick={() => onNavigate(id)}
             >
-              {item.label}
+              {getNavLabel(id, locale)}
             </button>
           ))}
         </nav>
@@ -160,11 +175,35 @@ export function Header({
             id="cmd-search-trigger"
             className="cmd-trigger"
             onClick={onOpenSearch}
-            aria-label="站内搜索（快捷键 Command+K）"
+            aria-label={isEn ? 'Search notes (Command+K)' : '站内搜索（快捷键 Command+K）'}
           >
             <Search size={15} strokeWidth={1.75} aria-hidden="true" />
-            <span className="cmd-label">搜索笔记</span>
+            <span className="cmd-label">{isEn ? 'Search' : '搜索笔记'}</span>
             <span className="cmd-kbd" aria-hidden="true">⌘K</span>
+          </button>
+
+          <button
+            type="button"
+            id="lang-toggle-btn"
+            className="lang-toggle-btn"
+            onClick={onToggleLocale}
+            onPointerEnter={onPrefetchLocale}
+            onFocus={onPrefetchLocale}
+            aria-label={langToggleLabel}
+            title={langToggleLabel}
+          >
+            <span className="lang-toggle-desktop" aria-hidden="true">
+              <span lang="zh-CN" className={`lang-code${!isEn ? ' is-active' : ''}`}>
+                中
+              </span>
+              <span className="lang-sep">/</span>
+              <span lang="en" className={`lang-code${isEn ? ' is-active' : ''}`}>
+                EN
+              </span>
+            </span>
+            <span className="lang-toggle-mobile" aria-hidden="true">
+              {isEn ? '中' : 'EN'}
+            </span>
           </button>
 
           <button
@@ -172,8 +211,8 @@ export function Header({
             id="theme-toggle-btn"
             className="icon-btn"
             onClick={onToggleTheme}
-            aria-label={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
-            title={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
+            aria-label={themeLabel}
+            title={themeLabel}
           >
             <span key={theme} className="theme-icon-swap" aria-hidden="true">
               {theme === 'dark' ? (
@@ -189,7 +228,7 @@ export function Header({
             target="_blank"
             rel="noreferrer"
             className="icon-btn header-github-link"
-            aria-label="访问 GitHub 仓库"
+            aria-label={isEn ? 'Visit GitHub repository' : '访问 GitHub 仓库'}
             title={`GitHub · ${BRAND.githubHandle}/${BRAND.githubRepoName}`}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

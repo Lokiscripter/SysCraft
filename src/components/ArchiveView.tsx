@@ -1,6 +1,13 @@
 import { Eye } from './Icons';
 import { PILLAR_MAP } from '../data/brand';
-import { ALL_POSTS, prefetchPost, type Post } from '../data/posts';
+import { getPostsForLocale, prefetchPost, type Post } from '../data/posts';
+import {
+  formatReadingMinutes,
+  formatViewsTitle,
+  getOriginalBadgeTitle,
+  useLocale,
+  type Locale,
+} from '../lib/i18n';
 import { useHoverTracker } from '../lib/useHoverTracker';
 import { formatViewCount, useAllPostViews } from '../lib/views';
 
@@ -11,14 +18,18 @@ interface ArchiveViewProps {
 function ArchiveYearGroup({
   year,
   posts,
+  locale,
   viewsMap,
   onOpenPost,
 }: {
   year: string;
   posts: Post[];
+  locale: Locale;
   viewsMap: Record<string, number> | null;
   onOpenPost: (slug: string) => void;
 }) {
+  const isEn = locale === 'en';
+  const originalTitle = getOriginalBadgeTitle(locale);
   const { indicatorRef, onItemEnter, onListLeave } = useHoverTracker();
 
   return (
@@ -34,11 +45,11 @@ function ArchiveYearGroup({
             type="button"
             className="archive-row"
             onPointerEnter={(e) => {
-              prefetchPost(post.slug);
+              prefetchPost(post.slug, locale);
               onItemEnter(e.currentTarget);
             }}
             onFocus={(e) => {
-              prefetchPost(post.slug);
+              prefetchPost(post.slug, locale);
               onItemEnter(e.currentTarget);
             }}
             onClick={() => onOpenPost(post.slug)}
@@ -49,17 +60,25 @@ function ArchiveYearGroup({
             <span className="article-row-title">
               {post.title}
               {post.original && (
-                <span className="badge-original" title="原创方法 · 本文提出的核心方法由作者原创设计">
+                <span className="badge-original" title={originalTitle}>
                   Original Method
+                </span>
+              )}
+              {isEn && !post.hasEn && (
+                <span className="badge-zh" title="Currently available in Chinese only">
+                  ZH
                 </span>
               )}
             </span>
             <span className="article-row-aside tabular">
               <span className="meta-pillar">{PILLAR_MAP[post.category].shortName}</span>
               {post.keywords[0] && <span>{post.keywords[0]}</span>}
-              <span>{post.readingMinutes} min</span>
+              <span>{formatReadingMinutes(post.readingMinutes, locale, true)}</span>
               {viewsMap !== null && (
-                <span className="meta-views" title={`阅读量 ${viewsMap[post.slug] ?? 0}`}>
+                <span
+                  className="meta-views"
+                  title={formatViewsTitle(viewsMap[post.slug] ?? 0, locale)}
+                >
                   <Eye size={13} strokeWidth={1.85} aria-hidden="true" />
                   <span>{formatViewCount(viewsMap[post.slug] ?? 0)}</span>
                 </span>
@@ -73,8 +92,11 @@ function ArchiveYearGroup({
 }
 
 export function ArchiveView({ onOpenPost }: ArchiveViewProps) {
+  const { locale } = useLocale();
+  const isEn = locale === 'en';
   const viewsMap = useAllPostViews();
-  const byYear = ALL_POSTS.reduce<Record<string, Post[]>>((acc, post) => {
+  const allPosts = getPostsForLocale(locale);
+  const byYear = allPosts.reduce<Record<string, Post[]>>((acc, post) => {
     const year = post.date.slice(0, 4) || '2026';
     if (!acc[year]) acc[year] = [];
     acc[year].push(post);
@@ -86,7 +108,7 @@ export function ArchiveView({ onOpenPost }: ArchiveViewProps) {
   return (
     <div className="container view-enter">
       <header className="page-header">
-        <h1 className="page-title">时间归档</h1>
+        <h1 className="page-title">{isEn ? 'Archive' : '时间归档'}</h1>
       </header>
 
       <div>
@@ -95,6 +117,7 @@ export function ArchiveView({ onOpenPost }: ArchiveViewProps) {
             key={year}
             year={year}
             posts={byYear[year]}
+            locale={locale}
             viewsMap={viewsMap}
             onOpenPost={onOpenPost}
           />

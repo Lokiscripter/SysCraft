@@ -1,4 +1,5 @@
 import { BRAND } from '../data/brand';
+import { getNavLabel, useLocale } from '../lib/i18n';
 import type { NavTab } from './Header';
 import { Rss } from './Icons';
 
@@ -8,35 +9,40 @@ interface FooterProps {
 }
 
 export function Footer({ onNavigate, wide = false }: FooterProps) {
+  const { locale } = useLocale();
+  const isEn = locale === 'en';
+  const rssHref = isEn ? '/rss-en.xml' : '/rss.xml';
+  const rssLabel = isEn ? 'Subscribe to English RSS feed' : '订阅 RSS Feed';
+
   return (
     <footer className="site-footer">
       <div className={`${wide ? 'container-wide' : 'container'} footer-inner`}>
         <div className="footer-brand">
           <span className="footer-title">
-            {BRAND.repoName} · {BRAND.zhName}
+            {BRAND.repoName} · {isEn ? BRAND.enName : BRAND.zhName}
           </span>
         </div>
 
         <div className="footer-links">
           <button type="button" onClick={() => onNavigate('home')}>
-            首页
+            {getNavLabel('home', locale)}
           </button>
           <button type="button" onClick={() => onNavigate('columns')}>
-            专栏
+            {getNavLabel('columns', locale)}
           </button>
           <button type="button" onClick={() => onNavigate('archive')}>
-            归档
+            {getNavLabel('archive', locale)}
           </button>
           <button type="button" onClick={() => onNavigate('about')}>
-            关于
+            {getNavLabel('about', locale)}
           </button>
           <a
-            href="/rss.xml"
+            href={rssHref}
             target="_blank"
             rel="noreferrer"
             className="footer-rss-link"
-            aria-label="订阅 RSS Feed"
-            title="订阅 RSS Feed"
+            aria-label={rssLabel}
+            title={rssLabel}
           >
             <Rss size={13} strokeWidth={1.9} aria-hidden="true" />
             <span>RSS</span>

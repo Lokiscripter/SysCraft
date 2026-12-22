@@ -8,6 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { Minus, Plus, RotateCcw, X } from './Icons';
+import { useLocale } from '../lib/i18n';
 
 interface ImageLightboxProps {
   src: string;
@@ -35,6 +36,8 @@ function toEvenPx(val: number): number {
 }
 
 export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
+  const { locale } = useLocale();
+  const isEn = locale === 'en';
   const isSvg = isSvgSource(src);
   const stageRef = useRef<HTMLDivElement>(null);
   const mediaRef = useRef<HTMLDivElement>(null);
@@ -351,7 +354,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
       className="lightbox-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={alt || '图片预览'}
+      aria-label={alt || (isEn ? 'Image preview' : '图片预览')}
       onClick={() => {
         if (!dragRef.current.moved) onClose();
         dragRef.current.moved = false;
@@ -361,7 +364,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
       <button
         type="button"
         className="lightbox-close"
-        aria-label="关闭大图预览"
+        aria-label={isEn ? 'Close image preview' : '关闭大图预览'}
         onClick={(e) => {
           e.stopPropagation();
           onClose();
@@ -401,12 +404,16 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
           <p className={`lightbox-caption${displayPercent > 105 ? ' is-hidden' : ''}`}>{alt}</p>
         )}
 
-        <div className="lightbox-toolbar" role="toolbar" aria-label="图片缩放控制">
+        <div
+          className="lightbox-toolbar"
+          role="toolbar"
+          aria-label={isEn ? 'Image zoom controls' : '图片缩放控制'}
+        >
           <button
             type="button"
             className="lightbox-tool-btn"
-            aria-label="缩小"
-            title="缩小 (-)"
+            aria-label={isEn ? 'Zoom out' : '缩小'}
+            title={isEn ? 'Zoom out (-)' : '缩小 (-)'}
             disabled={displayPercent <= MIN_SCALE * 100}
             onClick={() => handleStepZoom(-ZOOM_STEP)}
           >
@@ -416,7 +423,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
           <button
             type="button"
             className="lightbox-zoom-readout tabular"
-            title="重置视图 (0)"
+            title={isEn ? 'Reset view (0)' : '重置视图 (0)'}
             onClick={handleReset}
           >
             {displayPercent}%
@@ -425,8 +432,8 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
           <button
             type="button"
             className="lightbox-tool-btn"
-            aria-label="放大"
-            title="放大 (+)"
+            aria-label={isEn ? 'Zoom in' : '放大'}
+            title={isEn ? 'Zoom in (+)' : '放大 (+)'}
             disabled={displayPercent >= MAX_SCALE * 100}
             onClick={() => handleStepZoom(ZOOM_STEP)}
           >
@@ -438,8 +445,8 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
           <button
             type="button"
             className="lightbox-tool-btn"
-            aria-label="重置缩放与位置"
-            title="重置 (0)"
+            aria-label={isEn ? 'Reset zoom and position' : '重置缩放与位置'}
+            title={isEn ? 'Reset (0)' : '重置 (0)'}
             onClick={handleReset}
           >
             <RotateCcw size={14} strokeWidth={1.85} aria-hidden="true" />

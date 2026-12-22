@@ -1,4 +1,5 @@
 export type MermaidThemeMode = 'light' | 'dark';
+export type MermaidLocale = 'zh' | 'en';
 
 interface MermaidRenderResult {
   svg: string;
@@ -56,6 +57,14 @@ let mermaidModulePromise: Promise<MermaidAPI> | null = null;
 let renderQueue: Promise<void> = Promise.resolve();
 let renderSeq = 0;
 
+function getActiveMermaidLocale(locale?: MermaidLocale): MermaidLocale {
+  if (locale) return locale;
+  if (typeof document !== 'undefined' && document.documentElement.getAttribute('data-lang') === 'en') {
+    return 'en';
+  }
+  return 'zh';
+}
+
 function isMermaidAPI(candidate: unknown): candidate is MermaidAPI {
   return (
     typeof candidate === 'object' &&
@@ -69,7 +78,7 @@ function isMermaidAPI(candidate: unknown): candidate is MermaidAPI {
  * Lazily load Mermaid v11 ESM directly from CDN at runtime (zero npm / Vite build dependency).
  * Caches the resolved module promise; resets on failure so later retries can recover.
  */
-export function loadMermaid(): Promise<MermaidAPI> {
+export function loadMermaid(locale?: MermaidLocale): Promise<MermaidAPI> {
   if (!mermaidModulePromise) {
     mermaidModulePromise = (async () => {
       let lastError: unknown;
@@ -86,9 +95,14 @@ export function loadMermaid(): Promise<MermaidAPI> {
         }
       }
       mermaidModulePromise = null;
+      const activeLocale = getActiveMermaidLocale(locale);
       throw lastError instanceof Error
         ? lastError
-        : new Error('无法从 CDN 加载 Mermaid 渲染引擎，请检查网络连接');
+        : new Error(
+            activeLocale === 'en'
+              ? 'Failed to load Mermaid renderer from CDN. Check your network connection.'
+              : '无法从 CDN 加载 Mermaid 渲染引擎，请检查网络连接',
+          );
     })();
   }
   return mermaidModulePromise;
@@ -263,14 +277,14 @@ function decodeMermaidSource(frame: HTMLElement): string {
   }
 }
 
-function formatErrorMessage(err: unknown): string {
+function formatErrorMessage(err: unknown, locale: MermaidLocale): string {
   if (err instanceof Error && err.message.trim()) {
     return err.message.trim().split('\n')[0].slice(0, 220);
   }
   if (typeof err === 'string' && err.trim()) {
     return err.trim().split('\n')[0].slice(0, 220);
   }
-  return '图表语法解析失败';
+  return locale === 'en' ? 'Failed to parse diagram syntax' : '图表语法解析失败';
 }
 
 function cleanupStrayMermaidDom(renderId: string): void {
@@ -284,7 +298,7 @@ function cleanupStrayMermaidDom(renderId: string): void {
   }
 }
 
-function showFrameError(frame: HTMLElement, message: string): void {
+function showFrameError(frame: HTMLElement, message: string, locale: MermaidLocale): void {
   frame.setAttribute('data-state', 'error');
   frame.removeAttribute('data-mermaid-theme');
 
@@ -305,7 +319,10 @@ function showFrameError(frame: HTMLElement, message: string): void {
     errorEl.textContent = '';
     const titleSpan = document.createElement('span');
     titleSpan.className = 'md-mermaid-error-title';
-    titleSpan.textContent = '图表渲染失败，已保留 Mermaid 源码';
+    titleSpan.textContent =
+      locale === 'en'
+        ? 'Diagram rendering failed; Mermaid source preserved'
+        : '图表渲染失败，已保留 Mermaid 源码';
     const detailSpan = document.createElement('span');
     detailSpan.className = 'md-mermaid-error-detail';
     detailSpan.textContent = message;
@@ -325,6 +342,7 @@ function showFrameRendered(
   frame: HTMLElement,
   theme: MermaidThemeMode,
   result: MermaidRenderResult,
+  locale: MermaidLocale,
 ): void {
   const diagramEl = frame.querySelector<HTMLElement>('.md-mermaid-diagram');
   const sourceEl = frame.querySelector<HTMLElement>('.md-mermaid-source');
@@ -346,9 +364,18 @@ function showFrameRendered(
     diagramEl.setAttribute('role', 'button');
     diagramEl.setAttribute(
       'aria-label',
-      caption ? `放大查看图表：${caption}` : '放大查看 Mermaid 图表',
+      locale === 'en'
+        ? caption
+          ? `Zoom diagram: ${caption}`
+          : 'Zoom Mermaid diagram'
+        : caption
+          ? `放大查看图表：${caption}`
+          : '放大查看 Mermaid 图表',
     );
-    diagramEl.setAttribute('title', '点击放大并支持缩放拖拽');
+    diagramEl.setAttribute(
+      'title',
+      locale === 'en' ? 'Click to zoom and pan' : '点击放大并支持缩放拖拽',
+    );
   }
 
   if (sourceEl) {
@@ -365,9 +392,19 @@ function showFrameRendered(
     toggleBtn.setAttribute('aria-pressed', isSourceView ? 'true' : 'false');
     const label = toggleBtn.querySelector('.md-mermaid-toggle-label');
     if (label) {
-      label.textContent = isSourceView ? '图表' : '源码';
+      label.textContent =
+        locale === 'en' ? (isSourceView ? 'Diagram' : 'Source') : isSourceView ? '图表' : '源码';
     }
-    toggleBtn.setAttribute('aria-label', isSourceView ? '切换回 Mermaid 图表' : '查看 Mermaid 源码');
+    toggleBtn.setAttribute(
+      'aria-label',
+      locale === 'en'
+        ? isSourceView
+          ? 'Switch back to Mermaid diagram'
+          : 'View Mermaid source'
+        : isSourceView
+          ? '切换回 Mermaid 图表'
+          : '查看 Mermaid 源码',
+    );
   }
 
   if (zoomBtn) {
@@ -389,11 +426,13 @@ export function renderMermaidFrames(
   frames: readonly HTMLElement[],
   theme: MermaidThemeMode,
   isCancelled: () => boolean,
+  locale?: MermaidLocale,
 ): Promise<void> {
+  const activeLocale = getActiveMermaidLocale(locale);
   return enqueueRender(async () => {
     if (isCancelled() || frames.length === 0) return;
 
-    const mermaid = await loadMermaid();
+    const mermaid = await loadMermaid(activeLocale);
     if (isCancelled()) return;
 
     mermaid.initialize(buildMermaidConfig(theme));
@@ -410,7 +449,11 @@ export function renderMermaidFrames(
 
       const source = decodeMermaidSource(frame).trim();
       if (!source) {
-        showFrameError(frame, 'Mermaid 代码块内容为空');
+        showFrameError(
+          frame,
+          activeLocale === 'en' ? 'Mermaid code block is empty' : 'Mermaid 代码块内容为空',
+          activeLocale,
+        );
         continue;
       }
 
@@ -418,10 +461,10 @@ export function renderMermaidFrames(
       try {
         const result = await mermaid.render(renderId, source);
         if (isCancelled() || !frame.isConnected) return;
-        showFrameRendered(frame, theme, result);
+        showFrameRendered(frame, theme, result, activeLocale);
       } catch (err) {
         if (isCancelled() || !frame.isConnected) return;
-        showFrameError(frame, formatErrorMessage(err));
+        showFrameError(frame, formatErrorMessage(err, activeLocale), activeLocale);
       } finally {
         cleanupStrayMermaidDom(renderId);
       }

@@ -9,7 +9,14 @@
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
 
+/en/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
 /rss.xml
+  Content-Type: application/rss+xml; charset=utf-8
+  Cache-Control: public, max-age=1800
+
+/rss-en.xml
   Content-Type: application/rss+xml; charset=utf-8
   Cache-Control: public, max-age=1800
 

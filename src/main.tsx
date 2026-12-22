@@ -5,40 +5,35 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/layout.css';
 import './styles/motion.css';
+import { ensureLocaleManifest, prefetchPost } from './data/posts';
+import { applyDocumentLocale, loadCjkFont } from './lib/i18n';
+import { resolveInitialRoute } from './lib/router';
 import App from './App';
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+const initial = resolveInitialRoute();
+applyDocumentLocale(initial.locale);
 
-// After window.load finishes and main thread is idle, load the single variable Noto Sans SC (400..600) stylesheet non-blockingly
-const schedulePostLoad = (cb: () => void) => {
-  const defer = () => {
-    if (typeof window.requestIdleCallback === 'function') {
-      window.requestIdleCallback(cb, { timeout: 2500 });
-    } else {
-      globalThis.setTimeout(cb, 300);
-    }
-  };
-  if (document.readyState === 'complete') {
-    defer();
-  } else {
-    window.addEventListener('load', defer, { once: true });
-  }
-};
+if (initial.route.view === 'post') {
+  prefetchPost(initial.route.slug, initial.locale);
+}
 
-schedulePostLoad(() => {
-  if (!document.getElementById('syscraft-cjk-font')) {
-    const link = document.createElement('link');
-    link.id = 'syscraft-cjk-font';
-    link.rel = 'stylesheet';
-    link.media = 'print';
-    link.href = 'https://fonts.loli.net/css2?family=Noto+Sans+SC:wght@400..600&display=swap';
-    link.onload = () => {
-      link.media = 'all';
-    };
-    document.head.appendChild(link);
+async function boot() {
+  try {
+    await ensureLocaleManifest(initial.locale);
+  } catch {
+    // Allow app shell to render gracefully even if manifest prefetch hits an error
   }
-});
+
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App initialRoute={initial.route} initialLocale={initial.locale} />
+    </StrictMode>,
+  );
+
+  // Only load Noto Sans SC when landing in Chinese; English sessions render in self-hosted Inter
+  if (initial.locale === 'zh') {
+    loadCjkFont(false);
+  }
+}
+
+void boot();

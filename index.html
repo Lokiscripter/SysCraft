@@ -9,11 +9,22 @@
       content="日拱一卒，记录和分享大规模 AI 系统的工程实践与学习笔记。Engineering notes on AI Systems, Post-Training & Scaling."
     />
     <link rel="canonical" href="https://syscrafts.dev/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://syscrafts.dev/" />
+    <link rel="alternate" hreflang="en" href="https://syscrafts.dev/en" />
+    <link rel="alternate" hreflang="x-default" href="https://syscrafts.dev/" />
     <link
       rel="alternate"
       type="application/rss+xml"
+      hreflang="zh-CN"
       title="Syscrafts · Zuming 的系统手艺"
       href="/rss.xml"
+    />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      hreflang="en"
+      title="Syscrafts (English)"
+      href="/rss-en.xml"
     />
     <meta property="og:site_name" content="Syscrafts" />
     <meta property="og:title" content="Syscrafts · Zuming 的系统手艺" />
@@ -36,6 +47,33 @@
           document.documentElement.setAttribute('data-theme', theme);
         } catch (e) {
           document.documentElement.setAttribute('data-theme', 'light');
+        }
+        try {
+          var isFile = window.location.protocol === 'file:';
+          var raw = isFile
+            ? window.location.hash.replace(/^#/, '')
+            : window.location.hash.indexOf('#/') === 0
+              ? window.location.hash.slice(1)
+              : window.location.pathname;
+          var cleaned = raw.split(/[?#]/, 1)[0].replace(/^\/+|\/+$/g, '');
+          var lang = 'zh';
+          if (cleaned === 'en' || cleaned.indexOf('en/') === 0) {
+            lang = 'en';
+          } else if (!cleaned && localStorage.getItem('syscraft-lang') === 'en') {
+            lang = 'en';
+            if (isFile) {
+              window.location.replace('#/en');
+            } else {
+              try {
+                window.history.replaceState(null, '', '/en' + window.location.search);
+              } catch (err) {}
+            }
+          }
+          document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+          document.documentElement.setAttribute('data-lang', lang);
+        } catch (e) {
+          document.documentElement.lang = 'zh-CN';
+          document.documentElement.setAttribute('data-lang', 'zh');
         }
       })();
     </script>

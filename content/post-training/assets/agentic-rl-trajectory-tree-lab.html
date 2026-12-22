@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN" data-theme="light" data-lang="zh">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -43,9 +43,13 @@ button,input{font-family:inherit;color:inherit}
 .lab-brand{display:flex;align-items:center;gap:8px;min-width:0}
 .lab-badge{font:700 11px/1.4 var(--font-mono);letter-spacing:.03em;padding:2px 7px;border-radius:999px;background:var(--terracotta-soft);color:var(--terracotta);border:1px solid var(--terracotta-border);white-space:nowrap}
 .lab-title{margin:0;font-size:14px;font-weight:700;letter-spacing:-.01em}
-.theme-toggle-standalone{display:none;align-items:center;padding:4px 9px;font-size:11.5px;font-weight:600;border-radius:var(--r-sm);border:1px solid var(--border-strong);background:var(--bg-subtle);cursor:pointer}
+.standalone-actions{display:none;align-items:center;gap:6px}
+html.is-standalone .standalone-actions{display:inline-flex}
+.theme-toggle-standalone{display:inline-flex;align-items:center;gap:3px;padding:4px 9px;font-size:11.5px;font-weight:600;border-radius:var(--r-sm);border:1px solid var(--border-strong);background:var(--bg-subtle);cursor:pointer;white-space:nowrap}
 .theme-toggle-standalone:hover{background:var(--bg-hover)}
-html.is-standalone .theme-toggle-standalone{display:inline-flex}
+.lang-toggle-standalone{font-family:var(--font-mono);font-size:11px;color:var(--ink-muted)}
+.lang-toggle-standalone .is-cur{color:var(--ink-primary);font-weight:700}
+.lang-toggle-standalone .lang-sep{opacity:.55}
 
 .scenario-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
 .scenario-group{background:var(--bg-subtle);border:1px solid var(--border);border-radius:var(--r-md);padding:7px 9px;display:flex;flex-direction:column;gap:6px}
@@ -209,6 +213,10 @@ html[data-theme="dark"] .weight-seg{color:#181816}
 .math-list-row{display:flex;justify-content:space-between;gap:8px;padding:3px 6px;border-radius:4px;background:var(--bg-surface);border:1px solid var(--border)}
 .txt-err{color:var(--crimson)}.txt-mut{color:var(--ink-muted)}
 
+html[data-lang="en"] .mini-bar-row{grid-template-columns:88px minmax(0,1fr) 50px}
+html[data-lang="en"] .svg-node-label{font-size:10px}
+html[data-lang="en"] .svg-node-badge{font-size:8.2px}
+
 @media(max-width:1040px){.math-grid{grid-template-columns:1fr}}
 @media(max-width:959px){.lab-shell{padding:10px 10px 14px}.scenario-groups,.workspace-grid{grid-template-columns:1fr}.node-kv-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:600px){.scenario-pills,.compare-pair{grid-template-columns:1fr}.node-kv-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -219,68 +227,71 @@ html[data-theme="dark"] .weight-seg{color:#181816}
   <header class="lab-header">
     <div class="lab-brand">
       <span class="lab-badge">TRAJECTORY-TREE LAB</span>
-      <h1 class="lab-title">在线前缀树构建、DFS 掩码去重与多段 GRPO Loss 装配</h1>
+      <h1 class="lab-title" data-i18n="labTitle">在线前缀树构建、DFS 掩码去重与多段 GRPO Loss 装配</h1>
     </div>
-    <button type="button" id="standaloneThemeBtn" class="theme-toggle-standalone" aria-label="切换亮暗主题"><span id="standaloneThemeLabel">切换暗色</span></button>
-    <div class="scenario-groups" role="tablist" aria-label="实验场景切换">
+    <div class="standalone-actions">
+      <button type="button" id="standaloneLangBtn" class="theme-toggle-standalone lang-toggle-standalone" aria-label="切换为英文" title="Switch language"><span id="standaloneLangZh" class="is-cur">中</span><span class="lang-sep">/</span><span id="standaloneLangEn">EN</span></button>
+      <button type="button" id="standaloneThemeBtn" class="theme-toggle-standalone" data-i18n-aria="ariaTheme" aria-label="切换亮暗主题"><span id="standaloneThemeLabel">切换暗色</span></button>
+    </div>
+    <div class="scenario-groups" role="tablist" data-i18n-aria="ariaScenarios" aria-label="实验场景切换">
       <div class="scenario-group">
-        <div class="scenario-group-label"><span>① 上下文压缩（Compaction）</span><span class="scenario-group-sub">Root Fork · Mid-Tree Fork</span></div>
+        <div class="scenario-group-label"><span data-i18n="grp1">① 上下文压缩（Compaction）</span><span class="scenario-group-sub">Root Fork · Mid-Tree Fork</span></div>
         <div class="scenario-pills">
-          <button type="button" class="scenario-btn" data-scenario="1A" role="tab"><span class="scenario-btn-title">A · 头部摘要重置</span><span class="scenario-btn-meta">Root Fork · 可切换 A_sum 掩码</span></button>
-          <button type="button" class="scenario-btn" data-scenario="1B" role="tab"><span class="scenario-btn-title">B · 中段工具折叠</span><span class="scenario-btn-meta">Mid-Tree Child Fork · 共享 A_1 去重</span></button>
+          <button type="button" class="scenario-btn" data-scenario="1A" role="tab"><span class="scenario-btn-title" data-i18n="sc1ATitle">A · 头部摘要重置</span><span class="scenario-btn-meta" data-i18n="sc1AMeta">Root Fork · 可切换 A_sum 掩码</span></button>
+          <button type="button" class="scenario-btn" data-scenario="1B" role="tab"><span class="scenario-btn-title" data-i18n="sc1BTitle">B · 中段工具折叠</span><span class="scenario-btn-meta" data-i18n="sc1BMeta">Mid-Tree Child Fork · 共享 A_1 去重</span></button>
         </div>
       </div>
       <div class="scenario-group">
-        <div class="scenario-group-label"><span>② 轨迹分叉与委派（Branching &amp; Sub-Agent）</span><span class="scenario-group-sub">Sibling Fork · Interleaved Root</span></div>
+        <div class="scenario-group-label"><span data-i18n="grp2">② 轨迹分叉与委派（Branching &amp; Sub-Agent）</span><span class="scenario-group-sub">Sibling Fork · Interleaved Root</span></div>
         <div class="scenario-pills">
-          <button type="button" class="scenario-btn" data-scenario="2A" role="tab"><span class="scenario-btn-title">A · 共享前缀与同前缀重采样</span><span class="scenario-btn-meta">Child + Sibling Fork · 3 叶守恒</span></button>
-          <button type="button" class="scenario-btn" data-scenario="2B" role="tab"><span class="scenario-btn-title">B · 主/子 Agent 交错委派</span><span class="scenario-btn-meta">Interleaved Root Fork · 同 rollout_id</span></button>
+          <button type="button" class="scenario-btn" data-scenario="2A" role="tab"><span class="scenario-btn-title" data-i18n="sc2ATitle">A · 共享前缀与同前缀重采样</span><span class="scenario-btn-meta" data-i18n="sc2AMeta">Child + Sibling Fork · 3 叶守恒</span></button>
+          <button type="button" class="scenario-btn" data-scenario="2B" role="tab"><span class="scenario-btn-title" data-i18n="sc2BTitle">B · 主/子 Agent 交错委派</span><span class="scenario-btn-meta" data-i18n="sc2BMeta">Interleaved Root Fork · 同 rollout_id</span></button>
         </div>
       </div>
     </div>
   </header>
 
-  <section class="controls-bar" aria-label="步骤回放控制">
+  <section class="controls-bar" data-i18n-aria="ariaControls" aria-label="步骤回放控制">
     <div class="controls-top">
       <div class="btn-group">
-        <button type="button" id="btnPrev" class="ctrl-btn">◀ 上一步</button>
+        <button type="button" id="btnPrev" class="ctrl-btn" data-i18n="btnPrev">◀ 上一步</button>
         <button type="button" id="btnPlay" class="ctrl-btn is-primary">▶ 自动播放</button>
-        <button type="button" id="btnNext" class="ctrl-btn">下一步 ▶</button>
-        <button type="button" id="btnReset" class="ctrl-btn">↺ 重置</button>
-        <button type="button" id="btnJumpHarvest" class="ctrl-btn is-accent-outline">⚡ 跳到「样本提取」</button>
+        <button type="button" id="btnNext" class="ctrl-btn" data-i18n="btnNext">下一步 ▶</button>
+        <button type="button" id="btnReset" class="ctrl-btn" data-i18n="btnReset">↺ 重置</button>
+        <button type="button" id="btnJumpHarvest" class="ctrl-btn is-accent-outline" data-i18n="btnJumpHarvest">⚡ 跳到「样本提取」</button>
       </div>
       <div class="ctrl-meta">
-        <button type="button" id="btnSpeed" class="ctrl-btn" title="切换自动播放速度">速度 1x</button>
+        <button type="button" id="btnSpeed" class="ctrl-btn" data-i18n-title="titleSpeed" title="切换自动播放速度">速度 1x</button>
         <span id="stepCounter" class="step-counter">Step 1 / 7</span>
       </div>
     </div>
-    <div id="timelineStrip" class="timeline-strip" aria-label="步骤时间轴"></div>
+    <div id="timelineStrip" class="timeline-strip" data-i18n-aria="ariaTimeline" aria-label="步骤时间轴"></div>
   </section>
 
   <main class="workspace-grid">
     <section class="card">
       <div class="card-head">
-        <div class="card-head-title"><span>在线前缀树拓扑（Online Prefix Tree）</span></div>
+        <div class="card-head-title"><span data-i18n="treeHead">在线前缀树拓扑（Online Prefix Tree）</span></div>
         <div class="legend-row">
           <span class="legend-pill pill-block">BLOCK·0</span>
           <span class="legend-pill pill-obs">OBS·0</span>
           <span class="legend-pill pill-gen">GEN·1</span>
-          <span class="legend-pill pill-claimed">已认领·0</span>
-          <span class="legend-pill pill-fork">分叉点</span>
+          <span class="legend-pill pill-claimed" data-i18n="legClaimed">已认领·0</span>
+          <span class="legend-pill pill-fork" data-i18n="legFork">分叉点</span>
         </div>
       </div>
       <div id="summaryToggleBar" class="summary-toggle-bar" hidden>
-        <span class="summary-toggle-label">摘要轮 A_sum 训练掩码切换（实时联动权重）：</span>
-        <div class="seg-switch" role="group" aria-label="摘要轮掩码模式">
-          <button type="button" id="btnSumMask1" class="is-active">mask=1 联合优化摘要</button>
-          <button type="button" id="btnSumMask0">mask=0 旁路摘要过滤</button>
+        <span class="summary-toggle-label" data-i18n="sumLabel">摘要轮 A_sum 训练掩码切换（实时联动权重）：</span>
+        <div class="seg-switch" role="group" data-i18n-aria="ariaSumMode" aria-label="摘要轮掩码模式">
+          <button type="button" id="btnSumMask1" class="is-active" data-i18n="sumMask1">mask=1 联合优化摘要</button>
+          <button type="button" id="btnSumMask0" data-i18n="sumMask0">mask=0 旁路摘要过滤</button>
         </div>
       </div>
       <div class="tree-stage">
         <p id="scenarioSubtitle" class="tree-subtitle"></p>
-        <div class="svg-wrap"><svg id="treeSvg" class="tree-svg" viewBox="0 0 826 308" role="img" aria-label="轨迹前缀树可视化"></svg></div>
+        <div class="svg-wrap"><svg id="treeSvg" class="tree-svg" viewBox="0 0 826 308" role="img" data-i18n-aria="ariaTreeSvg" aria-label="轨迹前缀树可视化"></svg></div>
         <div class="tree-footer-hint">
-          <span>提示：点击树中节点查看元数据与 TITO 切片；悬停下方训练行可双向高亮叶路径。</span>
+          <span data-i18n="treeHint">提示：点击树中节点查看元数据与 TITO 切片；悬停下方训练行可双向高亮叶路径。</span>
           <span id="treeStatsText" class="mono"></span>
         </div>
       </div>
@@ -288,7 +299,7 @@ html[data-theme="dark"] .weight-seg{color:#181816}
 
     <aside class="card">
       <div class="card-head">
-        <div class="card-head-title">实时检查器（Step · Node · Pseudocode · TITO）</div>
+        <div class="card-head-title" data-i18n="inspHead">实时检查器（Step · Node · Pseudocode · TITO）</div>
         <span id="stepEventBadge" class="legend-pill pill-gen">PREFIX INSERT</span>
       </div>
       <div class="inspector-body">
@@ -297,16 +308,16 @@ html[data-theme="dark"] .weight-seg{color:#181816}
           <p id="stepDesc" class="step-narration-desc"></p>
         </div>
         <div class="sub-panel">
-          <div class="sub-panel-head"><span>节点检查器（Node Inspector）</span><span id="inspNodeBadge" class="legend-pill pill-gen">GEN·1</span></div>
+          <div class="sub-panel-head"><span data-i18n="nodeInspHead">节点检查器（Node Inspector）</span><span id="inspNodeBadge" class="legend-pill pill-gen">GEN·1</span></div>
           <div id="inspKvGrid" class="node-kv-grid"></div>
           <div id="inspNodeNote" class="node-note"></div>
         </div>
         <div class="sub-panel">
-          <div class="sub-panel-head"><span>通用路由与提取伪代码</span><span id="pseudoStageTag" class="sub-meta">online_router.py</span></div>
+          <div class="sub-panel-head"><span data-i18n="pseudoHead">通用路由与提取伪代码</span><span id="pseudoStageTag" class="sub-meta">online_router.py</span></div>
           <pre id="pseudoCode" class="pseudo-code"></pre>
         </div>
         <div class="sub-panel">
-          <div class="sub-panel-head"><span>Strict TITO 边界磁带（Token-In / Token-Out）</span><span id="titoSummaryTag" class="sub-meta"></span></div>
+          <div class="sub-panel-head"><span data-i18n="titoHead">Strict TITO 边界磁带（Token-In / Token-Out）</span><span id="titoSummaryTag" class="sub-meta"></span></div>
           <div class="tito-wrap"><div id="titoBar" class="tito-bar"></div><div id="titoMeta" class="tito-meta"></div></div>
         </div>
       </div>
@@ -315,7 +326,7 @@ html[data-theme="dark"] .weight-seg{color:#181816}
 
   <section class="card">
     <div class="card-head">
-      <div class="card-head-title"><span>DFS 线性化样本提取与多段 RL 数学校验</span></div>
+      <div class="card-head-title"><span data-i18n="bottomHead">DFS 线性化样本提取与多段 RL 数学校验</span></div>
       <div id="sessionKpiPills" class="kpi-pills"></div>
     </div>
     <div class="harvest-body">
@@ -331,24 +342,62 @@ html[data-theme="dark"] .weight-seg{color:#181816}
   const $ = (id) => document.getElementById(id);
   const htmlEl = document.documentElement;
   if (window.self === window.top) htmlEl.classList.add('is-standalone');
-  const urlTheme = new URLSearchParams(window.location.search).get('theme');
+  const urlParams = new URLSearchParams(window.location.search);
+  const urlTheme = urlParams.get('theme');
   if (urlTheme === 'dark' || urlTheme === 'light') htmlEl.setAttribute('data-theme', urlTheme);
+  const urlLang = urlParams.get('lang');
+  const initLang = (urlLang === 'en' || urlLang === 'zh') ? urlLang : (htmlEl.getAttribute('data-lang') === 'en' ? 'en' : 'zh');
 
-  window.addEventListener('message', (e) => {
-    if (e.data && e.data.type === 'syscraft-theme' && (e.data.theme === 'dark' || e.data.theme === 'light')) {
-      htmlEl.setAttribute('data-theme', e.data.theme);
-      syncThemeBtn();
-    }
-  });
-  const syncThemeBtn = () => { const el = $('standaloneThemeLabel'); if (el) el.textContent = htmlEl.getAttribute('data-theme') === 'dark' ? '切换亮色' : '切换暗色'; };
+  const UI_EN = {
+    pageTitle: 'Agentic RL Trajectory Prefix Tree & Multi-Segment Loss Lab · Syscrafts',
+    labTitle: 'Online Prefix Tree Construction, DFS Mask Deduplication & Multi-Segment GRPO Loss',
+    ariaTheme: 'Toggle light or dark theme',
+    ariaScenarios: 'Switch experiment scenario',
+    grp1: '① Context Compaction',
+    sc1ATitle: 'A · Head Summary Reset',
+    sc1AMeta: 'Root Fork · Toggle A_sum mask',
+    sc1BTitle: 'B · Mid-Tree Tool Folding',
+    sc1BMeta: 'Child Fork · Dedup shared A_1',
+    grp2: '② Branching & Sub-Agent Delegation',
+    sc2ATitle: 'A · Shared Prefix & Retry Fork',
+    sc2AMeta: 'Child + Sibling · 3-leaf conservation',
+    sc2BTitle: 'B · Interleaved Main/Sub-Agent',
+    sc2BMeta: 'Interleaved Root · Same rollout_id',
+    ariaControls: 'Step playback controls',
+    btnPrev: '◀ Prev',
+    btnNext: 'Next ▶',
+    btnReset: '↺ Reset',
+    btnJumpHarvest: '⚡ Jump to Harvest',
+    titleSpeed: 'Cycle autoplay speed',
+    ariaTimeline: 'Step timeline',
+    treeHead: 'Online Prefix Tree Topology',
+    legClaimed: 'CLAIMED·0',
+    legFork: 'FORK POINT',
+    sumLabel: 'Summary turn A_sum loss mask (live weight sync):',
+    ariaSumMode: 'Summary turn mask mode',
+    sumMask1: 'mask=1 Train Summary',
+    sumMask0: 'mask=0 Bypass Summary',
+    ariaTreeSvg: 'Trajectory prefix tree visualization',
+    treeHint: 'Tip: Click any node to inspect metadata & TITO slices; hover training rows below to cross-highlight paths.',
+    inspHead: 'Live Inspector (Step · Node · Pseudocode · TITO)',
+    nodeInspHead: 'Node Inspector',
+    pseudoHead: 'Routing, Harvest & Loss Pseudocode',
+    titoHead: 'Strict TITO Boundary Tape (Token-In / Token-Out)',
+    bottomHead: 'DFS Linearized Sample Harvest & Multi-Segment RL Math Verification',
+  };
+  const UI_ZH = { pageTitle: document.title };
+  document.querySelectorAll('[data-i18n]').forEach((el) => { UI_ZH[el.getAttribute('data-i18n')] = el.textContent; });
+  document.querySelectorAll('[data-i18n-aria]').forEach((el) => { UI_ZH[el.getAttribute('data-i18n-aria')] = el.getAttribute('aria-label') || ''; });
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => { UI_ZH[el.getAttribute('data-i18n-title')] = el.getAttribute('title') || ''; });
 
   let lastH = 0, resizeRaf = 0;
-  const reportHeight = () => {
+  const reportHeight = (force = false) => {
     if (resizeRaf) cancelAnimationFrame(resizeRaf);
     resizeRaf = requestAnimationFrame(() => {
+      resizeRaf = 0;
       const app = $('app');
       const h = Math.ceil(app ? app.getBoundingClientRect().height : document.documentElement.scrollHeight);
-      if (h > 0 && Math.abs(h - lastH) >= 2) {
+      if (h > 0 && (force || Math.abs(h - lastH) >= 2)) {
         lastH = h;
         window.parent?.postMessage({ type: 'syscraft-resize', id: window.__SYSCRAFT_FRAME_ID__ || '', height: h }, '*');
       }
@@ -389,6 +438,12 @@ html[data-theme="dark"] .weight-seg{color:#181816}
       '      w = row.n_i / max(S_r, n_min) if mode=="smtm" else 1',
       '      accumulate_loss(row, advantage=A_r, weight=w)',
     ],
+  };
+  const PSEUDO_EN_COMMENTS = {
+    'insert:5': '  elif delta:                         # Child Fork / append',
+    'harvest:6': '      if m == 1: claimed.add(nd.id)   # Claim ancestor once',
+    'loss:1': '  # Group stats deduped by rollout_id (1 session = 1 vote)',
+    'loss:6': '    for row in s.rows:                # Broadcast same advantage A_r',
   };
 
   const SCENARIOS = {
@@ -509,17 +564,189 @@ html[data-theme="dark"] .weight-seg{color:#181816}
     },
   };
 
-  const state = { scenarioId: '1A', stepIdx: 0, selectedNodeId: null, hoveredRowIdx: null, hoveredNodeId: null, trainSummary: true, lossMode: 'smtm', nMin: 0, playing: false, speedIdx: 1, timer: null };
+  const SCENARIOS_EN = {
+    '1A': {
+      subtitle: 'After context compaction replaces the prefix with [sys, summary], the online prefix tree forks at ROOT into two independent subtrees, preserving pre-compaction trajectories.',
+      nodes: {
+        PB_1:   ['Initial Context', 'Initial frozen prompt block [sys, user_1] (320 tok), loss_mask=0.'],
+        A_1:    ['Search & Plan', 'Turn 1 model reasoning and tool call (180 tok), loss_mask=1.'],
+        Tool_1: ['Log Tool Output', 'Verbose log observation returned by the environment (420 tok), loss_mask=0.'],
+        A_2:    ['Locate & Verify', 'Turn 2 fault localization and test invocation (220 tok), loss_mask=1.'],
+        U_sum:  ['Compact Prompt', 'Approaching context limit; harness injects a summarization prompt (90 tok), loss_mask=0.'],
+        A_sum:  ['State Summary', 'Compaction summary generation (150 tok): mask=1 jointly trains summarization (SUPO/CompactionRL); mask=0 bypasses it as sidecar context (ReSum).'],
+        PB_2:   ['[sys, summary]', 'Rewrites context to [sys, summary] (280 tok); mismatches PB_1 at token 0, triggering a Root Fork.'],
+        A_3:    ['Compacted Fix', 'Turn 4 generates the fix from the compacted context (240 tok), loss_mask=1.'],
+        Tool_3: ['Tests Passed', 'Unit test pass observation (160 tok), loss_mask=0.'],
+        A_4:    ['Final Answer', 'Turn 5 emits the final response and ends the session (210 tok, mask=1); verifier returns R=+1.0.'],
+      },
+      rows: ['Pre-Compaction Subtree', 'Post-Compaction Subtree'],
+      steps: [
+        ['T1 Trunk', 'Turn 1 · Create Frozen Block PB_1 and Generate A_1', 'Gateway intercepts the initial request [sys, user_1] (320 tok), creates Prompt Block PB_1 (mask=0) under ROOT, and attaches generation node A_1 (180 tok, mask=1).'],
+        ['T2 Append', 'Turn 2 · Exact Prefix Hit on A_1, Linearly Append Tool_1 → A_2', 'Turn 2 carries TITO prefix [PB_1, A_1] plus observation Tool_1 (420 tok). Router matches A_1 exactly and appends only delta Tool_1 (mask=0) and A_2 (220 tok, mask=1).'],
+        ['T3 Compact', 'Turn 3 · Context Compaction Triggered, Generate Summary A_sum', 'Context hits the threshold; harness appends compaction prompt U_sum (90 tok) and the model generates summary A_sum (150 tok). Toggle mask=1 vs mask=0 above to compare live weights.'],
+        ['T4 Root Fork', 'Turn 4 · Head Summary Reset Triggers Root Fork into PB_2 Subtree', 'History is replaced by [sys, summary] (280 tok), mismatching PB_1 at token 0. The prefix tree forks PB_2 (mask=0) → A_3 (240 tok) from ROOT while keeping the pre-compaction subtree intact.'],
+        ['T5 Finish', 'Turn 5 · Reuse PB_2 Prefix to Finish Task and Collect Reward', 'Request hits [PB_2, A_3], appends Tool_3 (160 tok) and terminal generation A_4 (210 tok, mask=1); session receives terminal verifier reward R=+1.0.'],
+        ['DFS Harvest', 'DFS Linearizes Row 1 & Row 2 with Cross-Leaf Mask Check', 'DFS extracts Row 1 (pre-compaction) and Row 2 (post-compaction). Both paths split at ROOT with zero shared assistant nodes. Toggle A_sum above to watch S_r and row weights update live.'],
+        ['GRPO & Loss', 'Session-Level GRPO Dedup & Multi-Segment Loss Verification', 'Both rows under the same rollout_id cast 1 vote in GRPO and share A_r; seq-mean-token-mean weights each row by w_i = n_i / max(S_r, n_min) (default w_1=0.55, w_2=0.45, Σw=1.00).'],
+      ],
+    },
+    '1B': {
+      subtitle: 'Keeps the early [PB_1, A_1] prefix while folding verbose 800-tok Tool_1 into 60-tok Tool_1*; forks mid-tree at A_1, and DFS claims A_1 exclusively in Row 1.',
+      nodes: {
+        PB_1:    ['Initial Context', 'Initial frozen Prompt Block [sys, user_1] (300 tok), shared by both branches, loss_mask=0.'],
+        A_1:     ['Shared Ancestor', 'Turn 1 generation (160 tok) at the fork point. Claimed only by Row 1 (mask=1) and demoted to CLAIMED·0 in Row 2 to prevent duplicate gradients.'],
+        Tool_1:  ['Verbose 800t', 'Original unfolded tool output (800 tok), targeted for mid-tree folding on the next turn.'],
+        A_2:     ['Full-Ctx Gen', 'Turn 2 generation actually sampled under the full 800-tok output (240 tok, mask=1).'],
+        Tool_1s: ['Folded 60t', 'Folds 800-tok Tool_1 down to 60-tok Tool_1* (-92.5%). Mismatches after A_1, triggering a Mid-Tree Child Fork.'],
+        A_2_ctx: ['Replay A_2 (ctx)', "Historical A_2' replayed on the folded branch: not sampled under Tool_1*, so kept strictly as causal context (OBS·0, mask=0)."],
+        Tool_2:  ['New Tool Obs', 'Turn 3 new tool observation (140 tok), loss_mask=0.'],
+        A_3:     ['Post-Fold Fix', 'Turn 3 fix generated under folded context (200 tok, mask=1), the sole trainable segment in Row 2.'],
+      },
+      rows: ['Pre-Fold Path (claims shared A_1 + A_2)', 'Post-Fold Path (A_1 CLAIMED·0, trains A_3 only)'],
+      steps: [
+        ['T1 Trunk', 'Turn 1 · Build Shared Prefix Trunk PB_1 → A_1', 'Creates frozen block PB_1 (300 tok, mask=0) and generates A_1 (160 tok, mask=1), which will later be shared by both pre-fold and post-fold branches.'],
+        ['T2 Verbose Obs', 'Turn 2 · Append 800-tok Verbose Tool_1 and Generate A_2', 'Tool returns 800 tok of verbose logs in Tool_1 (mask=0) and the model generates A_2 (240 tok, mask=1), pushing working context to 1,500 tok.'],
+        ['Mid-Tree Fold', 'Turn 3 Arrives · Folding Tool_1 → Tool_1* Triggers Child Fork', "Harness keeps [PB_1, A_1], folds Tool_1 (800 tok) to Tool_1* (60 tok), and replays A_2' plus Tool_2 in the prompt. Prefix matching stops at A_1 and forks."],
+        ['T3 Gen A_3', 'Turn 3 · Generate A_3 on Folded Branch (200 tok, mask=1)', "Model produces fix A_3 (200 tok, mask=1) under folded context and passes verification (R=+1.0). Replayed A_2' remains prompt context only (mask=0)."],
+        ['DFS Dedup', 'DFS Harvest · Shared Ancestor A_1 Claimed Once (Zero Duplicate Gradients)', 'Row 1 claims A_1 + A_2 (n_1=400) and records A_1 in claimed; when harvesting Row 2, A_1 becomes CLAIMED·0 so Row 2 trains only A_3 (n_2=200).'],
+        ['GRPO & Loss', 'Cross-Leaf Token Conservation (600 vs Naive 760) & Weight Assembly', 'After dedup, Σmask = 400+200 = 600 = S_r (naive hits 760 with A_1 amplified 2×); weights w_1=0.667, w_2=0.333 remove the 1.50× leverage skew on shorter Row 2.'],
+      ],
+    },
+    '2A': {
+      subtitle: 'Trunk PB_1 → A_1 first undergoes a Child Fork on divergent observations, then resamples sibling leaves A_2b and A_2c under the same prefix at Tool_B; all 3 rows strictly conserve tokens.',
+      nodes: {
+        PB_1:    ['Shared Prompt', 'Shared Prompt Block (260 tok, mask=0) at the root of all 3 leaf paths.'],
+        A_1:     ['Shared Trunk', 'Shared ancestor generation (150 tok). Naive training amplifies it 3× across 3 rows; DFS lets Row 1 claim it once while Rows 2 & 3 mark it CLAIMED·0.'],
+        Tool_A:  ['Branch A Obs', 'Environment observation on Branch A (120 tok, mask=0).'],
+        A_2a:    ['Branch A Gen 1', 'First action generation on Branch A (180 tok, mask=1).'],
+        Tool_A2: ['Unit Test Obs', 'Second-turn observation on Branch A (100 tok, mask=0).'],
+        A_3a:    ['Branch A Final', 'Terminal leaf on Branch A (170 tok, mask=1); Row 1 totals 150+180+170=500 trainable tokens.'],
+        Tool_B:  ['Branch B Obs', 'Divergent observation (130 tok) spawning a Child Fork under A_1 and anchoring subsequent sibling retries.'],
+        A_2b:    ['Sibling Sample 1', 'First rollout sampled under shared prefix [PB_1, A_1, Tool_B] (200 tok, mask=1).'],
+        A_2c:    ['Sibling Retry 2', 'Second retry/resample under the identical prefix (300 tok, mask=1), attached directly as a sibling leaf under Tool_B.'],
+      },
+      rows: ['Branch A (claims shared trunk A_1)', 'Branch B · Sample 1 (A_1 CLAIMED·0)', 'Branch C · Sibling Retry (A_1 CLAIMED·0)'],
+      steps: [
+        ['T1 Trunk', 'Turn 1 · Build Shared Prefix Trunk PB_1 → A_1', 'Initial reasoning establishes shared trunk PB_1 (260 tok, mask=0) → A_1 (150 tok, mask=1), reused by all subsequent exploratory branches.'],
+        ['Branch A', 'Branch A · Extend Linearly Along Trunk to Terminal A_3a', 'The first exploration path appends Tool_A → A_2a (180 tok) → Tool_A2 → A_3a (170 tok), forming the first complete leaf path.'],
+        ['Child Fork', 'Branch B · Reuses [PB_1, A_1] with Divergent Obs, Triggering Child Fork', 'Another branch arrives with [PB_1, A_1, Tool_B]. Prefix matching hits A_1, forks Tool_B (130 tok), and generates A_2b (200 tok, mask=1).'],
+        ['Sibling Retry', 'Same-Prefix Resample · Hits Tool_B and Attaches Sibling Leaf A_2c', 'Resampling under identical prefix [PB_1, A_1, Tool_B] yields an empty delta; the router attaches A_2c (300 tok, mask=1) directly as a sibling leaf under Tool_B.'],
+        ['DFS Row 1', 'DFS Pass 1 · Extract Row 1 and Claim Shared Ancestor A_1', 'DFS harvests Branch A first into Row 1 (A_1 + A_2a + A_3a, n_1=500) and inserts A_1 into the claimed set.'],
+        ['DFS All 3', 'DFS Complete · Rows 2 & 3 Automatically Mask Claimed Ancestor A_1', 'When harvesting sibling leaves A_2b (n_2=200) and A_2c (n_3=300), A_1 hits claimed and becomes CLAIMED·0. All 3 rows sum to 500+200+300 = 1,000 exact!'],
+        ['GRPO & Loss', '3-Leaf Conservation (1,000 vs Naive 1,300) & Segment Weighting', 'Without dedup, A_1 gets 3× gradient weight (1,300 tok total); deduplication plus w=[0.50, 0.20, 0.30] restores session parity and removes the 1.67× skew on short branches.'],
+      ],
+    },
+    '2B': {
+      subtitle: 'Main and sub-agent requests arrive interleaved at the same session gateway; prefix matching demultiplexes them into PB_main and PB_sub subtrees, then resumes main seamlessly under one rollout_id.',
+      handoffLabel: 'Sub-task result',
+      nodes: {
+        PB_main:   ['Main Agent Ctx', 'Main agent system prompt and top-level task (340 tok, mask=0).'],
+        A_m1:      ['Spawn Sub-Agent', 'Req 1: Main agent decomposes the task and calls spawn_subagent() (180 tok, mask=1).'],
+        PB_sub:    ['Sub-Agent Ctx', 'Req 2: Sub-agent reaches the gateway with its own role prompt, mismatching PB_main and opening a parallel subtree at ROOT.'],
+        A_s1:      ['Sub-Agent Search', 'Req 2: Sub-agent invokes a code search tool call (120 tok, mask=1).'],
+        Tool_s1:   ['Sub Search Obs', 'Req 3: Sub-agent receives search observation (210 tok, mask=0), matching A_s1 with zero cross-talk with the main agent.'],
+        A_s2:      ['Sub Summary', 'Req 3: Sub-agent summarizes findings and returns the result to the main agent (200 tok, mask=1).'],
+        Tool_task: ['tool_task Result', 'Req 4: Sub-agent summary is injected into the main agent as tool_task output; prefix matches A_m1 directly to resume!', 'Req 4 hits A_m1'],
+        A_m2:      ['Main Agent Final', 'Req 4: Main agent synthesizes the result and completes the fix (300 tok, mask=1), earning session reward R=+1.0.'],
+      },
+      rows: ['Main Agent Trajectory (Main Subtree)', 'Sub-Agent Trajectory (Sub-Agent Subtree)'],
+      steps: [
+        ['Req 1 Delegate', 'Req 1 · Main Agent Creates PB_main and Delegates Sub-Task', 'Gateway receives main-agent request PB_main (340 tok, mask=0), generates A_m1 (180 tok, mask=1) calling delegate_subagent(), and waits for the sub-task.'],
+        ['Req 2 Sub Fork', 'Req 2 · Sub-Agent Arrives Interleaved at Same Gateway (Root Fork)', 'While main waits, the sub-agent hits the same gateway with independent prompt PB_sub (220 tok), automatically forking at ROOT and generating A_s1 (120 tok).'],
+        ['Req 3 Sub Done', 'Req 3 · Sub-Agent Extends A_s1, Completes Search & Returns Summary', 'Sub-agent hits prefix A_s1, appends Tool_s1 (210 tok) and summary A_s2 (200 tok, mask=1), returning its findings to the main agent.'],
+        ['Req 4 Resume', 'Req 4 · Main Agent Receives tool_task and Resumes from A_m1', 'Main agent resumes with [PB_main, A_m1, Tool_task]; the prefix tree matches A_m1 directly, appending Tool_task (140 tok) and final generation A_m2 (300 tok, mask=1).'],
+        ['DFS Archive', 'DFS Harvest · Main & Sub Trajectories Unified Under One rollout_id', 'DFS extracts Main Agent (Row 1, n_1=480) and Sub-Agent (Row 2, n_2=320) under the same rollout_id=r_04, sharing terminal reward R=+1.0 and broadcast advantage A_r.'],
+        ['GRPO & Loss', 'Multi-Agent 1-Vote GRPO Dedup & Segment Weighting Verification', 'Cross-subtree conservation holds: 480+320=800=S_r; main and sub trajectories together cast 1 vote in GRPO group normalization and restore session weight via w_1=0.60, w_2=0.40.'],
+      ],
+    },
+  };
+
+  const state = { lang: initLang, scenarioId: '1A', stepIdx: 0, selectedNodeId: null, hoveredRowIdx: null, hoveredNodeId: null, trainSummary: true, lossMode: 'smtm', nMin: 0, playing: false, speedIdx: 1, timer: null };
   const SPEEDS = [{ label: '0.8x', ms: 2600 }, { label: '1x', ms: 1900 }, { label: '1.6x', ms: 1150 }];
 
+  const isEn = () => state.lang === 'en';
   const getSc = () => SCENARIOS[state.scenarioId];
-  const getStep = () => { const sc = getSc(); return sc.steps[Math.min(state.stepIdx, sc.steps.length - 1)]; };
+  const getStepIdx = () => Math.min(state.stepIdx, getSc().steps.length - 1);
+  const getStep = () => getSc().steps[getStepIdx()];
   const getVisibleIds = (sc, step) => Object.keys(sc.nodes).slice(0, step.vis);
   const dispId = (nd) => nd.disp || nd.id;
+  const scSubtitle = (sc) => isEn() ? SCENARIOS_EN[sc.id].subtitle : sc.subtitle;
+  const scHandoffLabel = (sc) => isEn() ? SCENARIOS_EN[sc.id].handoffLabel : sc.handoff.label;
+  const ndLabel = (sc, nd) => isEn() ? SCENARIOS_EN[sc.id].nodes[nd.id][0] : nd.label;
+  const ndNote = (sc, nd) => isEn() ? SCENARIOS_EN[sc.id].nodes[nd.id][1] : nd.note;
+  const ndEdgeLabel = (sc, nd) => isEn() ? (SCENARIOS_EN[sc.id].nodes[nd.id][2] || nd.edgeLabel) : nd.edgeLabel;
+  const rowLabel = (sc, idx) => isEn() ? SCENARIOS_EN[sc.id].rows[idx] : sc.rows[idx].label;
+  const stepChip = (sc, idx) => isEn() ? SCENARIOS_EN[sc.id].steps[idx][0] : sc.steps[idx].chip;
+  const stepTitle = (sc, idx) => isEn() ? SCENARIOS_EN[sc.id].steps[idx][1] : sc.steps[idx].title;
+  const stepDesc = (sc, idx) => isEn() ? SCENARIOS_EN[sc.id].steps[idx][2] : sc.steps[idx].desc;
+  const getPseudoLines = (key) => { const base = PSEUDO[key] || PSEUDO.insert; return isEn() ? base.map((ln, i) => PSEUDO_EN_COMMENTS[`${key}:${i}`] || ln) : base; };
   const effMask = (sc, nd) => (nd.role !== 'gen' || (sc.hasSummaryToggle && nd.isSummary && !state.trainSummary)) ? 0 : 1;
   const effRole = (sc, nd, claimed) => claimed && nd.role === 'gen' ? 'claimed' : (sc.hasSummaryToggle && nd.isSummary && !state.trainSummary ? 'obs' : nd.role);
-  const badgeText = (r, sm) => r === 'block' ? 'BLOCK·0' : r === 'gen' ? 'GEN·1' : r === 'claimed' ? '已认领·0' : (sm ? '旁路·0' : 'OBS·0');
-  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const badgeText = (r, sm) => r === 'block' ? 'BLOCK·0' : r === 'gen' ? 'GEN·1' : r === 'claimed' ? (isEn() ? 'CLAIMED·0' : '已认领·0') : (sm ? (isEn() ? 'BYPASS·0' : '旁路·0') : 'OBS·0');
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  const syncThemeBtn = () => {
+    const el = $('standaloneThemeLabel');
+    if (!el) return;
+    const dk = htmlEl.getAttribute('data-theme') === 'dark';
+    el.textContent = isEn() ? (dk ? 'Light' : 'Dark') : (dk ? '切换亮色' : '切换暗色');
+  };
+
+  function syncStaticUi() {
+    const en = isEn(), dict = en ? UI_EN : UI_ZH;
+    document.title = dict.pageTitle;
+    document.querySelectorAll('[data-i18n]').forEach((el) => { const k = el.getAttribute('data-i18n'); if (dict[k] !== undefined) el.textContent = dict[k]; });
+    document.querySelectorAll('[data-i18n-aria]').forEach((el) => { const k = el.getAttribute('data-i18n-aria'); if (dict[k] !== undefined) el.setAttribute('aria-label', dict[k]); });
+    document.querySelectorAll('[data-i18n-title]').forEach((el) => { const k = el.getAttribute('data-i18n-title'); if (dict[k] !== undefined) el.setAttribute('title', dict[k]); });
+    const lb = $('standaloneLangBtn');
+    if (lb) {
+      const tip = en ? 'Switch to Chinese' : '切换为英文';
+      lb.setAttribute('aria-label', tip); lb.setAttribute('title', tip);
+      $('standaloneLangZh')?.classList.toggle('is-cur', !en);
+      $('standaloneLangEn')?.classList.toggle('is-cur', en);
+    }
+    syncThemeBtn();
+  }
+
+  function applyLang(nextLang, forceRender = false) {
+    const norm = nextLang === 'en' ? 'en' : 'zh';
+    const htmlLang = norm === 'en' ? 'en' : 'zh-CN';
+    if (htmlEl.getAttribute('data-lang') !== norm) htmlEl.setAttribute('data-lang', norm);
+    if (htmlEl.lang !== htmlLang) htmlEl.lang = htmlLang;
+    if (!forceRender && state.lang === norm) return;
+    state.lang = norm;
+    syncStaticUi();
+    renderAll(true);
+  }
+
+  window.addEventListener('message', (e) => {
+    const d = e && e.data;
+    if (!d) return;
+    if (d.type === 'syscraft-theme' && (d.theme === 'dark' || d.theme === 'light')) {
+      htmlEl.setAttribute('data-theme', d.theme);
+      syncThemeBtn();
+    } else if (d.type === 'syscraft-lang' && (d.lang === 'en' || d.lang === 'zh')) {
+      applyLang(d.lang);
+    }
+  });
+  const onLangEvent = (e) => {
+    const l = e && e.detail && (typeof e.detail === 'string' ? e.detail : e.detail.lang);
+    if (l === 'en' || l === 'zh') applyLang(l);
+  };
+  window.addEventListener('syscraft-lang', onLangEvent);
+  document.addEventListener('syscraft-lang', onLangEvent);
+  if (typeof MutationObserver !== 'undefined') {
+    new MutationObserver((muts) => {
+      for (const m of muts) {
+        if (m.attributeName === 'data-lang') {
+          const l = htmlEl.getAttribute('data-lang');
+          if (l === 'en' || l === 'zh') applyLang(l);
+        } else if (m.attributeName === 'data-theme') {
+          syncThemeBtn();
+        }
+      }
+    }).observe(htmlEl, { attributes: true, attributeFilter: ['data-lang', 'data-theme'] });
+  }
 
   function pathToRoot(sc, nid) {
     const out = []; let cur = nid;
@@ -530,7 +757,7 @@ html[data-theme="dark"] .weight-seg{color:#181816}
   function computeHarvest(sc) {
     const claimed = new Set(), rows = [], dup = {};
     let naiveTotalGen = 0;
-    for (const rDef of sc.rows) {
+    sc.rows.forEach((rDef, rIdx) => {
       let n_i = 0, naive_i = 0, totalTok = 0;
       const segs = [];
       for (const nid of rDef.path) {
@@ -538,11 +765,11 @@ html[data-theme="dark"] .weight-seg{color:#181816}
         if (m === 1) { claimed.add(nid); n_i += nd.tok; }
         if (bm === 1) { naive_i += nd.tok; dup[nid] = (dup[nid] || 0) + 1; }
         totalTok += nd.tok;
-        segs.push({ id: nid, disp: dispId(nd), label: nd.label, tok: nd.tok, role: ac ? 'claimed' : effRole(sc, nd, false), mask: m, alreadyClaimed: ac });
+        segs.push({ id: nid, disp: dispId(nd), label: ndLabel(sc, nd), tok: nd.tok, role: ac ? 'claimed' : effRole(sc, nd, false), mask: m, alreadyClaimed: ac });
       }
       naiveTotalGen += naive_i;
-      rows.push({ id: rDef.id, label: rDef.label, path: rDef.path, promptEnd: rDef.promptEnd, segs, n_i, naive_i, totalTok });
-    }
+      rows.push({ id: rDef.id, label: rowLabel(sc, rIdx), path: rDef.path, promptEnd: rDef.promptEnd, segs, n_i, naive_i, totalTok });
+    });
     const S_r = rows.reduce((a, r) => a + r.n_i, 0), denom = Math.max(S_r, state.nMin, 1), K = rows.length;
     for (const r of rows) {
       r.w_smtm = r.n_i / denom;
@@ -554,7 +781,7 @@ html[data-theme="dark"] .weight-seg{color:#181816}
   }
 
   function renderTreeSvg(sc, step, harvest) {
-    const svg = $('treeSvg'), visIds = getVisibleIds(sc, step), visSet = new Set(visIds);
+    const en = isEn(), svg = $('treeSvg'), visIds = getVisibleIds(sc, step), visSet = new Set(visIds);
     let hlPath = new Set(step.leaf ? pathToRoot(sc, step.leaf) : []);
     if (state.hoveredRowIdx !== null && harvest.rows[state.hoveredRowIdx]) hlPath = new Set(harvest.rows[state.hoveredRowIdx].path);
     else if (state.hoveredNodeId && visSet.has(state.hoveredNodeId)) hlPath = new Set(pathToRoot(sc, state.hoveredNodeId));
@@ -586,14 +813,16 @@ html[data-theme="dark"] .weight-seg{color:#181816}
         const [lx, ly] = nd.forkPos, bw = nd.forkKind.length * 6.2 + 12;
         overlays.push(`<g transform="translate(${lx},${ly})"><rect class="svg-edge-tag-bg" x="${-bw/2}" y="-8.5" width="${bw}" height="16" rx="4"/><text class="svg-edge-tag-txt" x="0" y="2.5" text-anchor="middle">${nd.forkKind}</text></g>`);
       } else if (nd.edgeLabel) {
-        overlays.push(`<g transform="translate(${Math.round((x1 + x2) / 2)},${y1 - 14})"><rect class="svg-handoff-tag-bg" x="-48" y="-8.5" width="96" height="16" rx="4"/><text class="svg-handoff-tag-txt" x="0" y="2.5" text-anchor="middle">${nd.edgeLabel}</text></g>`);
+        const elbl = ndEdgeLabel(sc, nd), ebw = en ? Math.max(96, Math.ceil(elbl.length * 5.6 + 16)) : 96;
+        overlays.push(`<g transform="translate(${Math.round((x1 + x2) / 2)},${y1 - 14})"><rect class="svg-handoff-tag-bg" x="${-ebw/2}" y="-8.5" width="${ebw}" height="16" rx="4"/><text class="svg-handoff-tag-txt" x="0" y="2.5" text-anchor="middle">${esc(elbl)}</text></g>`);
       }
     }
 
     if (sc.handoff && step.showHandoff && visSet.has(sc.handoff.from) && visSet.has(sc.handoff.to)) {
       const f = sc.nodes[sc.handoff.from], t = sc.nodes[sc.handoff.to], y1 = f.y - 29, y2 = t.y + 31;
+      const hlbl = scHandoffLabel(sc), hbw = en ? Math.max(94, Math.ceil(hlbl.length * 5.6 + 16)) : 88;
       edges.push(`<path class="svg-edge is-handoff" d="M${f.x} ${y1}L${f.x} ${y2}" marker-end="url(#aG)"/>`);
-      overlays.push(`<g transform="translate(${f.x},${(y1 + y2) / 2})"><rect class="svg-handoff-tag-bg" x="-44" y="-8.5" width="88" height="17" rx="4"/><text class="svg-handoff-tag-txt" x="0" y="3" text-anchor="middle">${sc.handoff.label}</text></g>`);
+      overlays.push(`<g transform="translate(${f.x},${(y1 + y2) / 2})"><rect class="svg-handoff-tag-bg" x="${-hbw/2}" y="-8.5" width="${hbw}" height="17" rx="4"/><text class="svg-handoff-tag-txt" x="0" y="3" text-anchor="middle">${esc(hlbl)}</text></g>`);
     }
 
     if (step.forkNode) {
@@ -605,11 +834,12 @@ html[data-theme="dark"] .weight-seg{color:#181816}
 
     for (const nid of visIds) {
       const nd = sc.nodes[nid], sm = Boolean(sc.hasSummaryToggle && nd.isSummary && !state.trainSummary), scFlag = hovClaimed.has(nid), role = effRole(sc, nd, scFlag);
-      const hw = nd.w / 2, hh = 28, cid = `c_${sc.id}_${nid}`;
+      const hw = nd.w / 2, hh = 28, cid = `c_${sc.id}_${nid}`, lbl = ndLabel(sc, nd);
       const cls = ['svg-node', `role-${role}`, activeFocus === nid ? 'is-selected' : '', (hasHl && !hlPath.has(nid)) ? 'is-dim' : ''].filter(Boolean);
       const rib = (nd.sharedAncestor && (step.showHarvest || step.showMath) && !scFlag)
-        ? `<g transform="translate(0,${hh + 10})"><rect x="-36" y="-8" width="72" height="14" rx="3" fill="var(--amber-soft)" stroke="var(--amber-border)" stroke-width=".9"/><text x="0" y="2" text-anchor="middle" style="font:700 8.4px var(--font-sans);fill:var(--amber)">仅 Row 1 认领</text></g>` : '';
-      nodes.push(`<g class="${cls.join(' ')}" data-node="${nid}" transform="translate(${nd.x},${nd.y})" tabindex="0" role="button" aria-label="节点 ${dispId(nd)} ${nd.label} ${nd.tok} tokens"><defs><clipPath id="${cid}"><rect x="${-hw}" y="${-hh}" width="${nd.w}" height="56" rx="7"/></clipPath></defs><rect class="svg-node-box" x="${-hw}" y="${-hh}" width="${nd.w}" height="56" rx="7"/><g clip-path="url(#${cid})"><rect class="svg-node-head" x="${-hw}" y="${-hh}" width="${nd.w}" height="19"/><line x1="${-hw}" y1="${-hh+19}" x2="${hw}" y2="${-hh+19}" stroke="var(--border)" stroke-width=".8"/></g><text class="svg-node-id" x="${-hw+6}" y="${-hh+13}">${dispId(nd)}</text><text class="svg-node-badge" x="${hw-6}" y="${-hh+13}" text-anchor="end">${badgeText(role, sm)}</text><text class="svg-node-label" x="0" y="5" text-anchor="middle">${nd.label}</text><text class="svg-node-tok" x="0" y="19" text-anchor="middle">${nd.tok} tok</text>${rib}</g>`);
+        ? `<g transform="translate(0,${hh + 10})"><rect x="-36" y="-8" width="72" height="14" rx="3" fill="var(--amber-soft)" stroke="var(--amber-border)" stroke-width=".9"/><text x="0" y="2" text-anchor="middle" style="font:700 8.4px var(--font-sans);fill:var(--amber)">${en ? 'Row 1 only' : '仅 Row 1 认领'}</text></g>` : '';
+      const aria = en ? `Node ${dispId(nd)} ${lbl} ${nd.tok} tokens` : `节点 ${dispId(nd)} ${lbl} ${nd.tok} tokens`;
+      nodes.push(`<g class="${cls.join(' ')}" data-node="${nid}" transform="translate(${nd.x},${nd.y})" tabindex="0" role="button" aria-label="${esc(aria)}"><defs><clipPath id="${cid}"><rect x="${-hw}" y="${-hh}" width="${nd.w}" height="56" rx="7"/></clipPath></defs><rect class="svg-node-box" x="${-hw}" y="${-hh}" width="${nd.w}" height="56" rx="7"/><g clip-path="url(#${cid})"><rect class="svg-node-head" x="${-hw}" y="${-hh}" width="${nd.w}" height="19"/><line x1="${-hw}" y1="${-hh+19}" x2="${hw}" y2="${-hh+19}" stroke="var(--border)" stroke-width=".8"/></g><text class="svg-node-id" x="${-hw+6}" y="${-hh+13}">${esc(dispId(nd))}</text><text class="svg-node-badge" x="${hw-6}" y="${-hh+13}" text-anchor="end">${badgeText(role, sm)}</text><text class="svg-node-label" x="0" y="5" text-anchor="middle">${esc(lbl)}</text><text class="svg-node-tok" x="0" y="19" text-anchor="middle">${nd.tok} tok</text>${rib}</g>`);
     }
 
     svg.innerHTML = defs + edges.join('') + nodes.join('') + overlays.join('');
@@ -626,8 +856,9 @@ html[data-theme="dark"] .weight-seg{color:#181816}
   }
 
   function renderInspector(sc, step, harvest) {
+    const en = isEn(), sIdx = getStepIdx();
     const bEl = $('stepEventBadge'); bEl.textContent = step.badge; bEl.className = `legend-pill ${step.badgeCls}`;
-    $('stepTitle').textContent = step.title; $('stepDesc').textContent = step.desc;
+    $('stepTitle').textContent = stepTitle(sc, sIdx); $('stepDesc').textContent = stepDesc(sc, sIdx);
 
     const visIds = getVisibleIds(sc, step), visSet = new Set(visIds);
     const nid = (state.selectedNodeId && visSet.has(state.selectedNodeId)) ? state.selectedNodeId : step.focus;
@@ -639,12 +870,17 @@ html[data-theme="dark"] .weight-seg{color:#181816}
     const depth = pathToRoot(sc, nd.id).length;
     const owner = harvest.rows.find((r) => r.segs.some((s) => s.id === nd.id && s.mask === 1));
     const ctxRows = harvest.rows.filter((r) => r.segs.some((s) => s.id === nd.id && s.alreadyClaimed)).map((r) => r.id);
-    const claimStr = effMask(sc, nd) === 0 ? (sm ? '旁路过滤 (mask=0)' : '上下文只读 (mask=0)') : (ctxRows.length ? `${owner ? owner.id : 'Row 1'} 认领; ${ctxRows.join(',')} 置 0` : (owner ? `${owner.id} 独占认领` : '待提取'));
+    const claimStr = effMask(sc, nd) === 0
+      ? (sm ? (en ? 'Bypassed (mask=0)' : '旁路过滤 (mask=0)') : (en ? 'Context only (mask=0)' : '上下文只读 (mask=0)'))
+      : (ctxRows.length
+          ? (en ? `${owner ? owner.id : 'Row 1'} claims; ${ctxRows.join(',')}=0` : `${owner ? owner.id : 'Row 1'} 认领; ${ctxRows.join(',')} 置 0`)
+          : (owner ? (en ? `${owner.id} exclusive` : `${owner.id} 独占认领`) : (en ? 'Pending harvest' : '待提取')));
 
-    $('inspKvGrid').innerHTML = `<div class="kv-item"><span class="kv-k">node_id</span><span class="kv-v">${dispId(nd)}</span></div><div class="kv-item"><span class="kv-k">loss_mask</span><span class="kv-v">${isClaimed ? '0 (已认领)' : effMask(sc, nd)}</span></div><div class="kv-item"><span class="kv-k">tokens</span><span class="kv-v">${nd.tok} tok (depth ${depth})</span></div><div class="kv-item"><span class="kv-k">claim_status</span><span class="kv-v">${claimStr}</span></div>`;
-    $('inspNodeNote').textContent = nd.note;
+    const maskVal = isClaimed ? (en ? '0 (claimed)' : '0 (已认领)') : effMask(sc, nd);
+    $('inspKvGrid').innerHTML = `<div class="kv-item"><span class="kv-k">node_id</span><span class="kv-v">${esc(dispId(nd))}</span></div><div class="kv-item"><span class="kv-k">loss_mask</span><span class="kv-v">${maskVal}</span></div><div class="kv-item"><span class="kv-k">tokens</span><span class="kv-v">${nd.tok} tok (depth ${depth})</span></div><div class="kv-item"><span class="kv-k">claim_status</span><span class="kv-v" title="${esc(claimStr)}">${esc(claimStr)}</span></div>`;
+    $('inspNodeNote').textContent = ndNote(sc, nd);
 
-    const lines = PSEUDO[step.pseudo] || PSEUDO.insert, hlSet = new Set(step.hl || []);
+    const lines = getPseudoLines(step.pseudo), hlSet = new Set(step.hl || []);
     $('pseudoStageTag').textContent = step.pseudo === 'insert' ? 'online_router.py' : step.pseudo === 'harvest' ? 'dfs_dedup.py' : 'grpo_loss.py';
     $('pseudoCode').innerHTML = lines.map((ln, i) => `<div class="pseudo-line${hlSet.has(i + 1) ? ' is-hl' : ''}"><span class="pseudo-ln">${i + 1}</span><span>${esc(ln)}</span></div>`).join('');
 
@@ -654,29 +890,37 @@ html[data-theme="dark"] .weight-seg{color:#181816}
     const tb = $('titoBar');
     tb.innerHTML = allIds.map((id, idx) => {
       const it = sc.nodes[id], inP = idx < pCnt, sr = inP ? (it.role === 'gen' ? 'claimed' : it.role) : effRole(sc, it, false);
-      return `<div class="tito-seg role-${sr}${id === nd.id ? ' is-selected' : ''}" style="flex:${Math.max((it.tok / tot) * 100, 11)} 1 0" data-tito-node="${id}" title="${dispId(it)}: ${it.tok} tok"><span>${dispId(it)}</span><span class="seg-sub">${it.tok}</span></div>`;
+      return `<div class="tito-seg role-${sr}${id === nd.id ? ' is-selected' : ''}" style="flex:${Math.max((it.tok / tot) * 100, 11)} 1 0" data-tito-node="${id}" title="${esc(dispId(it))}: ${it.tok} tok"><span>${esc(dispId(it))}</span><span class="seg-sub">${it.tok}</span></div>`;
     }).join('');
     tb.querySelectorAll('[data-tito-node]').forEach((el) => el.addEventListener('click', () => { state.selectedNodeId = el.getAttribute('data-tito-node'); renderAll(); }));
-    $('titoMeta').innerHTML = `<span>prompt_token_ids: [0..${Math.max(pTok - 1, 0)}] (mask=0)</span><span>response_token_ids: ${rTok > 0 ? `[${pTok}..${pTok + rTok - 1}]` : '— (待生成)'}</span>`;
+    $('titoMeta').innerHTML = `<span>prompt_token_ids: [0..${Math.max(pTok - 1, 0)}] (mask=0)</span><span>response_token_ids: ${rTok > 0 ? `[${pTok}..${pTok + rTok - 1}]` : (en ? '— (pending)' : '— (待生成)')}</span>`;
   }
 
   function renderBottomPanel(sc, step, harvest) {
-    $('sessionKpiPills').innerHTML = `<span class="kpi-pill">rollout_id: <strong>${sc.rolloutId}</strong></span><span class="kpi-pill">reward: <strong>+${sc.reward.toFixed(1)}</strong></span><span class="kpi-pill">rows K_r: <strong>${harvest.rows.length}</strong></span><span class="kpi-pill">unique S_r: <strong>${harvest.S_r} tok</strong></span><span class="kpi-pill kpi-ok">守恒校验: <strong>Σmask = S_r ✓</strong></span>`;
+    const en = isEn();
+    $('sessionKpiPills').innerHTML = `<span class="kpi-pill">rollout_id: <strong>${sc.rolloutId}</strong></span><span class="kpi-pill">reward: <strong>+${sc.reward.toFixed(1)}</strong></span><span class="kpi-pill">rows K_r: <strong>${harvest.rows.length}</strong></span><span class="kpi-pill">unique S_r: <strong>${harvest.S_r} tok</strong></span><span class="kpi-pill kpi-ok">${en ? 'Conservation' : '守恒校验'}: <strong>Σmask = S_r ✓</strong></span>`;
     const hEl = $('harvestContainer'), mEl = $('mathLabContainer');
     if (!step.showHarvest) {
-      hEl.innerHTML = `<div class="pending-banner"><span>当前处于<strong>在线前缀树构建阶段</strong>（Step ${state.stepIdx + 1}/${sc.steps.length}）。到达「DFS 样本提取」后将展开完整训练行磁带与双向联动。</span><button type="button" id="inlineJumpBtn" class="ctrl-btn is-accent-outline">⚡ 直接跳到样本提取</button></div>`;
+      hEl.innerHTML = en
+        ? `<div class="pending-banner"><span>Currently in <strong>Online Prefix Tree Construction</strong> (Step ${state.stepIdx + 1}/${sc.steps.length}). Advance to "DFS Harvest" to inspect extracted training rows and cross-highlighting.</span><button type="button" id="inlineJumpBtn" class="ctrl-btn is-accent-outline">⚡ Jump to Harvest</button></div>`
+        : `<div class="pending-banner"><span>当前处于<strong>在线前缀树构建阶段</strong>（Step ${state.stepIdx + 1}/${sc.steps.length}）。到达「DFS 样本提取」后将展开完整训练行磁带与双向联动。</span><button type="button" id="inlineJumpBtn" class="ctrl-btn is-accent-outline">⚡ 直接跳到样本提取</button></div>`;
       $('inlineJumpBtn')?.addEventListener('click', () => { stopPlay(); state.stepIdx = sc.harvestStepIdx; renderAll(); });
       mEl.hidden = true; mEl.innerHTML = ''; return;
     }
 
     const rowHtml = harvest.rows.map((row, rIdx) => {
       const pTok = row.segs.slice(0, row.promptEnd).reduce((a, s) => a + s.tok, 0), rTok = row.totalTok - pTok;
-      const wTxt = state.lossMode === 'smtm' ? `w_${rIdx + 1} = ${row.w_smtm.toFixed(3)}` : `token 占比 ${(row.w_exact * 100).toFixed(1)}%`;
-      const segs = row.segs.map((s) => `<div class="tito-seg role-${s.role}${state.selectedNodeId === s.id ? ' is-selected' : ''}" style="flex:${Math.max((s.tok / Math.max(row.totalTok, 1)) * 100, 10)} 1 0" data-seg-node="${s.id}" title="${s.disp} (${s.label}): ${s.tok} tok · mask=${s.mask}"><span>${s.disp}</span><span class="seg-sub">${s.tok}·m=${s.mask}</span></div>`).join('');
-      return `<div class="harvest-row-card" data-harvest-row="${rIdx}"><div class="harvest-row-top"><div class="harvest-row-title"><span class="legend-pill pill-gen">${row.id}</span><span>${row.label}</span></div><div class="harvest-row-stats"><span>trainable n_${rIdx + 1} = <strong>${row.n_i}</strong> tok</span><span>·</span><span class="w-accent">${wTxt}</span></div></div><div class="tito-bar">${segs}</div><div class="tape-split-labels"><span>prompt_token_ids: ${pTok} tok (mask=0)</span><span>response_token_ids: ${rTok} tok（有效 mask=1 共 ${row.n_i} tok）</span></div></div>`;
+      const wTxt = state.lossMode === 'smtm' ? `w_${rIdx + 1} = ${row.w_smtm.toFixed(3)}` : (en ? `token share ${(row.w_exact * 100).toFixed(1)}%` : `token 占比 ${(row.w_exact * 100).toFixed(1)}%`);
+      const segs = row.segs.map((s) => `<div class="tito-seg role-${s.role}${state.selectedNodeId === s.id ? ' is-selected' : ''}" style="flex:${Math.max((s.tok / Math.max(row.totalTok, 1)) * 100, 10)} 1 0" data-seg-node="${s.id}" title="${esc(s.disp)} (${esc(s.label)}): ${s.tok} tok · mask=${s.mask}"><span>${esc(s.disp)}</span><span class="seg-sub">${s.tok}·m=${s.mask}</span></div>`).join('');
+      const respLbl = en ? `response_token_ids: ${rTok} tok (${row.n_i} tok active mask=1)` : `response_token_ids: ${rTok} tok（有效 mask=1 共 ${row.n_i} tok）`;
+      return `<div class="harvest-row-card" data-harvest-row="${rIdx}"><div class="harvest-row-top"><div class="harvest-row-title"><span class="legend-pill pill-gen">${row.id}</span><span>${esc(row.label)}</span></div><div class="harvest-row-stats"><span>trainable n_${rIdx + 1} = <strong>${row.n_i}</strong> tok</span><span>·</span><span class="w-accent">${wTxt}</span></div></div><div class="tito-bar">${segs}</div><div class="tape-split-labels"><span>prompt_token_ids: ${pTok} tok (mask=0)</span><span>${respLbl}</span></div></div>`;
     }).join('');
 
-    const nextMath = !step.showMath ? `<div class="pending-banner"><span>悬停或点击上方训练行任意片段可与前缀树双向高亮联动。下一步进入<strong>多段 RL 数学验证实验室</strong>。</span><button type="button" id="inlineMathBtn" class="ctrl-btn is-primary">进入数学验证 ▶</button></div>` : '';
+    const nextMath = !step.showMath
+      ? (en
+          ? `<div class="pending-banner"><span>Hover or click any segment above to cross-highlight the prefix tree. Advance next to the <strong>Multi-Segment RL Math Verification Lab</strong>.</span><button type="button" id="inlineMathBtn" class="ctrl-btn is-primary">Open Math Verification ▶</button></div>`
+          : `<div class="pending-banner"><span>悬停或点击上方训练行任意片段可与前缀树双向高亮联动。下一步进入<strong>多段 RL 数学验证实验室</strong>。</span><button type="button" id="inlineMathBtn" class="ctrl-btn is-primary">进入数学验证 ▶</button></div>`)
+      : '';
     hEl.innerHTML = `<div class="harvest-rows">${rowHtml}${nextMath}</div>`;
     $('inlineMathBtn')?.addEventListener('click', () => { stopPlay(); state.stepIdx = sc.mathStepIdx; renderAll(); });
     hEl.querySelectorAll('.harvest-row-card').forEach((c) => {
@@ -699,62 +943,79 @@ html[data-theme="dark"] .weight-seg{color:#181816}
   }
 
   function renderMathLab(sc, harvest) {
-    const mEl = $('mathLabContainer'), excess = harvest.naiveTotalGen - harvest.S_r, hasDup = excess > 0, isSmtm = state.lossMode === 'smtm';
+    const en = isEn(), mEl = $('mathLabContainer'), excess = harvest.naiveTotalGen - harvest.S_r, hasDup = excess > 0, isSmtm = state.lossMode === 'smtm';
     const colors = ['var(--terracotta)', 'var(--slate)', 'var(--green)'], clamped = Math.max(0, 1 - harvest.sumW);
     const maxLev = harvest.rows.reduce((b, r) => r.naiveTokLeverage > b.naiveTokLeverage ? r : b, harvest.rows[0]);
     const shortRatio = state.nMin > 4 ? (Math.max(1000, state.nMin) / Math.max(4, state.nMin)).toFixed(2) : '250.0';
 
-    const rowBreak = harvest.rows.map((r, i) => `<div class="math-list-row"><span>${r.id} (n_${i + 1})</span><span><strong>${r.n_i}</strong> tok${r.naive_i > r.n_i ? ` <span class="txt-err">(未去重 ${r.naive_i})</span>` : ''}</span></div>`).join('');
+    const rowBreak = harvest.rows.map((r, i) => `<div class="math-list-row"><span>${r.id} (n_${i + 1})</span><span><strong>${r.n_i}</strong> tok${r.naive_i > r.n_i ? ` <span class="txt-err">(${en ? 'raw' : '未去重'} ${r.naive_i})</span>` : ''}</span></div>`).join('');
+    const clampPct = (clamped * 100).toFixed(0);
+    const clampTxt = clamped >= 0.12 ? (en ? `Clamp ${clampPct}%` : `截断 ${clampPct}%`) : `${clampPct}%`;
     const barSegs = harvest.rows.map((r, i) => {
       const sh = isSmtm ? r.w_smtm : r.w_exact, pct = (sh * 100).toFixed(1);
       return `<div class="weight-seg" style="width:${pct}%;background:${colors[i % 3]}" title="${r.id}">${sh >= 0.14 ? `${r.id} ${isSmtm ? r.w_smtm.toFixed(2) : pct + '%'}` : ''}</div>`;
-    }).join('') + (isSmtm && clamped > 0.005 ? `<div class="weight-seg weight-seg-clamped" style="width:${(clamped * 100).toFixed(1)}%">截断 ${(clamped * 100).toFixed(0)}%</div>` : '');
+    }).join('') + (isSmtm && clamped > 0.005 ? `<div class="weight-seg weight-seg-clamped" style="width:${(clamped * 100).toFixed(1)}%" title="${en ? `Clamped ${clampPct}%` : `截断 ${clampPct}%`}">${clampTxt}</div>` : '');
 
     const wList = harvest.rows.map((r, i) => isSmtm
-      ? `<div class="math-list-row"><span>${r.id}: n_${i + 1}=${r.n_i}</span><span>w_${i + 1}=<strong>${r.w_smtm.toFixed(3)}</strong> <span class="txt-mut">(朴素 1/K=${r.naiveShare.toFixed(2)}, ${r.naiveTokLeverage.toFixed(2)}×)</span></span></div>`
-      : `<div class="math-list-row"><span>${r.id}: n_${i + 1}=${r.n_i}</span><span>单 token 等权 <strong>1/S_batch</strong>（占 ${(r.w_exact * 100).toFixed(1)}%）</span></div>`
+      ? `<div class="math-list-row"><span>${r.id}: n_${i + 1}=${r.n_i}</span><span>w_${i + 1}=<strong>${r.w_smtm.toFixed(3)}</strong> <span class="txt-mut">(${en ? 'naive' : '朴素'} 1/K=${r.naiveShare.toFixed(2)}, ${r.naiveTokLeverage.toFixed(2)}×)</span></span></div>`
+      : `<div class="math-list-row"><span>${r.id}: n_${i + 1}=${r.n_i}</span><span>${en ? `uniform token wt <strong>1/S_batch</strong> (${(r.w_exact * 100).toFixed(1)}%)` : `单 token 等权 <strong>1/S_batch</strong>（占 ${(r.w_exact * 100).toFixed(1)}%）`}</span></div>`
     ).join('');
 
     const card1Note = hasDup
-      ? `${harvest.dupNodes.map(([id, c]) => `${id} 被计 ${c}×`).join('，')}；去重后被认领祖先在后续叶行仅保留因果上下文（mask=0）。`
-      : (sc.hasSummaryToggle ? `Root Fork 跨子树无共享助手节点（0 重复）。当前摘要轮 A_sum 为 <strong>mask=${state.trainSummary ? '1（计入 S_r）' : '0（旁路过滤）'}</strong>。` : '两条叶路径分属独立子树，无共享助手节点（0 重复），跨子树生成 token 精确守恒。');
+      ? (en
+          ? `${harvest.dupNodes.map(([id, c]) => `${id} counted ${c}×`).join(', ')}; after deduplication, claimed ancestors remain as causal context only (mask=0) in subsequent leaf rows.`
+          : `${harvest.dupNodes.map(([id, c]) => `${id} 被计 ${c}×`).join('，')}；去重后被认领祖先在后续叶行仅保留因果上下文（mask=0）。`)
+      : (sc.hasSummaryToggle
+          ? (en
+              ? `Root Fork subtrees share no assistant nodes (0 duplicates). Summary turn A_sum is currently <strong>mask=${state.trainSummary ? '1 (included in S_r)' : '0 (bypassed)'}</strong>.`
+              : `Root Fork 跨子树无共享助手节点（0 重复）。当前摘要轮 A_sum 为 <strong>mask=${state.trainSummary ? '1（计入 S_r）' : '0（旁路过滤）'}</strong>。`)
+          : (en
+              ? 'Both leaf paths belong to disjoint subtrees with no shared assistant nodes (0 duplicates); generated tokens are strictly conserved across subtrees.'
+              : '两条叶路径分属独立子树，无共享助手节点（0 重复），跨子树生成 token 精确守恒。'));
 
+    const dupPct = ((excess / Math.max(harvest.S_r, 1)) * 100).toFixed(0);
     mEl.innerHTML = `<div class="math-grid">
       <div class="math-card">
-        <div class="math-card-head"><span class="math-card-title">① 跨叶 Token 守恒（防 Bug 1）</span><span class="legend-pill pill-obs">Σmask = S_r</span></div>
-        <div class="formula-box">∀ 生成 token t: Σ_{i=1}^{K_r} m_{r,i,t} = 1 ⇒ Σ n_{r,i} = S_r</div>
+        <div class="math-card-head"><span class="math-card-title">${en ? '① Cross-Leaf Token Conservation (Bug 1)' : '① 跨叶 Token 守恒（防 Bug 1）'}</span><span class="legend-pill pill-obs">Σmask = S_r</span></div>
+        <div class="formula-box">∀ ${en ? 'gen' : '生成'} token t: Σ_{i=1}^{K_r} m_{r,i,t} = 1 ⇒ Σ n_{r,i} = S_r</div>
         <div class="compare-pair">
-          <div class="metric-box is-good"><span class="metric-lbl">DFS 去重后 Σmask</span><span class="metric-val">${harvest.S_r} tok</span><span class="metric-sub">等于唯一生成量 S_r</span></div>
-          <div class="metric-box ${hasDup ? 'is-bad' : 'is-good'}"><span class="metric-lbl">朴素未去重 Σn_i</span><span class="metric-val">${harvest.naiveTotalGen} tok</span><span class="metric-sub">${hasDup ? `+${excess} 重复 (+${((excess / Math.max(harvest.S_r, 1)) * 100).toFixed(0)}%)` : '无共享祖先重复'}</span></div>
+          <div class="metric-box is-good"><span class="metric-lbl">${en ? 'DFS-Dedup Σmask' : 'DFS 去重后 Σmask'}</span><span class="metric-val">${harvest.S_r} tok</span><span class="metric-sub">${en ? 'Matches unique gen S_r' : '等于唯一生成量 S_r'}</span></div>
+          <div class="metric-box ${hasDup ? 'is-bad' : 'is-good'}"><span class="metric-lbl">${en ? 'Naive Un-dedup Σn_i' : '朴素未去重 Σn_i'}</span><span class="metric-val">${harvest.naiveTotalGen} tok</span><span class="metric-sub">${hasDup ? (en ? `+${excess} dup (+${dupPct}%)` : `+${excess} 重复 (+${dupPct}%)`) : (en ? 'No shared ancestor dup' : '无共享祖先重复')}</span></div>
         </div>
         <div class="math-list">${rowBreak}</div><p class="math-note">${card1Note}</p>
       </div>
       <div class="math-card">
-        <div class="math-card-head"><span class="math-card-title">② GRPO 组统计去重（防 Bug 2）</span><span class="legend-pill pill-fork">1 Session = 1 Vote</span></div>
+        <div class="math-card-head"><span class="math-card-title">${en ? '② GRPO Group Stat Dedup (Bug 2)' : '② GRPO 组统计去重（防 Bug 2）'}</span><span class="legend-pill pill-fork">1 Session = 1 Vote</span></div>
         <div class="formula-box">G=4: R=[1,0,1,0], K=[1,4,2,3] (N_rows=10)<br/>μ̂_naive = μ_G + Cov(K, R) / K̄</div>
         <div class="compare-pair">
-          <div class="metric-box is-good"><span class="metric-lbl">按 rollout_id 去重</span><span class="metric-val">A = ±1.00</span><span class="metric-sub">μ=0.50, σ=0.50 (1 票)</span></div>
-          <div class="metric-box is-bad"><span class="metric-lbl">朴素按 10 行统计</span><span class="metric-val">+1.53 / -0.65</span><span class="metric-sub">μ̂=0.30, 正+53% 负-35%</span></div>
+          <div class="metric-box is-good"><span class="metric-lbl">${en ? 'Dedup by rollout_id' : '按 rollout_id 去重'}</span><span class="metric-val">A = ±1.00</span><span class="metric-sub">μ=0.50, σ=0.50 (${en ? '1 vote' : '1 票'})</span></div>
+          <div class="metric-box is-bad"><span class="metric-lbl">${en ? 'Naive over 10 rows' : '朴素按 10 行统计'}</span><span class="metric-val">+1.53 / -0.65</span><span class="metric-sub">${en ? 'μ̂=0.30, pos +53% neg -35%' : 'μ̂=0.30, 正+53% 负-35%'}</span></div>
         </div>
         <div class="mini-bars">
-          <div class="mini-bar-row"><span>去重 A_pos</span><div class="mini-bar-track"><div class="mini-bar-fill mb-pos" style="width:62%"></div></div><span class="val-pos">+1.00</span></div>
-          <div class="mini-bar-row"><span>朴素 Â_pos</span><div class="mini-bar-track"><div class="mini-bar-fill mb-neg" style="width:95%"></div></div><span class="val-neg">+1.53</span></div>
-          <div class="mini-bar-row"><span>去重 |A_neg|</span><div class="mini-bar-track"><div class="mini-bar-fill mb-pos" style="width:62%"></div></div><span class="val-pos">-1.00</span></div>
-          <div class="mini-bar-row"><span>朴素 |Â_neg|</span><div class="mini-bar-track"><div class="mini-bar-fill mb-neg" style="width:41%"></div></div><span class="val-neg">-0.65</span></div>
+          <div class="mini-bar-row"><span>${en ? 'Dedup' : '去重'} A_pos</span><div class="mini-bar-track"><div class="mini-bar-fill mb-pos" style="width:62%"></div></div><span class="val-pos">+1.00</span></div>
+          <div class="mini-bar-row"><span>${en ? 'Naive' : '朴素'} Â_pos</span><div class="mini-bar-track"><div class="mini-bar-fill mb-neg" style="width:95%"></div></div><span class="val-neg">+1.53</span></div>
+          <div class="mini-bar-row"><span>${en ? 'Dedup' : '去重'} |A_neg|</span><div class="mini-bar-track"><div class="mini-bar-fill mb-pos" style="width:62%"></div></div><span class="val-pos">-1.00</span></div>
+          <div class="mini-bar-row"><span>${en ? 'Naive' : '朴素'} |Â_neg|</span><div class="mini-bar-track"><div class="mini-bar-fill mb-neg" style="width:41%"></div></div><span class="val-neg">-0.65</span></div>
         </div>
-        <p class="math-note">长程失败会话常触发更多压缩（Cov(K,R)&lt;0）。本会话 ${sc.rolloutId} 虽展开为 ${harvest.rows.length} 行，但仅投 <strong>1 票</strong>并广播同一优势 A_r。</p>
+        <p class="math-note">${en ? `Long failing sessions often trigger more compactions (Cov(K,R)&lt;0). Although session ${sc.rolloutId} expands into ${harvest.rows.length} rows, it casts only <strong>1 vote</strong> and broadcasts a single advantage A_r.` : `长程失败会话常触发更多压缩（Cov(K,R)&lt;0）。本会话 ${sc.rolloutId} 虽展开为 ${harvest.rows.length} 行，但仅投 <strong>1 票</strong>并广播同一优势 A_r。`}</p>
       </div>
       <div class="math-card">
-        <div class="math-card-head"><span class="math-card-title">③ Loss 聚合模式与 n_min 截断实验</span></div>
-        <div class="seg-switch is-full" role="group" aria-label="Loss 聚合模式">
-          <button type="button" id="btnModeSmtm" class="${isSmtm ? 'is-active' : ''}">seq-mean-token-mean 加权</button>
+        <div class="math-card-head"><span class="math-card-title">${en ? '③ Loss Aggregation & n_min Floor' : '③ Loss 聚合模式与 n_min 截断实验'}</span></div>
+        <div class="seg-switch is-full" role="group" aria-label="${en ? 'Loss aggregation mode' : 'Loss 聚合模式'}">
+          <button type="button" id="btnModeSmtm" class="${isSmtm ? 'is-active' : ''}">${en ? 'seq-mean-token-mean' : 'seq-mean-token-mean 加权'}</button>
           <button type="button" id="btnModeDapo" class="${!isSmtm ? 'is-active' : ''}">DAPO token-mean</button>
         </div>
-        <div class="formula-box">${isSmtm ? `w_i = n_i / max(S_r, n_min) = n_i / ${harvest.denom} ⇒ Σw = ${harvest.sumW.toFixed(3)}` : `L_DAPO = (Σ_{r,i,t} ℓ_{r,i,t}) / (Σ_{r,i} n_{r,i}) (切分天然不变)`}</div>
-        ${isSmtm ? `<div class="slider-row"><div class="slider-head"><span>长度下界 <strong>n_min = ${state.nMin}</strong></span><span style="color:${state.nMin > harvest.S_r ? 'var(--amber)' : 'var(--green)'};font-weight:700">Σw = ${harvest.sumW.toFixed(3)}${state.nMin > harvest.S_r ? ' (已衰减)' : ' (满权)'}</span></div><input type="range" id="nMinSlider" min="0" max="1500" step="25" value="${state.nMin}" aria-label="调整 n_min 长度截断阈值"/><div class="preset-row">${[0, 256, 800, 1200].map((v) => `<button type="button" class="preset-btn${state.nMin === v ? ' is-active' : ''}" data-nmin="${v}">n_min=${v}</button>`).join('')}</div></div>` : ''}
-        <div class="weight-stack-bar" aria-label="各训练行权重占比条">${barSegs}</div>
+        <div class="formula-box">${isSmtm ? `w_i = n_i / max(S_r, n_min) = n_i / ${harvest.denom} ⇒ Σw = ${harvest.sumW.toFixed(3)}` : `L_DAPO = (Σ_{r,i,t} ℓ_{r,i,t}) / (Σ_{r,i} n_{r,i}) (${en ? 'split-invariant' : '切分天然不变'})`}</div>
+        ${isSmtm ? `<div class="slider-row"><div class="slider-head"><span>${en ? 'Length floor' : '长度下界'} <strong>n_min = ${state.nMin}</strong></span><span style="color:${state.nMin > harvest.S_r ? 'var(--amber)' : 'var(--green)'};font-weight:700">Σw = ${harvest.sumW.toFixed(3)}${state.nMin > harvest.S_r ? (en ? ' (clamped)' : ' (已衰减)') : (en ? ' (full)' : ' (满权)')}</span></div><input type="range" id="nMinSlider" min="0" max="1500" step="25" value="${state.nMin}" aria-label="${en ? 'Adjust n_min length floor threshold' : '调整 n_min 长度截断阈值'}"/><div class="preset-row">${[0, 256, 800, 1200].map((v) => `<button type="button" class="preset-btn${state.nMin === v ? ' is-active' : ''}" data-nmin="${v}">n_min=${v}</button>`).join('')}</div></div>` : ''}
+        <div class="weight-stack-bar" aria-label="${en ? 'Per-row loss weight distribution' : '各训练行权重占比条'}">${barSegs}</div>
         <div class="math-list">${wList}</div>
-        <p class="math-note">${isSmtm ? `对比朴素 1/K（${maxLev.id} 杠杆放大 ${maxLev.naiveTokLeverage.toFixed(2)}×），分段加权精确恢复 session 等权；极短会话（S_r=4 vs 1000）在 n_min=${state.nMin} 下杠杆压制为 <strong>${shortRatio}×</strong>（n_min=256 时 3.91×）。` : '修复 Bug 1 & Bug 2 后，DAPO token-mean 无需行权重即对任意非重叠切分严格不变；权衡是会话总梯度随 S_r 线性增长，长失败轨迹易产生长度-符号耦合。'}</p>
+        <p class="math-note">${isSmtm
+          ? (en
+              ? `Compared to naive 1/K (${maxLev.id} leverage inflated ${maxLev.naiveTokLeverage.toFixed(2)}×), segment weighting restores exact per-session parity; for a tiny session (S_r=4 vs 1000), n_min=${state.nMin} caps leverage at <strong>${shortRatio}×</strong> (3.91× at n_min=256).`
+              : `对比朴素 1/K（${maxLev.id} 杠杆放大 ${maxLev.naiveTokLeverage.toFixed(2)}×），分段加权精确恢复 session 等权；极短会话（S_r=4 vs 1000）在 n_min=${state.nMin} 下杠杆压制为 <strong>${shortRatio}×</strong>（n_min=256 时 3.91×）。`)
+          : (en
+              ? 'Once Bugs 1 & 2 are fixed, DAPO token-mean is strictly invariant to any non-overlapping split without row weights; the trade-off is that total session gradient scales linearly with S_r, risking length-sign coupling on long failures.'
+              : '修复 Bug 1 & Bug 2 后，DAPO token-mean 无需行权重即对任意非重叠切分严格不变；权衡是会话总梯度随 S_r 线性增长，长失败轨迹易产生长度-符号耦合。')}</p>
       </div>
     </div>`;
 
@@ -764,8 +1025,8 @@ html[data-theme="dark"] .weight-seg{color:#181816}
     mEl.querySelectorAll('[data-nmin]').forEach((b) => b.addEventListener('click', () => { state.nMin = Number(b.getAttribute('data-nmin')); renderAll(); }));
   }
 
-  function renderAll() {
-    const sc = getSc(), step = getStep(), harvest = computeHarvest(sc);
+  function renderAll(forceResize = false) {
+    const en = isEn(), sc = getSc(), step = getStep(), harvest = computeHarvest(sc);
     document.querySelectorAll('.scenario-btn').forEach((b) => {
       const act = b.getAttribute('data-scenario') === state.scenarioId;
       b.classList.toggle('is-active', act); b.setAttribute('aria-selected', String(act));
@@ -773,18 +1034,18 @@ html[data-theme="dark"] .weight-seg{color:#181816}
     $('summaryToggleBar').hidden = !sc.hasSummaryToggle;
     $('btnSumMask1').classList.toggle('is-active', state.trainSummary);
     $('btnSumMask0').classList.toggle('is-active', !state.trainSummary);
-    $('scenarioSubtitle').textContent = sc.subtitle;
+    $('scenarioSubtitle').textContent = scSubtitle(sc);
     $('btnPrev').disabled = state.stepIdx <= 0;
     $('btnNext').disabled = state.stepIdx >= sc.steps.length - 1;
-    $('btnPlay').textContent = state.playing ? '⏸ 暂停' : '▶ 自动播放';
-    $('btnSpeed').textContent = `速度 ${SPEEDS[state.speedIdx].label}`;
+    $('btnPlay').textContent = state.playing ? (en ? '⏸ Pause' : '⏸ 暂停') : (en ? '▶ Autoplay' : '▶ 自动播放');
+    $('btnSpeed').textContent = `${en ? 'Speed' : '速度'} ${SPEEDS[state.speedIdx].label}`;
     $('stepCounter').textContent = `Step ${state.stepIdx + 1} / ${sc.steps.length}`;
 
     const tl = $('timelineStrip');
-    tl.innerHTML = sc.steps.map((st, i) => `<button type="button" class="step-chip ${i === state.stepIdx ? 'is-active' : (i < state.stepIdx ? 'is-done' : '')}" data-step="${i}"><span class="step-chip-idx">${i + 1}</span><span>${st.chip}</span></button>`).join('');
+    tl.innerHTML = sc.steps.map((_, i) => `<button type="button" class="step-chip ${i === state.stepIdx ? 'is-active' : (i < state.stepIdx ? 'is-done' : '')}" data-step="${i}"><span class="step-chip-idx">${i + 1}</span><span>${esc(stepChip(sc, i))}</span></button>`).join('');
     tl.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => { stopPlay(); state.stepIdx = Number(b.getAttribute('data-step')); state.selectedNodeId = null; renderAll(); }));
 
-    renderTreeSvg(sc, step, harvest); renderInspector(sc, step, harvest); renderBottomPanel(sc, step, harvest); reportHeight();
+    renderTreeSvg(sc, step, harvest); renderInspector(sc, step, harvest); renderBottomPanel(sc, step, harvest); reportHeight(forceResize);
   }
 
   function stopPlay() { state.playing = false; if (state.timer) { clearInterval(state.timer); state.timer = null; } }
@@ -809,6 +1070,7 @@ html[data-theme="dark"] .weight-seg{color:#181816}
   $('btnSpeed').addEventListener('click', () => { state.speedIdx = (state.speedIdx + 1) % SPEEDS.length; if (state.playing) { stopPlay(); startPlay(); } else renderAll(); });
   $('btnSumMask1').addEventListener('click', () => { state.trainSummary = true; renderAll(); });
   $('btnSumMask0').addEventListener('click', () => { state.trainSummary = false; renderAll(); });
+  $('standaloneLangBtn')?.addEventListener('click', () => { applyLang(isEn() ? 'zh' : 'en'); });
   $('standaloneThemeBtn').addEventListener('click', () => { htmlEl.setAttribute('data-theme', htmlEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); syncThemeBtn(); });
   window.addEventListener('keydown', (e) => {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
@@ -816,10 +1078,10 @@ html[data-theme="dark"] .weight-seg{color:#181816}
     else if (e.key === 'ArrowLeft' && state.stepIdx > 0) { stopPlay(); state.stepIdx -= 1; state.selectedNodeId = null; renderAll(); }
   });
 
-  syncThemeBtn(); renderAll();
+  applyLang(initLang, true);
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => reportHeight()).observe($('app'));
-  window.addEventListener('resize', reportHeight);
-  window.addEventListener('load', reportHeight);
+  window.addEventListener('resize', () => reportHeight());
+  window.addEventListener('load', () => reportHeight(true));
 })();
 </script>
 </body>

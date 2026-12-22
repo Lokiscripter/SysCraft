@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { ChevronRight, X } from './Icons';
 import { PILLARS, type PillarId } from '../data/brand';
-import { ALL_KEYWORDS, ALL_POSTS, getPostsByCategory, prefetchPost } from '../data/posts';
+import {
+  getKeywordsForLocale,
+  getPostsByCategory,
+  getPostsForLocale,
+  prefetchPost,
+} from '../data/posts';
+import { useLocale } from '../lib/i18n';
 
 interface DocsSidebarProps {
   activeSlug: string | null;
@@ -26,10 +32,15 @@ export function DocsSidebar({
   onOpenPost,
   onSelectKeyword,
 }: DocsSidebarProps) {
+  const { locale } = useLocale();
+  const isEn = locale === 'en';
+  const allPosts = getPostsForLocale(locale);
+  const allKeywords = getKeywordsForLocale(locale);
+
   const [openGroups, setOpenGroups] = useState<Record<PillarId, boolean>>(() =>
     PILLARS.reduce(
       (acc, pillar) => {
-        acc[pillar.id] = getPostsByCategory(pillar.id).length > 0;
+        acc[pillar.id] = getPostsByCategory(pillar.id, locale).length > 0;
         return acc;
       },
       {} as Record<PillarId, boolean>,
@@ -50,13 +61,15 @@ export function DocsSidebar({
           if (closeOnSelect) onCloseMobile();
         }}
       >
-        <span>专栏总览</span>
-        <span className="sidebar-type-count tabular">{ALL_POSTS.length} 篇</span>
+        <span>{isEn ? 'Columns Overview' : '专栏总览'}</span>
+        <span className="sidebar-type-count tabular">
+          {isEn ? allPosts.length : `${allPosts.length} 篇`}
+        </span>
       </button>
 
       <div className="sidebar-groups">
         {PILLARS.map((pillar) => {
-          const posts = getPostsByCategory(pillar.id);
+          const posts = getPostsByCategory(pillar.id, locale);
           const isOpen = openGroups[pillar.id];
           const isCurrentGroup = activePillar === pillar.id;
 
@@ -84,7 +97,7 @@ export function DocsSidebar({
                 <div className="sidebar-group-inner">
                   <ul className="sidebar-post-list">
                     {posts.length === 0 ? (
-                      <li className="sidebar-empty">暂无文章</li>
+                      <li className="sidebar-empty">{isEn ? 'No articles yet' : '暂无文章'}</li>
                     ) : (
                       posts.map((post) => {
                         const isActive = activeSlug === post.slug;
@@ -94,14 +107,22 @@ export function DocsSidebar({
                               type="button"
                               className={`sidebar-post-btn${isActive ? ' is-active' : ''}`}
                               aria-current={isActive ? 'page' : undefined}
-                              onPointerEnter={() => prefetchPost(post.slug)}
-                              onFocus={() => prefetchPost(post.slug)}
+                              onPointerEnter={() => prefetchPost(post.slug, locale)}
+                              onFocus={() => prefetchPost(post.slug, locale)}
                               onClick={() => {
                                 onOpenPost(post.slug);
                                 if (closeOnSelect) onCloseMobile();
                               }}
                             >
-                              {post.title}
+                              <span>{post.title}</span>
+                              {isEn && !post.hasEn && (
+                                <span
+                                  className="badge-zh badge-zh-inline"
+                                  title="Currently available in Chinese only"
+                                >
+                                  ZH
+                                </span>
+                              )}
                             </button>
                           </li>
                         );
@@ -115,10 +136,10 @@ export function DocsSidebar({
         })}
       </div>
 
-      {ALL_KEYWORDS.length > 0 && (
+      {allKeywords.length > 0 && (
         <div className="sidebar-diataxis">
-          <div className="sidebar-section-label">关键词索引</div>
-          {ALL_KEYWORDS.map((item) => {
+          <div className="sidebar-section-label">{isEn ? 'Keywords' : '关键词索引'}</div>
+          {allKeywords.map((item) => {
             const isSelected = activeKeyword === item.name && isOverviewActive;
             return (
               <button
@@ -142,7 +163,10 @@ export function DocsSidebar({
 
   return (
     <>
-      <aside className="docs-sidebar" aria-label="专栏文章目录树">
+      <aside
+        className="docs-sidebar"
+        aria-label={isEn ? 'Columns navigation tree' : '专栏文章目录树'}
+      >
         {renderTree(false)}
       </aside>
 
@@ -153,13 +177,16 @@ export function DocsSidebar({
             aria-hidden="true"
             onClick={onCloseMobile}
           />
-          <aside className="drawer-panel" aria-label="移动端文章目录抽屉">
+          <aside
+            className="drawer-panel"
+            aria-label={isEn ? 'Mobile navigation drawer' : '移动端文章目录抽屉'}
+          >
             <div className="drawer-header">
-              <span className="drawer-title">专栏目录</span>
+              <span className="drawer-title">{isEn ? 'Contents' : '专栏目录'}</span>
               <button
                 type="button"
                 className="icon-btn"
-                aria-label="关闭目录"
+                aria-label={isEn ? 'Close navigation' : '关闭目录'}
                 onClick={onCloseMobile}
               >
                 <X size={16} strokeWidth={1.75} aria-hidden="true" />

@@ -1,27 +1,41 @@
 ---
 name: syscraft-content-audit
-description: 对 SysCraft 中 content/ 目录下的 Markdown 文章、配图与交互式 HTML 资产进行发布前体检，检查 Frontmatter 合规性、slug 唯一性、关键词大小写一致性、图片/交互演示死链与体积、Mermaid 语法、正文格式及构建状态。当用户要求"检查文章规范"、"体检内容库"、"排查图片死链"或准备批量发布文章前使用。
+description: 对 SysCraft 中 content/ 目录下的中英文 Markdown 文章（含配对 .en.md）、配图与交互式 HTML 资产进行发布前体检，检查 Frontmatter 合规性、slug 唯一性、双语配对与结构 1:1 对齐、sourceUpdated 时效性、残留中文、关键词词表一致性、图片/交互演示死链与体积、Mermaid 语法、正文格式及首屏构建预算。当用户要求"检查文章规范"、"体检内容库"、"检查双语一致性"、"排查图片死链"或准备批量发布文章前使用。
 ---
 
 # SysCraft 内容库体检流程
 
-本技能用于对单篇新文或整个 `content/` 目录执行系统化体检，规则依据 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md)。
+本技能用于对单篇新文、双语译文或整个 `content/` 目录执行系统化体检，规则依据 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md)、[`.agents/skills/syscraft-translate-article/SKILL.md`](../syscraft-translate-article/SKILL.md) 与 [`scripts/i18n-glossary.json`](../../../scripts/i18n-glossary.json)。
 
 ---
 
-## Step 1：运行自动化元数据和资产巡检
+## Step 1：运行双语严格校验与全站资产巡检
 
-在仓库根目录执行一次性 Node 检查脚本（只读，不修改任何文件），核查以下项目：
-- Frontmatter 必填字段（`title`、`date`、`category`、`keywords`、`summary`）完整性
-- `category` 是否与父目录名一致、日期是否符合 `YYYY-MM-DD`
-- 是否误用了 YAML 多行折叠块（`|` / `>`）或转义引号 `\"`
-- 全站 `slug` 是否存在重复、`featured: true` 数量是否超过 1 篇
-- `keywords` 是否存在仅大小写或空格差异的重复词
-- 文章内所有相对图片路径（`./assets/...` 或 `../...`）对应文件是否真实存在
-- 文章内 ```` ```interactive ```` 代码块引用的相对 `.html` 路径是否存在于 `content/<pillar>/assets/` 下（标记已引用，避免误报 `[ORPHAN-ASSET]`）
-- `assets/` 中是否存在未被引用的孤儿资产（图片或 `.html`）、非法文件名（非 ASCII/含空格）、不支持扩展名或超限体积（普通位图 `> 300 KB` 警告、`> 500 KB` 阻断；GIF `> 200 KB` 警告；SVG `> 100 KB` 警告；交互式 `.html` `> 200 KB` 警告、`> 400 KB` 阻断）
+### Step 1A：双语覆盖率、配对与结构对齐校验
+
+先运行仓库内置零依赖双语巡检脚本（`--strict` 模式在存在缺失译文、孤儿 `.en.md`、结构失配、过期译文、未映射中文关键词或正文/代码残留中文时返回非零退出码；若新中文文章尚未补齐英文版但需校验其余规则，可加 `--allow-missing`，亦支持 `--json` 输出）：
+
+```bash
+npm run i18n:status -- --strict
+```
+
+重点关注其输出的以下维度：
+- **配对与无孤儿**：每篇 `<slug>.en.md` 必须在同栏目下存在对应中文源 `<slug>.md`；汇总当前全站中英文翻译覆盖率。
+- **`sourceUpdated` 时效性**：英文版 `sourceUpdated` 不得早于中文源 `updated`（缺省取 `date`）。
+- **结构 1:1 对齐**：`##` / `###` 标题数量、相对图片路径与代码围栏数量与中文源一致。
+- **关键词词表与零中文残留**：中文源中的中文关键词均已收录在 `scripts/i18n-glossary.json` 并在 `.en.md` 中规范映射；`.en.md` 中无意外残留中文字符。
+
+### Step 1B：全站元数据、静态资产、Mermaid 与交互式 HTML 巡检
+
+在仓库根目录执行一次性 Node 只读巡检脚本，覆盖全站中文源 `*.md`、配对英文 `*.en.md` 与 `assets/` 目录：
+- 中文源 Frontmatter 必填字段（`title`、`date`、`category`、`keywords`、`summary`）、`category` 与父目录一致、`YYYY-MM-DD`、`slug` 全站唯一、`featured: true` 不超过 1 篇
+- 英文配对 `.en.md` 必填字段（`title`、`subtitle`、`keywords`、`summary`、`sourceUpdated`）、无孤儿 `.en.md`、`sourceUpdated` 时效性、标题/图片/代码围栏 1:1 对齐、零残留中文及 `scripts/i18n-glossary.json` 词表一致性
+- 单行 YAML 解析器硬性限制：是否误用多行折叠块（`|` / `>`）或转义引号 `\"`
+- 同语种 `keywords` 是否存在仅大小写或空格差异的重复词
+- 文章内所有相对图片路径（`./assets/...` 或 `../...`）与 ```` ```interactive ```` 相对 `.html` 路径是否真实存在
+- `assets/` 中是否存在未被引用的孤儿资产、非法文件名、不支持扩展名或超限体积（普通位图 `> 300 KB` 警告、`> 500 KB` 阻断；GIF `> 200 KB` 警告；SVG `> 100 KB` 警告；交互式 `.html` `> 200 KB` 警告、`> 400 KB` 阻断）
 - 正文是否误含 `# H1` 标题或空 `alt` 图片 `![]()`
-- 正文内 ```` ```mermaid ```` 代码块是否非空、首个有效图表关键字是否合法（跳过 `%%` 注释与 `---` 初始化指令），以及是否含原始 `<script>` 或 `<div>`/`<span>` HTML 标签
+- 正文内 ```` ```mermaid ```` 代码块语法、图表关键字与原始 HTML 标签检查
 
 ```bash
 node --input-type=module -e '
@@ -32,15 +46,22 @@ const PILLARS = new Set(["model-architecture", "pre-training", "post-training", 
 const IMAGE_EXTS = /\.(png|jpe?g|webp|gif|svg|avif)$/i;
 const INTERACTIVE_EXTS = /\.html$/i;
 const ASSET_EXTS = /\.(png|jpe?g|webp|gif|svg|avif|html)$/i;
+const CJK_RE = /[\u4e00-\u9fff]/;
 const MERMAID_KEYWORDS = new Set([
   "flowchart", "graph", "sequenceDiagram", "classDiagram",
   "stateDiagram", "stateDiagram-v2", "erDiagram", "gantt",
   "pie", "mindmap", "timeline", "xychart-beta", "gitGraph",
   "block-beta", "architecture-beta", "C4Context",
 ]);
+const glossaryPath = path.join("scripts", "i18n-glossary.json");
+const glossaryKeywords = fs.existsSync(glossaryPath)
+  ? (JSON.parse(fs.readFileSync(glossaryPath, "utf8")).keywords || {})
+  : {};
 const issues = [];
 const slugs = new Map();
-const kwCanonical = new Map();
+const zhCanonical = new Map();
+const kwCanonicalZh = new Map();
+const kwCanonicalEn = new Map();
 const referencedAssets = new Set();
 const allAssets = new Set();
 let featuredCount = 0;
@@ -219,7 +240,79 @@ for (const pillar of PILLARS) {
     }
   }
 
-  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith(".md"))) {
+  const parseBodyMetrics = (body) => {
+    const lines = body.split("\n");
+    let inFence = false;
+    let fenceChar = "";
+    let fenceLen = 0;
+    let fenceCount = 0;
+    const outLines = [];
+    for (const line of lines) {
+      if (!inFence) {
+        const open = line.match(/^\s*(`{3,})[^`]*$/) || line.match(/^\s*(~{3,}).*$/);
+        if (open) {
+          inFence = true;
+          fenceChar = open[1][0];
+          fenceLen = open[1].length;
+          fenceCount += 1;
+          continue;
+        }
+        outLines.push(line);
+      } else {
+        const closeRe = new RegExp(`^\\s*${fenceChar}{${fenceLen},}\\s*$`);
+        if (closeRe.test(line)) {
+          inFence = false;
+        }
+      }
+    }
+    const bodyNoCode = outLines.join("\n");
+    const headings = (bodyNoCode.match(/^#{2,3}\s+/gm) || []).length;
+    return { bodyNoCode, headings, fenceCount };
+  };
+
+  const parseFrontmatterBlock = (file, fm) => {
+    const fields = {};
+    let activeListKey = null;
+    const listFields = {};
+    for (const line of fm.split("\n")) {
+      const t = line.trim();
+      if (!t || t.startsWith("#")) continue;
+      if (activeListKey && t.startsWith("- ")) {
+        listFields[activeListKey].push(t.slice(2).trim().replace(/^["\x27]|["\x27]$/g, ""));
+        continue;
+      }
+      activeListKey = null;
+      const idx = t.indexOf(":");
+      if (idx === -1) continue;
+      const k = t.slice(0, idx).trim();
+      const v = t.slice(idx + 1).trim();
+      fields[k] = v;
+      if (k === "keywords" && !v) {
+        listFields.keywords = [];
+        activeListKey = "keywords";
+      }
+      if (/^[|>][+-]?$/.test(v)) {
+        issues.push(`[YAML-MULTILINE] ${file}: ${k} 不支持多行折叠语法`);
+      }
+      if (/\\"/.test(v)) {
+        issues.push(`[YAML-QUOTE] ${file}: ${k} 包含 \\" 转义，请改用中文引号或单引号`);
+      }
+    }
+    let kws = [];
+    if (Array.isArray(listFields.keywords)) {
+      kws = listFields.keywords.filter(Boolean);
+    } else if (fields.keywords) {
+      const inner = fields.keywords.replace(/^\[|\]$/g, "");
+      kws = inner.split(/[,，]/).map((s) => s.trim().replace(/^["\x27]|["\x27]$/g, "")).filter(Boolean);
+    }
+    return { fields, kws };
+  };
+
+  const mdFiles = fs.readdirSync(dir).filter((n) => n.endsWith(".md")).sort();
+  const zhFiles = mdFiles.filter((n) => !n.endsWith(".en.md"));
+  const enFiles = mdFiles.filter((n) => n.endsWith(".en.md"));
+
+  for (const f of zhFiles) {
     const file = path.join(dir, f);
     const slug = f.replace(/\.md$/, "");
     if (!/^[a-z0-9-]+$/.test(slug)) {
@@ -237,55 +330,25 @@ for (const pillar of PILLARS) {
       continue;
     }
     const [, fm, body] = m;
-    const fields = {};
-    let activeListKey = null;
-    const listFields = {};
-    for (const line of fm.split("\n")) {
-      const t = line.trim();
-      if (!t || t.startsWith("#")) continue;
-      if (activeListKey && t.startsWith("- ")) {
-        listFields[activeListKey].push(t.slice(2).trim().replace(/^["'\'']|["'\'']$/g, ""));
-        continue;
-      }
-      activeListKey = null;
-      const idx = t.indexOf(":");
-      if (idx === -1) continue;
-      const k = t.slice(0, idx).trim();
-      const v = t.slice(idx + 1).trim();
-      fields[k] = v;
-      if (k === "keywords" && !v) {
-        listFields.keywords = [];
-        activeListKey = "keywords";
-      }
-      if (/^[|>][+-]?$/.test(v)) {
-        issues.push(`[YAML-MULTILINE] ${file}: ${k} 不支持多行折叠语法`);
-      }
-      if (/\\"/.test(v)) {
-        issues.push(`[YAML-QUOTE] ${file}: ${k} 包含 \\" 转义，请改用中文引号`);
-      }
-    }
+    const { fields, kws } = parseFrontmatterBlock(file, fm);
 
     for (const req of ["title", "date", "category", "summary"]) {
       if (!fields[req]) issues.push(`[MISSING] ${file}: 缺少必填字段 ${req}`);
     }
-    const cat = (fields.category || "").replace(/^["'\'']|["'\'']$/g, "");
+    const cat = (fields.category || "").replace(/^["\x27]|["\x27]$/g, "");
     if (cat && cat !== pillar) {
       issues.push(`[CATEGORY] ${file}: category="${cat}" 与目录 "${pillar}" 不一致`);
     }
-    const dateVal = (fields.date || "").replace(/^["'\'']|["'\'']$/g, "");
+    const dateVal = (fields.date || "").replace(/^["\x27]|["\x27]$/g, "");
+    const updatedVal = (fields.updated || "").replace(/^["\x27]|["\x27]$/g, "") || dateVal;
     if (dateVal && !/^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
       issues.push(`[DATE] ${file}: date="${dateVal}" 不符合 YYYY-MM-DD`);
     }
+    if (fields.updated && !/^\d{4}-\d{2}-\d{2}$/.test(updatedVal)) {
+      issues.push(`[DATE] ${file}: updated="${updatedVal}" 不符合 YYYY-MM-DD`);
+    }
     if (fields.featured === "true") featuredCount += 1;
 
-    // Keywords consistency check (inline array or YAML bullet list)
-    let kws = [];
-    if (Array.isArray(listFields.keywords)) {
-      kws = listFields.keywords.filter(Boolean);
-    } else if (fields.keywords) {
-      const inner = fields.keywords.replace(/^\[|\]$/g, "");
-      kws = inner.split(/[,，]/).map((s) => s.trim().replace(/^["'\'']|["'\'']$/g, "")).filter(Boolean);
-    }
     if (kws.length === 0) {
       issues.push(`[MISSING] ${file}: 缺少必填字段 keywords`);
     } else {
@@ -294,19 +357,20 @@ for (const pillar of PILLARS) {
       }
       for (const kw of kws) {
         const norm = kw.toLowerCase().replace(/[\s_-]+/g, "");
-        if (kwCanonical.has(norm) && kwCanonical.get(norm) !== kw) {
-          issues.push(`[KEYWORDS-CASE] ${file}: "${kw}" 与已有 "${kwCanonical.get(norm)}" 仅大小写/空格不同`);
+        if (kwCanonicalZh.has(norm) && kwCanonicalZh.get(norm) !== kw) {
+          issues.push(`[KEYWORDS-CASE] ${file}: "${kw}" 与已有 "${kwCanonicalZh.get(norm)}" 仅大小写/空格不同`);
         } else {
-          kwCanonical.set(norm, kw);
+          kwCanonicalZh.set(norm, kw);
+        }
+        if (CJK_RE.test(kw) && !glossaryKeywords[kw]) {
+          issues.push(`[GLOSSARY-UNMAPPED] ${file}: 中文关键词 "${kw}" 尚未在 scripts/i18n-glossary.json 中映射`);
         }
       }
     }
 
-    // Mermaid & Interactive HTML static checks
     checkSpecialFences(file, dir, body);
 
-    // Body checks (strip fenced code blocks first)
-    const bodyNoCode = body.replace(/```[\s\S]*?```/g, "");
+    const { bodyNoCode, headings, fenceCount } = parseBodyMetrics(body);
     if (/^#\s+/m.test(bodyNoCode)) {
       issues.push(`[H1] ${file}: 正文包含 # H1 标题（应从 ## 开始）`);
     }
@@ -314,21 +378,127 @@ for (const pillar of PILLARS) {
       issues.push(`[ALT] ${file}: 存在空 alt 图片，请补充有意义的图注`);
     }
 
-    // Relative image existence check
     const imgRefs = [
       ...bodyNoCode.matchAll(/!\[[^\]]*\]\(([^)\s]+)/g),
-      ...bodyNoCode.matchAll(/<img\b[^>]*\bsrc=["'\'']([^"'\'']+)["'\'']/gi),
+      ...bodyNoCode.matchAll(/<img\b[^>]*\bsrc=["\x27]([^"\x27]+)["\x27]/gi),
     ].map((x) => x[1]);
 
+    const relImgs = [];
     for (const href of imgRefs) {
       if (/^(?:https?:|data:|blob:|\/\/|#)/i.test(href)) continue;
       const cleanHref = href.split(/[?#]/)[0];
       const resolved = path.normalize(path.join(dir, cleanHref)).replace(/\\/g, "/");
+      relImgs.push(resolved);
       if (!fs.existsSync(resolved)) {
         issues.push(`[BROKEN-IMG] ${file}: 引用图片不存在 -> ${href}`);
       } else if (IMAGE_EXTS.test(resolved)) {
         referencedAssets.add(resolved);
       }
+    }
+
+    zhCanonical.set(`${pillar}/${slug}`, { file, updatedVal, hasSubtitle: Boolean(fields.subtitle), kws, headings, fenceCount, relImgs });
+  }
+
+  for (const f of enFiles) {
+    const file = path.join(dir, f);
+    const slug = f.replace(/\.en\.md$/, "");
+    const zh = zhCanonical.get(`${pillar}/${slug}`);
+    if (!zh) {
+      issues.push(`[ORPHAN-EN] ${file}: 缺少同目录中文规范源 ${pillar}/${slug}.md`);
+      continue;
+    }
+
+    const raw = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+    const m = raw.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+    if (!m) {
+      issues.push(`[FRONTMATTER] ${file}: 缺少有效 YAML Frontmatter`);
+      continue;
+    }
+    const [, fm, body] = m;
+    const { fields, kws } = parseFrontmatterBlock(file, fm);
+
+    for (const req of ["title", "summary", "sourceUpdated"]) {
+      if (!fields[req]) issues.push(`[EN-MISSING] ${file}: 缺少必填字段 ${req}`);
+    }
+    if (zh.hasSubtitle && !fields.subtitle) {
+      issues.push(`[EN-MISSING] ${file}: 中文源包含 subtitle，英文版缺少对应 subtitle`);
+    }
+    const srcUpd = (fields.sourceUpdated || "").replace(/^["\x27]|["\x27]$/g, "");
+    if (srcUpd && !/^\d{4}-\d{2}-\d{2}$/.test(srcUpd)) {
+      issues.push(`[EN-DATE] ${file}: sourceUpdated="${srcUpd}" 不符合 YYYY-MM-DD`);
+    } else if (srcUpd && zh.updatedVal && zh.updatedVal > srcUpd) {
+      issues.push(`[EN-STALE] ${file}: sourceUpdated="${srcUpd}" 早于中文源 updated="${zh.updatedVal}"`);
+    }
+
+    if (kws.length === 0) {
+      issues.push(`[EN-MISSING] ${file}: 缺少必填字段 keywords`);
+    } else {
+      if (kws.length < 2 || kws.length > 6) {
+        issues.push(`[EN-KEYWORDS-COUNT] ${file}: 当前 ${kws.length} 个关键词（建议 3-5 个）`);
+      }
+      for (const kw of kws) {
+        if (CJK_RE.test(kw)) {
+          issues.push(`[EN-LEAKED-CJK] ${file}: 英文关键词包含中文 "${kw}"`);
+        }
+        const norm = kw.toLowerCase().replace(/[\s_-]+/g, "");
+        if (kwCanonicalEn.has(norm) && kwCanonicalEn.get(norm) !== kw) {
+          issues.push(`[EN-KEYWORDS-CASE] ${file}: "${kw}" 与已有 "${kwCanonicalEn.get(norm)}" 仅大小写/空格不同`);
+        } else {
+          kwCanonicalEn.set(norm, kw);
+        }
+      }
+      for (const zhKw of zh.kws) {
+        const expected = glossaryKeywords[zhKw];
+        if (expected && !kws.includes(expected)) {
+          issues.push(`[EN-GLOSSARY-MISS] ${file}: 中文关键词 "${zhKw}" 应映射为 "${expected}"`);
+        }
+      }
+    }
+
+    const refSplitIdx = body.search(/^##\s+References\b/m);
+    const bodyMain = refSplitIdx === -1 ? body : body.slice(0, refSplitIdx);
+    const bodyRefs = refSplitIdx === -1 ? "" : body.slice(refSplitIdx);
+    if (CJK_RE.test(fm) || CJK_RE.test(bodyMain)) {
+      issues.push(`[EN-LEAKED-CJK] ${file}: 检测到正文/Frontmatter/代码残留中文字符，请核查`);
+    } else if (CJK_RE.test(bodyRefs)) {
+      issues.push(`[EN-CJK-IN-REFS] ${file}: References 节包含中文字符（若为中文原始出处请确认有意保留）`);
+    }
+
+    checkSpecialFences(file, dir, body);
+
+    const { bodyNoCode, headings, fenceCount } = parseBodyMetrics(body);
+    if (/^#\s+/m.test(bodyNoCode)) {
+      issues.push(`[H1] ${file}: 正文包含 # H1 标题（应从 ## 开始）`);
+    }
+    if (/!\[\s*\]\(/.test(bodyNoCode)) {
+      issues.push(`[ALT] ${file}: 存在空 alt 图片，请补充有意义的英文图注`);
+    }
+    if (headings !== zh.headings) {
+      issues.push(`[EN-HEADING-PARITY] ${file}: ##/### 标题数 (${headings}) 与中文源 (${zh.headings}) 不一致`);
+    }
+    if (fenceCount !== zh.fenceCount) {
+      issues.push(`[EN-CODE-PARITY] ${file}: 代码围栏数 (${fenceCount}) 与中文源 (${zh.fenceCount}) 不一致`);
+    }
+
+    const imgRefs = [
+      ...bodyNoCode.matchAll(/!\[[^\]]*\]\(([^)\s]+)/g),
+      ...bodyNoCode.matchAll(/<img\b[^>]*\bsrc=["\x27]([^"\x27]+)["\x27]/gi),
+    ].map((x) => x[1]);
+
+    const relImgs = [];
+    for (const href of imgRefs) {
+      if (/^(?:https?:|data:|blob:|\/\/|#)/i.test(href)) continue;
+      const cleanHref = href.split(/[?#]/)[0];
+      const resolved = path.normalize(path.join(dir, cleanHref)).replace(/\\/g, "/");
+      relImgs.push(resolved);
+      if (!fs.existsSync(resolved)) {
+        issues.push(`[BROKEN-IMG] ${file}: 引用图片不存在 -> ${href}`);
+      } else if (IMAGE_EXTS.test(resolved)) {
+        referencedAssets.add(resolved);
+      }
+    }
+    if (relImgs.join("|") !== zh.relImgs.join("|")) {
+      issues.push(`[EN-IMG-PARITY] ${file}: 相对图片路径序列与中文源不一致（应共享同一份 ./assets/ 资源）`);
     }
   }
 }
@@ -343,7 +513,7 @@ for (const asset of allAssets) {
 }
 
 if (issues.length === 0) {
-  console.log("PASS: 所有文章 Frontmatter、关键词、配图、Mermaid 与交互式 HTML 均符合规范。");
+  console.log("PASS: 所有中英文文章 Frontmatter、双语对齐、关键词、配图、Mermaid 与交互式 HTML 均符合规范。");
 } else {
   console.log(`发现 ${issues.length} 项待关注问题:`);
   for (const i of issues) console.log(" - " + i);
@@ -354,26 +524,29 @@ if (issues.length === 0) {
 
 ---
 
-## Step 2：人工复核内容质量
+## Step 2：人工复核内容与双语质量
 
-在自动巡检通过后，针对新增或修改的文章快速复核：
-1. **首关键词质量**：`keywords[0]` 是否最能代表文章主题（决定列表页主标签观感）。
-2. **Slug 稳定性**：确认未随意修改已发布文章的文件名（否则会破坏 `/post/<slug>` 永久链接、Giscus 评论绑定与 D1 阅读量计数）。
-3. **SVG 暗黑模式可读性**：若新增 SVG 图，确认根元素有显式浅色背景填充与 `viewBox` + `width`/`height`，非透明黑字。
-4. **Mermaid 亮/暗双模式渲染**：若正文包含 ```` ```mermaid ```` 图表，在本地预览（`npm run dev` / `npm run preview`）或无头浏览器中切换亮/暗模式，确认无 Mermaid 报错 SVG、标签清晰可读且无文字裁切。
-5. **交互式 HTML 实验台核验**：若正文包含 ```` ```interactive ```` 演示，在本地预览或无头浏览器中切换亮/暗模式并打开「展开全屏」弹窗，确认主题实时同步、自动高度缩放无双滚动条、正文窄栏（~`700px`）与全屏模式（`94vw`）布局均无重叠裁切、控制台零报错。
-6. **公开仓库脱敏与语调检查**：确认全篇 Markdown、代码注释、SVG 与 HTML 不含内部项目代号、私有路径或敏感凭据，且无「第一性原理」「彻底讲透」等浮夸措辞。
+在自动巡检通过后，针对新增或修改的中英文文章快速复核：
+1. **首关键词质量**：`keywords[0]`（中/英）是否最能代表文章主题（决定列表页主标签观感），且中文新增关键词已同步录入 `scripts/i18n-glossary.json`。
+2. **Slug 稳定性**：确认未随意修改已发布文章的文件名（否则会破坏 `/post/<slug>`、`/en/post/<slug>` 永久链接、Giscus 评论绑定与 D1 阅读量计数）。
+3. **共享配图与 SVG 可读性**：确认 `.en.md` 与 `.md` 共享完全相同的 `./assets/<file>` 未复制 SVG；若新增 SVG 图，确认根元素有显式浅色背景填充、显式 `viewBox` + `width`/`height`，并优先采用简洁英文标签。
+4. **英文翻译品质**：确认 `.en.md` 表达准确、工程化、流畅地道、逻辑连贯，无生硬直译或夸张宣传腔，且 `## 参考文献` 已规范译为 `## References`、站内链接保持 `/post/<slug>`。
+5. **Mermaid 亮/暗双模式与双语渲染**：若正文包含 ```` ```mermaid ```` 图表，在本地预览（`npm run dev` / `npm run preview`）或无头浏览器中检查中/英文与亮/暗模式，确认无 Mermaid 报错 SVG、标签清晰可读且无文字裁切。
+6. **交互式 HTML 实验台核验**：若正文包含 ```` ```interactive ```` 演示，在本地预览或无头浏览器中测试亮/暗模式、中/英文一键切换（`syscraft-lang` 实时同步、无残留中文）与「展开全屏」弹窗，确认自动高度缩放无双滚动条、正文窄栏（~`700px`）与全屏模式（`94vw`）布局均无重叠裁切、控制台零报错。
+7. **公开仓库脱敏与语调检查**：确认全篇中英文 Markdown、代码注释、SVG 与 HTML 不含内部项目代号、私有路径或敏感凭据，且无「第一性原理」「彻底讲透」等浮夸措辞。
 
 ---
 
-## Step 3：运行最终构建与首屏体积门禁
+## Step 3：运行最终双语、构建与首屏体积门禁
 
 ```bash
-npm run lint && npm run build
+npm run i18n:status -- --strict && npm run lint && npm run build
 ```
 
-构建完成后顺带核查首屏主包体积预算，防止文章正文或重型依赖被意外打入首页主包：
+构建完成后核查首屏主包体积预算与双语静态产物，防止文章正文、跨语种清单或重型依赖被意外打入首页主包：
 - `dist/assets/index-*.js`：`gzip < 130 KB`
 - `dist/assets/index-*.css`：`gzip < 10 KB`
+- 双语产物齐全：`dist/en/index.html`、`dist/rss.xml`、`dist/rss-en.xml` 及带 `hreflang` 的 `dist/sitemap.xml`
+- `git status -s` 中未意外修改 `package-lock.json`
 
-向用户汇总巡检结果：列出已修复项、仍需作者确认的建议项、主包体积与构建状态。
+向用户汇总巡检结果：列出双语覆盖率与已修复项、仍需作者确认的建议项、主包体积与构建状态。

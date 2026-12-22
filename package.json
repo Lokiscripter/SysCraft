@@ -10,6 +10,7 @@
     "build": "tsc -b && vite build",
     "build:preview": "VITE_SINGLEFILE=1 vite build --outDir dist-preview",
     "deploy": "npm run build && npx cf deploy ./dist",
+    "i18n:status": "node scripts/i18n-status.mjs",
     "lint": "oxlint",
     "preview": "vite preview"
   },
