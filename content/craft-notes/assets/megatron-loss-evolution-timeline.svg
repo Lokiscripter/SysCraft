@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 548" width="960" height="548" xmlns="http://www.w3.org/2000/svg"
+           role="img" aria-labelledby="megatron-loss-evolution-timeline-title megatron-loss-evolution-timeline-desc" id="megatron-loss-evolution-timeline-root">
+        <title id="megatron-loss-evolution-timeline-title">Megatron-LM Loss 计算与梯度缩放历次演进时间线</title>
+        <desc id="megatron-loss-evolution-timeline-desc">按时间顺序展示 NVIDIA/Megatron-LM 从 2019 年经典微批平均到 2026 年主干的五次 Loss 与梯度缩放机制演进及关键上游提交。</desc>
+        <defs>
+      <style>#megatron-loss-evolution-timeline-root { --color-paper:  #faf9f5;
+      --color-ink:    #1f1e1c;
+      --color-muted:  #4e4b45;
+      --color-accent: #a64b2c;
+      --font-sans:    'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+      --font-serif:   'Instrument Serif', 'Noto Serif SC', Georgia, serif;
+      --font-mono:    'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace; }
+      #megatron-loss-evolution-timeline-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #megatron-loss-evolution-timeline-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#megatron-loss-evolution-timeline-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="megatron-loss-evolution-timeline-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+          </marker>
+          <marker id="megatron-loss-evolution-timeline-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+          </marker>
+        
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="megatron-loss-evolution-timeline-g0" d="M27 422Q80 426 109 478T141 600V615H181V431H316V385H181V241Q182 116 182 100T189 68Q203 29 238 29Q282 29 292 100Q293 108 293 146V181H333V146V134Q333 57 291 17Q264 -10 221 -10Q187 -10 162 2T124 33T105 68T98 100Q97 107 97 248V385H18V422H27Z"/>
+          <path id="megatron-loss-evolution-timeline-g1" d="M28 214Q28 309 93 378T250 448Q340 448 405 380T471 215Q471 120 407 55T250 -10Q153 -10 91 57T28 214ZM250 30Q372 30 372 193V225V250Q372 272 371 288T364 326T348 362T317 390T268 410Q263 411 252 411Q222 411 195 399Q152 377 139 338T126 246V226Q126 130 145 91Q177 30 250 30Z"/>
+          <path id="megatron-loss-evolution-timeline-g2" d="M36 46H50Q89 46 97 60V68Q97 77 97 91T97 124T98 167T98 217T98 272T98 329Q98 366 98 407T98 482T98 542T97 586T97 603Q94 622 83 628T38 637H20V660Q20 683 22 683L32 684Q42 685 61 686T98 688Q115 689 135 690T165 693T176 694H179V463L180 233L240 287Q300 341 304 347Q310 356 310 364Q310 383 289 385H284V431H293Q308 428 412 428Q475 428 484 431H489V385H476Q407 380 360 341Q286 278 286 274Q286 273 349 181T420 79Q434 60 451 53T500 46H511V0H505Q496 3 418 3Q322 3 307 0H299V46H306Q330 48 330 65Q330 72 326 79Q323 84 276 153T228 222L176 176V120V84Q176 65 178 59T189 49Q210 46 238 46H254V0H246Q231 3 137 3T28 0H20V46H36Z"/>
+          <path id="megatron-loss-evolution-timeline-g3" d="M28 218Q28 273 48 318T98 391T163 433T229 448Q282 448 320 430T378 380T406 316T415 245Q415 238 408 231H126V216Q126 68 226 36Q246 30 270 30Q312 30 342 62Q359 79 369 104L379 128Q382 131 395 131H398Q415 131 415 121Q415 117 412 108Q393 53 349 21T250 -11Q155 -11 92 58T28 218ZM333 275Q322 403 238 411H236Q228 411 220 410T195 402T166 381T143 340T127 274V267H333V275Z"/>
+          <path id="megatron-loss-evolution-timeline-g4" d="M41 46H55Q94 46 102 60V68Q102 77 102 91T102 122T103 161T103 203Q103 234 103 269T102 328V351Q99 370 88 376T43 385H25V408Q25 431 27 431L37 432Q47 433 65 434T102 436Q119 437 138 438T167 441T178 442H181V402Q181 364 182 364T187 369T199 384T218 402T247 421T285 437Q305 442 336 442Q450 438 463 329Q464 322 464 190V104Q464 66 466 59T477 49Q498 46 526 46H542V0H534L510 1Q487 2 460 2T422 3Q319 3 310 0H302V46H318Q379 46 379 62Q380 64 380 200Q379 335 378 343Q372 371 358 385T334 402T308 404Q263 404 229 370Q202 343 195 315T187 232V168V108Q187 78 188 68T191 55T200 49Q221 46 249 46H265V0H257L234 1Q210 2 183 2T145 3Q42 3 33 0H25V46H41Z"/>
+          <path id="megatron-loss-evolution-timeline-g5" d="M56 347Q56 360 70 367H707Q722 359 722 347Q722 336 708 328L390 327H72Q56 332 56 347ZM56 153Q56 168 72 173H708Q722 163 722 153Q722 140 707 133H70Q56 140 56 153Z"/>
+          <path id="megatron-loss-evolution-timeline-g6" d="M213 578L200 573Q186 568 160 563T102 556H83V602H102Q149 604 189 617T245 641T273 663Q275 666 285 666Q294 666 302 660V361L303 61Q310 54 315 52T339 48T401 46H427V0H416Q395 3 257 3Q121 3 100 0H88V46H114Q136 46 152 46T177 47T193 50T201 52T207 57T213 61V578Z"/>
+          <path id="megatron-loss-evolution-timeline-g7" d="M21 287Q22 293 24 303T36 341T56 388T89 425T135 442Q171 442 195 424T225 390T231 369Q231 367 232 367L243 378Q304 442 382 442Q436 442 469 415T503 336T465 179T427 52Q427 26 444 26Q450 26 453 27Q482 32 505 65T540 145Q542 153 560 153Q580 153 580 145Q580 144 576 130Q568 101 554 73T508 17T439 -10Q392 -10 371 17T350 73Q350 92 386 193T423 345Q423 404 379 404H374Q288 404 229 303L222 291L189 157Q156 26 151 16Q138 -11 108 -11Q95 -11 87 -5T76 7T74 17Q74 30 112 180T152 343Q153 348 153 366Q153 405 129 405Q91 405 66 305Q60 285 60 284Q58 278 41 278H27Q21 284 21 287Z"/>
+          <path id="megatron-loss-evolution-timeline-g8" d="M121 647Q121 657 125 670T137 683Q138 683 209 688T282 694Q294 694 294 686Q294 679 244 477Q194 279 194 272Q213 282 223 291Q247 309 292 354T362 415Q402 442 438 442Q468 442 485 423T503 369Q503 344 496 327T477 302T456 291T438 288Q418 288 406 299T394 328Q394 353 410 369T442 390L458 393Q446 405 434 405H430Q398 402 367 380T294 316T228 255Q230 254 243 252T267 246T293 238T320 224T342 206T359 180T365 147Q365 130 360 106T354 66Q354 26 381 26Q429 26 459 145Q461 153 479 153H483Q499 153 499 144Q499 139 496 130Q455 -11 378 -11Q333 -11 305 15T277 90Q277 108 280 121T283 145Q283 167 269 183T234 206T200 217T182 220H180Q168 178 159 139T145 81T136 44T129 20T122 7T111 -2Q98 -11 83 -11Q66 -11 57 -1T48 16Q48 26 85 176T158 471L195 616Q196 629 188 632T149 637H144Q134 637 131 637T124 640T121 647Z"/>
+          <path id="megatron-loss-evolution-timeline-g9" d="M78 250Q78 274 95 292T138 310Q162 310 180 294T199 251Q199 226 182 208T139 190T96 207T78 250Z"/>
+          <path id="megatron-loss-evolution-timeline-g10" d="M50 252Q50 367 117 473T286 641T490 704Q580 704 633 653Q642 643 648 636T656 626L657 623Q660 623 684 649Q691 655 699 663T715 679T725 690L740 705H746Q760 705 760 698Q760 694 728 561Q692 422 692 421Q690 416 687 415T669 413H653Q647 419 647 422Q647 423 648 429T650 449T651 481Q651 552 619 605T510 659Q492 659 471 656T418 643T357 615T294 567T236 496T189 394T158 260Q156 242 156 221Q156 173 170 136T206 79T256 45T308 28T353 24Q407 24 452 47T514 106Q517 114 529 161T541 214Q541 222 528 224T468 227H431Q425 233 425 235T427 254Q431 267 437 273H454Q494 271 594 271Q634 271 659 271T695 272T707 272Q721 272 721 263Q721 261 719 249Q714 230 709 228Q706 227 694 227Q674 227 653 224Q646 221 643 215T629 164Q620 131 614 108Q589 6 586 3Q584 1 581 1Q571 1 553 21T530 52Q530 53 528 52T522 47Q448 -22 322 -22Q201 -22 126 55T50 252Z"/>
+          <path id="megatron-loss-evolution-timeline-g11" d="M287 628Q287 635 230 637Q207 637 200 638T193 647Q193 655 197 667T204 682Q206 683 403 683Q570 682 590 682T630 676Q702 659 752 597T803 431Q803 275 696 151T444 3L430 1L236 0H125H72Q48 0 41 2T33 11Q33 13 36 25Q40 41 44 43T67 46Q94 46 127 49Q141 52 146 61Q149 65 218 339T287 628ZM703 469Q703 507 692 537T666 584T629 613T590 629T555 636Q553 636 541 636T512 636T479 637H436Q392 637 386 627Q384 623 313 339T242 52Q242 48 253 48T330 47Q335 47 349 47T373 46Q499 46 581 128Q617 164 640 212T683 339T703 469Z"/>
+          <path id="megatron-loss-evolution-timeline-g12" d="M295 316Q295 356 268 385T190 414Q154 414 128 401Q98 382 98 349Q97 344 98 336T114 312T157 287Q175 282 201 278T245 269T277 256Q294 248 310 236T342 195T359 133Q359 71 321 31T198 -10H190Q138 -10 94 26L86 19L77 10Q71 4 65 -1L54 -11H46H42Q39 -11 33 -5V74V132Q33 153 35 157T45 162H54Q66 162 70 158T75 146T82 119T101 77Q136 26 198 26Q295 26 295 104Q295 133 277 151Q257 175 194 187T111 210Q75 227 54 256T33 318Q33 357 50 384T93 424T143 442T187 447H198Q238 447 268 432L283 424L292 431Q302 440 314 448H322H326Q329 448 335 442V310L329 304H301Q295 310 295 316Z"/>
+          <path id="megatron-loss-evolution-timeline-g13" d="M370 305T349 305T313 320T297 358Q297 381 312 396Q317 401 317 402T307 404Q281 408 258 408Q209 408 178 376Q131 329 131 219Q131 137 162 90Q203 29 272 29Q313 29 338 55T374 117Q376 125 379 127T395 129H409Q415 123 415 120Q415 116 411 104T395 71T366 33T318 2T249 -11Q163 -11 99 53T34 214Q34 318 99 383T250 448T370 421T404 357Q404 334 387 320Z"/>
+          <path id="megatron-loss-evolution-timeline-g14" d="M137 305T115 305T78 320T63 359Q63 394 97 421T218 448Q291 448 336 416T396 340Q401 326 401 309T402 194V124Q402 76 407 58T428 40Q443 40 448 56T453 109V145H493V106Q492 66 490 59Q481 29 455 12T400 -6T353 12T329 54V58L327 55Q325 52 322 49T314 40T302 29T287 17T269 6T247 -2T221 -8T190 -11Q130 -11 82 20T34 107Q34 128 41 147T68 188T116 225T194 253T304 268H318V290Q318 324 312 340Q290 411 215 411Q197 411 181 410T156 406T148 403Q170 388 170 359Q170 334 154 320ZM126 106Q126 75 150 51T209 26Q247 26 276 49T315 109Q317 116 318 175Q318 233 317 233Q309 233 296 232T251 223T193 203T147 166T126 106Z"/>
+          <path id="megatron-loss-evolution-timeline-g15" d="M42 46H56Q95 46 103 60V68Q103 77 103 91T103 124T104 167T104 217T104 272T104 329Q104 366 104 407T104 482T104 542T103 586T103 603Q100 622 89 628T44 637H26V660Q26 683 28 683L38 684Q48 685 67 686T104 688Q121 689 141 690T171 693T182 694H185V379Q185 62 186 60Q190 52 198 49Q219 46 247 46H263V0H255L232 1Q209 2 183 2T145 3T107 3T57 1L34 0H26V46H42Z"/>
+          <path id="megatron-loss-evolution-timeline-g16" d="M234 637Q231 637 226 637Q201 637 196 638T191 649Q191 676 202 682Q204 683 299 683Q376 683 387 683T401 677Q612 181 616 168L670 381Q723 592 723 606Q723 633 659 637Q635 637 635 648Q635 650 637 660Q641 676 643 679T653 683Q656 683 684 682T767 680Q817 680 843 681T873 682Q888 682 888 672Q888 650 880 642Q878 637 858 637Q787 633 769 597L620 7Q618 0 599 0Q585 0 582 2Q579 5 453 305L326 604L261 344Q196 88 196 79Q201 46 268 46H278Q284 41 284 38T282 19Q278 6 272 0H259Q228 2 151 2Q123 2 100 2T63 2T46 1Q31 1 31 10Q31 14 34 26T39 40Q41 46 62 46Q130 49 150 85Q154 91 221 362L289 634Q287 635 234 637Z"/>
+          <path id="megatron-loss-evolution-timeline-g17" d="M329 409Q373 453 429 453Q459 453 472 434T485 396Q485 382 476 371T449 360Q416 360 412 390Q410 404 415 411Q415 412 416 414V415Q388 412 363 393Q355 388 355 386Q355 385 359 381T368 369T379 351T388 325T392 292Q392 230 343 187T222 143Q172 143 123 171Q112 153 112 133Q112 98 138 81Q147 75 155 75T227 73Q311 72 335 67Q396 58 431 26Q470 -13 470 -72Q470 -139 392 -175Q332 -206 250 -206Q167 -206 107 -175Q29 -140 29 -75Q29 -39 50 -15T92 18L103 24Q67 55 67 108Q67 155 96 193Q52 237 52 292Q52 355 102 398T223 442Q274 442 318 416L329 409ZM299 343Q294 371 273 387T221 404Q192 404 171 388T145 343Q142 326 142 292Q142 248 149 227T179 192Q196 182 222 182Q244 182 260 189T283 207T294 227T299 242Q302 258 302 292T299 343ZM403 -75Q403 -50 389 -34T348 -11T299 -2T245 0H218Q151 0 138 -6Q118 -15 107 -34T95 -74Q95 -84 101 -97T122 -127T170 -155T250 -167Q319 -167 361 -139T403 -75Z"/>
+          <path id="megatron-loss-evolution-timeline-g18" d="M307 -11Q234 -11 168 55L158 37Q156 34 153 28T147 17T143 10L138 1L118 0H98V298Q98 599 97 603Q94 622 83 628T38 637H20V660Q20 683 22 683L32 684Q42 685 61 686T98 688Q115 689 135 690T165 693T176 694H179V543Q179 391 180 391L183 394Q186 397 192 401T207 411T228 421T254 431T286 439T323 442Q401 442 461 379T522 216Q522 115 458 52T307 -11ZM182 98Q182 97 187 90T196 79T206 67T218 55T233 44T250 35T271 29T295 26Q330 26 363 46T412 113Q424 148 424 212Q424 287 412 323Q385 405 300 405Q270 405 239 390T188 347L182 339V98Z"/>
+          <path id="megatron-loss-evolution-timeline-g19" d="M78 35T78 60T94 103T137 121Q165 121 187 96T210 8Q210 -27 201 -60T180 -117T154 -158T130 -185T117 -194Q113 -194 104 -185T95 -172Q95 -168 106 -156T131 -126T157 -76T173 -3V9L172 8Q170 7 167 6T161 3T152 1T140 0Q113 0 96 17Z"/>
+          <path id="megatron-loss-evolution-timeline-g20" d="M255 0Q240 3 140 3Q48 3 39 0H32V46H47Q119 49 139 88Q140 91 192 245T295 553T348 708Q351 716 366 716H376Q396 715 400 709Q402 707 508 390L617 67Q624 54 636 51T687 46H717V0H708Q699 3 581 3Q458 3 437 0H427V46H440Q510 46 510 64Q510 66 486 138L462 209H229L209 150Q189 91 189 85Q189 72 209 59T259 46H264V0H255ZM447 255L345 557L244 256Q244 255 345 255H447Z"/>
+          <path id="megatron-loss-evolution-timeline-g21" d="M114 620Q113 621 110 624T107 627T103 630T98 632T91 634T80 635T67 636T48 637H19V683H28Q46 680 152 680Q273 680 294 683H305V637H284Q223 634 223 620Q223 618 313 372T404 126L490 358Q575 588 575 597Q575 616 554 626T508 637H503V683H512Q527 680 627 680Q718 680 724 683H730V637H723Q648 637 627 596Q627 595 515 291T401 -14Q396 -22 382 -22H374H367Q353 -22 348 -14Q346 -12 231 303Q114 617 114 620Z"/>
+          <path id="megatron-loss-evolution-timeline-g22" d="M56 342Q56 428 89 500T174 615T283 681T391 705Q394 705 400 705T408 704Q499 704 569 636L582 624L612 663Q639 700 643 704Q644 704 647 704T653 705H657Q660 705 666 699V419L660 413H626Q620 419 619 430Q610 512 571 572T476 651Q457 658 426 658Q401 658 376 654T316 633T254 592T205 519T177 411Q173 369 173 335Q173 259 192 201T238 111T302 58T370 31T431 24Q478 24 513 45T559 100Q562 110 562 160V212Q561 213 557 216T551 220T542 223T526 225T502 226T463 227H437V273H449L609 270Q715 270 727 273H735V227H721Q674 227 668 215Q666 211 666 108V6Q660 0 657 0Q653 0 639 10Q617 25 600 42L587 54Q571 27 524 3T406 -22Q317 -22 238 22T108 151T56 342Z"/>
+          <path id="megatron-loss-evolution-timeline-g23" d="M36 46H50Q89 46 97 60V68Q97 77 97 91T98 122T98 161T98 203Q98 234 98 269T98 328L97 351Q94 370 83 376T38 385H20V408Q20 431 22 431L32 432Q42 433 60 434T96 436Q112 437 131 438T160 441T171 442H174V373Q213 441 271 441H277Q322 441 343 419T364 373Q364 352 351 337T313 322Q288 322 276 338T263 372Q263 381 265 388T270 400T273 405Q271 407 250 401Q234 393 226 386Q179 341 179 207V154Q179 141 179 127T179 101T180 81T180 66V61Q181 59 183 57T188 54T193 51T200 49T207 48T216 47T225 47T235 46T245 46H276V0H267Q249 3 140 3Q37 3 28 0H20V46H36Z"/>
+          <path id="megatron-loss-evolution-timeline-g24" d="M630 29Q630 9 609 9Q604 9 587 25T493 118L389 222L284 117Q178 13 175 11Q171 9 168 9Q160 9 154 15T147 29Q147 36 161 51T255 146L359 250L255 354Q174 435 161 449T147 471Q147 480 153 485T168 490Q173 490 175 489Q178 487 284 383L389 278L493 382Q570 459 587 475T609 491Q630 491 630 471Q630 464 620 453T522 355L418 250L522 145Q606 61 618 48T630 29Z"/>
+          <path id="megatron-loss-evolution-timeline-g25" d="M50 252Q50 367 117 473T286 641T490 704Q580 704 633 653Q642 643 648 636T656 626L657 623Q660 623 684 649Q691 655 699 663T715 679T725 690L740 705H746Q760 705 760 698Q760 694 728 561Q692 422 692 421Q690 416 687 415T669 413H653Q647 419 647 422Q647 423 648 429T650 449T651 481Q651 552 619 605T510 659Q484 659 454 652T382 628T299 572T226 479Q194 422 175 346T156 222Q156 108 232 58Q280 24 350 24Q441 24 512 92T606 240Q610 253 612 255T628 257Q648 257 648 248Q648 243 647 239Q618 132 523 55T319 -22Q206 -22 128 53T50 252Z"/>
+        </defs>
+
+        <!-- Opaque Warm Alabaster Canvas -->
+        <rect width="960" height="548" rx="8" fill="#faf9f5"/>
+
+        <!-- Header -->
+        <text x="32" y="36" fill="#4e4b45" font-size="10" font-weight="500" letter-spacing="0.14em"
+              font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">EVOLUTION TIMELINE · NVIDIA/MEGATRON-LM (2019–2026)</text>
+        <text x="32" y="60" fill="#1f1e1c" font-size="17" font-weight="600"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">Megatron-LM Loss 计算与梯度缩放机制五代演进</text>
+
+        <!-- Timeline Main Axis (y = 280) -->
+        <!-- Axis break between G1 (2019-2023) and G2 (2023.10) -->
+        <line x1="48" y1="280" x2="152" y2="280" stroke="#4e4b45" stroke-width="1.2"/>
+        <!-- Break zig-zag / gap bars -->
+        <line x1="156" y1="272" x2="164" y2="288" stroke="#6b675e" stroke-width="1.2"/>
+        <line x1="164" y1="272" x2="172" y2="288" stroke="#6b675e" stroke-width="1.2"/>
+        <line x1="176" y1="280" x2="912" y2="280" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#megatron-loss-evolution-timeline-arrow)"/>
+
+        <!-- Vertical drop stems (drawn before cards and dots) -->
+        <!-- G1: x=104 (top card y=84..228) -->
+        <line x1="104" y1="228" x2="104" y2="280" stroke="#6b675e" stroke-width="1"/>
+        <!-- G2: x=260 (bottom card y=324..468) -->
+        <line x1="260" y1="280" x2="260" y2="324" stroke="#6b675e" stroke-width="1"/>
+        <!-- G3: x=440 (top focal card y=84..228) -->
+        <line x1="440" y1="228" x2="440" y2="280" stroke="#a64b2c" stroke-width="1.2"/>
+        <!-- G4: x=624 (bottom card y=324..468) -->
+        <line x1="624" y1="280" x2="624" y2="324" stroke="#2b4c7e" stroke-width="1"/>
+        <!-- G5: x=804 (top card y=84..228) -->
+        <line x1="804" y1="228" x2="804" y2="280" stroke="#2b4c7e" stroke-width="1.2"/>
+
+        <!-- Milestone Dots on Axis -->
+        <circle cx="104" cy="280" r="5" fill="#faf9f5" stroke="#1f1e1c" stroke-width="1.6"/>
+        <circle cx="260" cy="280" r="5" fill="#faf9f5" stroke="#1f1e1c" stroke-width="1.6"/>
+        <circle cx="440" cy="280" r="7" fill="#a64b2c" stroke="#1f1e1c" stroke-width="1.2"/>
+        <circle cx="624" cy="280" r="5" fill="#faf9f5" stroke="#2b4c7e" stroke-width="1.6"/>
+        <circle cx="804" cy="280" r="6" fill="#2b4c7e" stroke="#1f1e1c" stroke-width="1.2"/>
+
+        <!-- Date Labels along Axis (opposite side from each card) -->
+        <text x="104" y="300" text-anchor="middle" fill="#4e4b45" font-size="9.5" font-weight="600"
+              font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">2019–2023.10</text>
+        <text x="260" y="268" text-anchor="middle" fill="#4e4b45" font-size="9.5" font-weight="600"
+              font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">2023.10</text>
+        <text x="440" y="300" text-anchor="middle" fill="#a64b2c" font-size="9.5" font-weight="600"
+              font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">2024.04–06</text>
+        <text x="624" y="268" text-anchor="middle" fill="#2b4c7e" font-size="9.5" font-weight="600"
+              font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">2025.03–12</text>
+        <text x="804" y="300" text-anchor="middle" fill="#2b4c7e" font-size="9.5" font-weight="600"
+              font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">2026 (main)</text>
+
+        <!-- ==================== TOP ROW CARDS (y=84, h=144) ==================== -->
+        <!-- Card G1 (x=28, w=232) -->
+        <rect x="28" y="84" width="232" height="144" rx="6" fill="#faf9f5"/>
+        <rect x="28" y="84" width="232" height="144" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <rect x="40" y="96" width="60" height="18" rx="3" fill="#f2efe7" stroke="#d4cfc4" stroke-width="0.8"/>
+        <text x="70" y="109" text-anchor="middle" fill="#4e4b45" font-size="9" font-weight="600"
+              font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">STAGE 1</text>
+        <text x="108" y="110" fill="#1f1e1c" font-size="13" font-weight="600"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">经典微批平均</text>
+        <text x="40" y="136" fill="#4e4b45" font-size="12"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">2 元组返回微批均值</text>
+        <text x="40" y="156" fill="#4e4b45" font-size="12"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">schedule 除 G，DDP 除 D</text>
+        <g transform="translate(89.174,186.246) scale(0.011,-0.011)" fill="#1f1e1c" stroke="none"><text data-variant="normal" transform="scale(1,-1)" font-size="884px" font-family="serif">每</text><use href="#MJX-1-TEX-N-20" transform="translate(1000,0)"/><use href="#megatron-loss-evolution-timeline-g0" transform="translate(1250,0)"/><use href="#megatron-loss-evolution-timeline-g1" transform="translate(1639,0)"/><use href="#megatron-loss-evolution-timeline-g2" transform="translate(2139,0)"/><use href="#megatron-loss-evolution-timeline-g3" transform="translate(2667,0)"/><use href="#megatron-loss-evolution-timeline-g4" transform="translate(3111,0)"/><use href="#MJX-1-TEX-N-20" transform="translate(3667,0)"/><text data-variant="normal" transform="translate(3917,0) scale(1,-1)" font-size="884px" font-family="serif">权</text><text data-variant="normal" transform="translate(4917,0) scale(1,-1)" font-size="884px" font-family="serif">重</text><g transform="translate(6194.8,0)"><use href="#megatron-loss-evolution-timeline-g5"/></g><g transform="translate(7250.6,0)"><g transform="translate(1182.2,394) scale(0.707)"><use href="#megatron-loss-evolution-timeline-g6"/></g><g transform="translate(220,-345) scale(0.707)"><use href="#megatron-loss-evolution-timeline-g7"/><g transform="translate(633,-150) scale(0.707)"><use href="#megatron-loss-evolution-timeline-g8"/></g><g transform="translate(1051.4,0)"><use href="#megatron-loss-evolution-timeline-g9"/></g><g transform="translate(1329.4,0)"><use href="#megatron-loss-evolution-timeline-g10"/></g><g transform="translate(2115.4,0)"><use href="#megatron-loss-evolution-timeline-g9"/></g><g transform="translate(2393.4,0)"><use href="#megatron-loss-evolution-timeline-g11"/></g></g><path d="M120 220h2477.9v60h-2477.9Z"/></g></g>
+        <text x="40" y="216" fill="#6b675e" font-size="12"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">痛点：变长/SFT 短微批被放大</text>
+
+        <!-- Card G3 FOCAL (x=312, w=264) -->
+        <rect x="312" y="84" width="264" height="144" rx="6" fill="#faf9f5"/>
+        <rect x="312" y="84" width="264" height="144" rx="6" fill="#a64b2c" fill-opacity="0.08" stroke="#a64b2c" stroke-width="1.4"/>
+        <rect x="324" y="96" width="60" height="18" rx="3" fill="#a64b2c"/>
+        <text x="354" y="109" text-anchor="middle" fill="#faf9f5" font-size="9" font-weight="600"
+              font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">STAGE 3</text>
+        <text x="392" y="110" fill="#a64b2c" font-size="13" font-weight="600"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">全局 Token 级归一</text>
+        <text x="324" y="136" fill="#1f1e1c" font-size="12"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">3 元组 + per-token-loss 开关</text>
+        <text x="324" y="156" fill="#4e4b45" font-size="12"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">DDP 置 1.0，步末统一除总 token</text>
+        <g transform="translate(370.995,185.709) scale(0.011,-0.011)" fill="#a64b2c" stroke="none"><use href="#megatron-loss-evolution-timeline-g12"/><use href="#megatron-loss-evolution-timeline-g13" transform="translate(394,0)"/><use href="#megatron-loss-evolution-timeline-g14" transform="translate(838,0)"/><use href="#megatron-loss-evolution-timeline-g15" transform="translate(1338,0)"/><use href="#megatron-loss-evolution-timeline-g3" transform="translate(1616,0)"/><g transform="translate(2337.8,0)"><use href="#megatron-loss-evolution-timeline-g5"/></g><g transform="translate(3393.6,0)"><g transform="translate(1009.5,394) scale(0.707)"><use href="#megatron-loss-evolution-timeline-g6"/></g><g transform="translate(220,-345) scale(0.707)"><use href="#megatron-loss-evolution-timeline-g16"/><g transform="translate(836,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#megatron-loss-evolution-timeline-g17"/><use href="#megatron-loss-evolution-timeline-g15" transform="translate(500,0)"/><use href="#megatron-loss-evolution-timeline-g1" transform="translate(778,0)"/><use href="#megatron-loss-evolution-timeline-g18" transform="translate(1278,0)"/><use href="#megatron-loss-evolution-timeline-g14" transform="translate(1834,0)"/><use href="#megatron-loss-evolution-timeline-g15" transform="translate(2334,0)"/></g></g><path d="M120 220h2132.5v60h-2132.5Z"/></g><g transform="translate(5766.1,0)"><use href="#megatron-loss-evolution-timeline-g19"/></g><g transform="translate(6044.1,0)"></g><g transform="translate(6488.7,0)"><text data-variant="normal" transform="scale(1,-1)" font-size="884px" font-family="serif">新</text><text data-variant="normal" transform="translate(1000,0) scale(1,-1)" font-size="884px" font-family="serif">增</text><use href="#MJX-2-TEX-N-20" transform="translate(2000,0)"/><use href="#megatron-loss-evolution-timeline-g20" transform="translate(2250,0)"/><use href="#megatron-loss-evolution-timeline-g21" transform="translate(3000,0)"/><use href="#megatron-loss-evolution-timeline-g22" transform="translate(3750,0)"/><use href="#MJX-2-TEX-N-20" transform="translate(4535,0)"/><text data-variant="normal" transform="translate(4785,0) scale(1,-1)" font-size="884px" font-family="serif">规</text><text data-variant="normal" transform="translate(5785,0) scale(1,-1)" font-size="884px" font-family="serif">约</text></g></g>
+        <text x="324" y="216" fill="#4e4b45" font-size="9"
+              font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">adfa873d9 · 795b45cc0 · a4b31f223</text>
+
+        <!-- Card G5 (x=664, w=268) -->
+        <rect x="664" y="84" width="268" height="144" rx="6" fill="#faf9f5"/>
+        <rect x="664" y="84" width="268" height="144" rx="6" fill="#ffffff" stroke="#2b4c7e" stroke-width="1.2"/>
+        <rect x="676" y="96" width="60" height="18" rx="3" fill="#2b4c7e"/>
+        <text x="706" y="109" text-anchor="middle" fill="#faf9f5" font-size="9" font-weight="600"
+              font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">STAGE 5</text>
+        <text x="744" y="110" fill="#2b4c7e" font-size="13" font-weight="600"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">2026 主干精细化加固</text>
+        <text x="676" y="136" fill="#1f1e1c" font-size="12"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">losses.py 解耦 + rerun 校验</text>
+        <text x="676" y="156" fill="#4e4b45" font-size="12"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">MoE/MTP/Dynamic CP 全对齐</text>
+        <text x="676" y="176" fill="#4e4b45" font-size="12"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">FP32 视图缩放 + 无同步 clamp</text>
+        <text x="676" y="216" fill="#4e4b45" font-size="9"
+              font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">#5047 · #3159 · #8532 · 83f0d8652</text>
+
+        <!-- ==================== BOTTOM ROW CARDS (y=324, h=144) ==================== -->
+        <!-- Card G2 (x=136, w=252) -->
+        <rect x="136" y="324" width="252" height="144" rx="6" fill="#faf9f5"/>
+        <rect x="136" y="324" width="252" height="144" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+        <rect x="148" y="336" width="60" height="18" rx="3" fill="#f2efe7" stroke="#d4cfc4" stroke-width="0.8"/>
+        <text x="178" y="349" text-anchor="middle" fill="#4e4b45" font-size="9" font-weight="600"
+              font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">STAGE 2</text>
+        <text x="216" y="350" fill="#1f1e1c" font-size="13" font-weight="600"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">CP 引入与乘子补偿</text>
+        <text x="148" y="376" fill="#4e4b45" font-size="12"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">DDP 扩至 dp_cp 域，除 D·C</text>
+        <text x="148" y="396" fill="#4e4b45" font-size="12"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">loss_func 先 CP 求和再乘 C</text>
+        <g transform="translate(210.7,426.251) scale(0.011,-0.011)" fill="#1f1e1c" stroke="none"><use href="#megatron-loss-evolution-timeline-g15"/><use href="#megatron-loss-evolution-timeline-g1" transform="translate(278,0)"/><use href="#megatron-loss-evolution-timeline-g12" transform="translate(778,0)"/><use href="#megatron-loss-evolution-timeline-g12" transform="translate(1172,0)"/><g transform="translate(1599,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#megatron-loss-evolution-timeline-g23"/><use href="#megatron-loss-evolution-timeline-g3" transform="translate(392,0)"/><use href="#megatron-loss-evolution-timeline-g0" transform="translate(836,0)"/></g><g transform="translate(2793,0)"><use href="#megatron-loss-evolution-timeline-g5"/></g><g transform="translate(3848.8,0)"><use href="#megatron-loss-evolution-timeline-g15"/><use href="#megatron-loss-evolution-timeline-g1" transform="translate(278,0)"/><use href="#megatron-loss-evolution-timeline-g12" transform="translate(778,0)"/><use href="#megatron-loss-evolution-timeline-g12" transform="translate(1172,0)"/><g transform="translate(1599,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#megatron-loss-evolution-timeline-g17"/><use href="#megatron-loss-evolution-timeline-g15" transform="translate(500,0)"/><use href="#megatron-loss-evolution-timeline-g1" transform="translate(778,0)"/><use href="#megatron-loss-evolution-timeline-g18" transform="translate(1278,0)"/><use href="#megatron-loss-evolution-timeline-g14" transform="translate(1834,0)"/><use href="#megatron-loss-evolution-timeline-g15" transform="translate(2334,0)"/></g></g><g transform="translate(7566.9,0)"><use href="#megatron-loss-evolution-timeline-g24"/></g><g transform="translate(8567.2,0)"><use href="#megatron-loss-evolution-timeline-g25"/></g></g>
+        <text x="148" y="456" fill="#4e4b45" font-size="9"
+              font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">4c0daab17 · 796ac33d1 · 65a91fa02</text>
+
+        <!-- Card G4 (x=472, w=324) -->
+        <rect x="472" y="324" width="324" height="144" rx="6" fill="#faf9f5"/>
+        <rect x="472" y="324" width="324" height="144" rx="6" fill="#f2efe7" stroke="#2b4c7e" stroke-width="1"/>
+        <rect x="484" y="336" width="60" height="18" rx="3" fill="#2b4c7e" fill-opacity="0.14" stroke="#2b4c7e" stroke-width="0.8"/>
+        <text x="514" y="349" text-anchor="middle" fill="#2b4c7e" font-size="9" font-weight="600"
+              font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">STAGE 4</text>
+        <text x="552" y="350" fill="#1f1e1c" font-size="13" font-weight="600"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">去通信化与 CP / MoE 交叉修复</text>
+        <text x="484" y="376" fill="#1f1e1c" font-size="12"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">移除 loss_func 内 CP/DP AllReduce</text>
+        <text x="484" y="396" fill="#4e4b45" font-size="12"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">步末跨 dp_cp 归约 num_tokens 与日志</text>
+        <text x="484" y="416" fill="#4e4b45" font-size="12"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">修 per_token+CP 错乘 C 与 MoE aux_loss</text>
+        <text x="484" y="456" fill="#4e4b45" font-size="9"
+              font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">5946e24b3 · 87d9d2506 · 3806ec275 · #2237</text>
+
+        <!-- Bottom Legend Strip -->
+        <line x1="28" y1="496" x2="932" y2="496" stroke="#d4cfc4" stroke-width="1"/>
+        <circle cx="44" cy="520" r="5" fill="#faf9f5" stroke="#1f1e1c" stroke-width="1.6"/>
+        <text x="58" y="524" fill="#4e4b45" font-size="12"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">早期机制</text>
+        <circle cx="152" cy="520" r="6" fill="#a64b2c" stroke="#1f1e1c" stroke-width="1"/>
+        <text x="166" y="524" fill="#a64b2c" font-size="12" font-weight="600"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">核心转折（全局 Token 级归一）</text>
+        <circle cx="384" cy="520" r="5" fill="#2b4c7e" stroke="#1f1e1c" stroke-width="1"/>
+        <text x="398" y="524" fill="#2b4c7e" font-size="12"
+              font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">架构简化与主干加固</text>
+        <text x="932" y="524" text-anchor="end" fill="#6b675e" font-size="9.5"
+              font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">Verified against NVIDIA/Megatron-LM main@83f0d8652</text>
+      </svg>
