@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 544" width="960" height="544" role="img" aria-labelledby="async-rl-roll-flow-title async-rl-roll-flow-desc" id="async-rl-roll-flow-root">
+  <title id="async-rl-roll-flow-title">ROLL &amp; ROLL Flash: Sample-Level Streaming &amp; Multi-Env Agentic Scheduling</title>
+  <desc id="async-rl-roll-flow-desc">ROLL and ROLL Flash asynchronous architecture connecting multi-environment TrajEnvManager pools, LLM Proxy, transactional ReplayBuffer, sample filtering, RemoteBatch, and flexible placement trainers.</desc>
+  <defs>
+      <style>#async-rl-roll-flow-root { color: #1f1e1c; font-family: 'Geist', 'Inter', system-ui, -apple-system, sans-serif; }
+      #async-rl-roll-flow-root .diagram-wrap { overflow-x: auto;
+    max-width: 960px;
+    margin: 0 auto; }
+      @keyframes async-rl-roll-flow-root-flowForward { from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; } }
+      @keyframes async-rl-roll-flow-root-flowSlow { from { stroke-dashoffset: 36; }
+    to { stroke-dashoffset: 0; } }
+      @keyframes async-rl-roll-flow-root-pulseQuiet { 0%, 100% { opacity: 1; }
+    50% { opacity: 0.50; } }
+      #async-rl-roll-flow-root .flow-stream { stroke-dasharray: 7 5;
+    animation: async-rl-roll-flow-root-flowForward 1.5s linear infinite; }
+      #async-rl-roll-flow-root .flow-accent { stroke-dasharray: 8 4;
+    animation: async-rl-roll-flow-root-flowForward 1.35s linear infinite; }
+      #async-rl-roll-flow-root .flow-sync { stroke-dasharray: 9 5;
+    animation: async-rl-roll-flow-root-flowSlow 2.1s linear infinite; }
+      #async-rl-roll-flow-root .live-dot { animation: async-rl-roll-flow-root-pulseQuiet 2.4s ease-in-out infinite; }
+      @media (prefers-reduced-motion: reduce) {
+#async-rl-roll-flow-root .flow-stream, #async-rl-roll-flow-root .flow-accent, #async-rl-roll-flow-root .flow-sync, #async-rl-roll-flow-root .live-dot { animation: none !important; }
+}</style>
+    <marker id="async-rl-roll-flow-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+    </marker>
+    <marker id="async-rl-roll-flow-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+    </marker>
+    <marker id="async-rl-roll-flow-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+    </marker>
+  
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="async-rl-roll-flow-g0" d="M21 287Q22 290 23 295T28 317T38 348T53 381T73 411T99 433T132 442Q161 442 183 430T214 408T225 388Q227 382 228 382T236 389Q284 441 347 441H350Q398 441 422 400Q430 381 430 363Q430 333 417 315T391 292T366 288Q346 288 334 299T322 328Q322 376 378 392Q356 405 342 405Q286 405 239 331Q229 315 224 298T190 165Q156 25 151 16Q138 -11 108 -11Q95 -11 87 -5T76 7T74 17Q74 30 114 189T154 366Q154 405 128 405Q107 405 92 377T68 316T57 280Q55 278 41 278H27Q21 284 21 287Z"/>
+          <path id="async-rl-roll-flow-g1" d="M137 305T115 305T78 320T63 359Q63 394 97 421T218 448Q291 448 336 416T396 340Q401 326 401 309T402 194V124Q402 76 407 58T428 40Q443 40 448 56T453 109V145H493V106Q492 66 490 59Q481 29 455 12T400 -6T353 12T329 54V58L327 55Q325 52 322 49T314 40T302 29T287 17T269 6T247 -2T221 -8T190 -11Q130 -11 82 20T34 107Q34 128 41 147T68 188T116 225T194 253T304 268H318V290Q318 324 312 340Q290 411 215 411Q197 411 181 410T156 406T148 403Q170 388 170 359Q170 334 154 320ZM126 106Q126 75 150 51T209 26Q247 26 276 49T315 109Q317 116 318 175Q318 233 317 233Q309 233 296 232T251 223T193 203T147 166T126 106Z"/>
+          <path id="async-rl-roll-flow-g2" d="M295 316Q295 356 268 385T190 414Q154 414 128 401Q98 382 98 349Q97 344 98 336T114 312T157 287Q175 282 201 278T245 269T277 256Q294 248 310 236T342 195T359 133Q359 71 321 31T198 -10H190Q138 -10 94 26L86 19L77 10Q71 4 65 -1L54 -11H46H42Q39 -11 33 -5V74V132Q33 153 35 157T45 162H54Q66 162 70 158T75 146T82 119T101 77Q136 26 198 26Q295 26 295 104Q295 133 277 151Q257 175 194 187T111 210Q75 227 54 256T33 318Q33 357 50 384T93 424T143 442T187 447H198Q238 447 268 432L283 424L292 431Q302 440 314 448H322H326Q329 448 335 442V310L329 304H301Q295 310 295 316Z"/>
+          <path id="async-rl-roll-flow-g3" d="M69 -66Q91 -66 104 -80T118 -116Q118 -134 109 -145T91 -160Q84 -163 97 -166Q104 -168 111 -168Q131 -168 148 -159T175 -138T197 -106T213 -75T225 -43L242 0L170 183Q150 233 125 297Q101 358 96 368T80 381Q79 382 78 382Q66 385 34 385H19V431H26L46 430Q65 430 88 429T122 428Q129 428 142 428T171 429T200 430T224 430L233 431H241V385H232Q183 385 185 366L286 112Q286 113 332 227L376 341V350Q376 365 366 373T348 383T334 385H331V431H337H344Q351 431 361 431T382 430T405 429T422 429Q477 429 503 431H508V385H497Q441 380 422 345Q420 343 378 235T289 9T227 -131Q180 -204 113 -204Q69 -204 44 -177T19 -116Q19 -89 35 -78T69 -66Z"/>
+          <path id="async-rl-roll-flow-g4" d="M41 46H55Q94 46 102 60V68Q102 77 102 91T102 122T103 161T103 203Q103 234 103 269T102 328V351Q99 370 88 376T43 385H25V408Q25 431 27 431L37 432Q47 433 65 434T102 436Q119 437 138 438T167 441T178 442H181V402Q181 364 182 364T187 369T199 384T218 402T247 421T285 437Q305 442 336 442Q450 438 463 329Q464 322 464 190V104Q464 66 466 59T477 49Q498 46 526 46H542V0H534L510 1Q487 2 460 2T422 3Q319 3 310 0H302V46H318Q379 46 379 62Q380 64 380 200Q379 335 378 343Q372 371 358 385T334 402T308 404Q263 404 229 370Q202 343 195 315T187 232V168V108Q187 78 188 68T191 55T200 49Q221 46 249 46H265V0H257L234 1Q210 2 183 2T145 3Q42 3 33 0H25V46H41Z"/>
+          <path id="async-rl-roll-flow-g5" d="M370 305T349 305T313 320T297 358Q297 381 312 396Q317 401 317 402T307 404Q281 408 258 408Q209 408 178 376Q131 329 131 219Q131 137 162 90Q203 29 272 29Q313 29 338 55T374 117Q376 125 379 127T395 129H409Q415 123 415 120Q415 116 411 104T395 71T366 33T318 2T249 -11Q163 -11 99 53T34 214Q34 318 99 383T250 448T370 421T404 357Q404 334 387 320Z"/>
+          <path id="async-rl-roll-flow-g6" d="M56 347Q56 360 70 367H707Q722 359 722 347Q722 336 708 328L390 327H72Q56 332 56 347ZM56 153Q56 168 72 173H708Q722 163 722 153Q722 140 707 133H70Q56 140 56 153Z"/>
+          <path id="async-rl-roll-flow-g7" d="M0 -62V-25H499V-62H0Z"/>
+          <path id="async-rl-roll-flow-g8" d="M329 409Q373 453 429 453Q459 453 472 434T485 396Q485 382 476 371T449 360Q416 360 412 390Q410 404 415 411Q415 412 416 414V415Q388 412 363 393Q355 388 355 386Q355 385 359 381T368 369T379 351T388 325T392 292Q392 230 343 187T222 143Q172 143 123 171Q112 153 112 133Q112 98 138 81Q147 75 155 75T227 73Q311 72 335 67Q396 58 431 26Q470 -13 470 -72Q470 -139 392 -175Q332 -206 250 -206Q167 -206 107 -175Q29 -140 29 -75Q29 -39 50 -15T92 18L103 24Q67 55 67 108Q67 155 96 193Q52 237 52 292Q52 355 102 398T223 442Q274 442 318 416L329 409ZM299 343Q294 371 273 387T221 404Q192 404 171 388T145 343Q142 326 142 292Q142 248 149 227T179 192Q196 182 222 182Q244 182 260 189T283 207T294 227T299 242Q302 258 302 292T299 343ZM403 -75Q403 -50 389 -34T348 -11T299 -2T245 0H218Q151 0 138 -6Q118 -15 107 -34T95 -74Q95 -84 101 -97T122 -127T170 -155T250 -167Q319 -167 361 -139T403 -75Z"/>
+          <path id="async-rl-roll-flow-g9" d="M28 218Q28 273 48 318T98 391T163 433T229 448Q282 448 320 430T378 380T406 316T415 245Q415 238 408 231H126V216Q126 68 226 36Q246 30 270 30Q312 30 342 62Q359 79 369 104L379 128Q382 131 395 131H398Q415 131 415 121Q415 117 412 108Q393 53 349 21T250 -11Q155 -11 92 58T28 218ZM333 275Q322 403 238 411H236Q228 411 220 410T195 402T166 381T143 340T127 274V267H333V275Z"/>
+          <path id="async-rl-roll-flow-g10" d="M36 46H50Q89 46 97 60V68Q97 77 97 91T98 122T98 161T98 203Q98 234 98 269T98 328L97 351Q94 370 83 376T38 385H20V408Q20 431 22 431L32 432Q42 433 60 434T96 436Q112 437 131 438T160 441T171 442H174V373Q213 441 271 441H277Q322 441 343 419T364 373Q364 352 351 337T313 322Q288 322 276 338T263 372Q263 381 265 388T270 400T273 405Q271 407 250 401Q234 393 226 386Q179 341 179 207V154Q179 141 179 127T179 101T180 81T180 66V61Q181 59 183 57T188 54T193 51T200 49T207 48T216 47T225 47T235 46T245 46H276V0H267Q249 3 140 3Q37 3 28 0H20V46H36Z"/>
+          <path id="async-rl-roll-flow-g11" d="M27 422Q80 426 109 478T141 600V615H181V431H316V385H181V241Q182 116 182 100T189 68Q203 29 238 29Q282 29 292 100Q293 108 293 146V181H333V146V134Q333 57 291 17Q264 -10 221 -10Q187 -10 162 2T124 33T105 68T98 100Q97 107 97 248V385H18V422H27Z"/>
+          <path id="async-rl-roll-flow-g12" d="M69 609Q69 637 87 653T131 669Q154 667 171 652T188 609Q188 579 171 564T129 549Q104 549 87 564T69 609ZM247 0Q232 3 143 3Q132 3 106 3T56 1L34 0H26V46H42Q70 46 91 49Q100 53 102 60T104 102V205V293Q104 345 102 359T88 378Q74 385 41 385H30V408Q30 431 32 431L42 432Q52 433 70 434T106 436Q123 437 142 438T171 441T182 442H185V62Q190 52 197 50T232 46H255V0H247Z"/>
+          <path id="async-rl-roll-flow-g13" d="M28 214Q28 309 93 378T250 448Q340 448 405 380T471 215Q471 120 407 55T250 -10Q153 -10 91 57T28 214ZM250 30Q372 30 372 193V225V250Q372 272 371 288T364 326T348 362T317 390T268 410Q263 411 252 411Q222 411 195 399Q152 377 139 338T126 246V226Q126 130 145 91Q177 30 250 30Z"/>
+          <path id="async-rl-roll-flow-g14" d="M84 250Q84 372 166 450T360 539Q361 539 377 539T419 540T469 540H568Q583 532 583 520Q583 511 570 501L466 500Q355 499 329 494Q280 482 242 458T183 409T147 354T129 306T124 272V270H568Q583 262 583 250T568 230H124V228Q124 207 134 177T167 112T231 48T328 7Q355 1 466 0H570Q583 -10 583 -20Q583 -32 568 -40H471Q464 -40 446 -40T417 -41Q262 -41 172 45Q84 127 84 250Z"/>
+          <path id="async-rl-roll-flow-g15" d="M39 -1Q29 9 29 12Q29 23 60 77T219 337L410 648H364Q261 648 210 628Q168 612 142 588T109 545T97 509T88 490Q85 489 80 489Q72 489 61 503L70 588Q72 607 75 628T79 662T81 675Q84 677 88 681Q90 683 341 683H592Q604 673 604 666Q604 662 412 348L221 37Q221 35 301 35Q406 35 446 48Q504 68 543 111T597 212Q602 239 617 239Q624 239 629 234T635 223Q635 215 621 113T604 8L597 1Q595 -1 317 -1H39ZM148 637L166 648H112V632Q111 629 110 622T108 612Q108 608 110 608T116 612T129 623T148 637ZM552 646Q552 648 504 648Q452 648 450 643Q448 639 266 343T77 37Q77 35 128 35H179L366 339L552 646ZM572 35Q581 89 581 97L561 77Q542 59 526 48L508 37L539 35H572Z"/>
+          <path id="async-rl-roll-flow-g16" d="M83 616Q83 624 89 630T99 636Q107 636 253 568T543 431T687 361Q694 356 694 346T687 331Q685 329 395 192L107 56H101Q83 58 83 76Q83 77 83 79Q82 86 98 95Q117 105 248 167Q326 204 378 228L626 346L360 472Q291 505 200 548Q112 589 98 597T83 616ZM84 -118Q84 -108 99 -98H678Q694 -104 694 -118Q694 -130 679 -138H98Q84 -131 84 -118Z"/>
+          <path id="async-rl-roll-flow-g17" d="M96 585Q152 666 249 666Q297 666 345 640T423 548Q460 465 460 320Q460 165 417 83Q397 41 362 16T301 -15T250 -22Q224 -22 198 -16T137 16T82 83Q39 165 39 320Q39 494 96 585ZM321 597Q291 629 250 629Q208 629 178 597Q153 571 145 525T137 333Q137 175 145 125T181 46Q209 16 250 16Q290 16 318 46Q347 76 354 130T362 333Q362 478 354 524T321 597Z"/>
+          <path id="async-rl-roll-flow-g18" d="M26 385Q19 392 19 395Q19 399 22 411T27 425Q29 430 36 430T87 431H140L159 511Q162 522 166 540T173 566T179 586T187 603T197 615T211 624T229 626Q247 625 254 615T261 596Q261 589 252 549T232 470L222 433Q222 431 272 431H323Q330 424 330 420Q330 398 317 385H210L174 240Q135 80 135 68Q135 26 162 26Q197 26 230 60T283 144Q285 150 288 151T303 153H307Q322 153 322 145Q322 142 319 133Q314 117 301 95T267 48T216 6T155 -11Q125 -11 98 4T59 56Q57 64 57 83V101L92 241Q127 382 128 383Q128 385 77 385H26Z"/>
+          <path id="async-rl-roll-flow-g19" d="M84 237T84 250T98 270H679Q694 262 694 250T679 230H98Q84 237 84 250Z"/>
+        </defs>
+  <!-- Opaque warm-alabaster paper canvas -->
+  <rect x="0" y="0" width="960" height="544" rx="8" fill="#faf9f5"/>
+  <!-- Header -->
+  <rect x="24" y="16" width="912" height="60" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <rect x="36" y="24" width="164" height="16" rx="2" fill="#faf9f5" stroke="#1f1e1c" stroke-opacity="0.28" stroke-width="0.8"/>
+  <text x="118" y="35" fill="#4e4b45" font-size="7.5" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.10em">ROLL · FLASH ASYNC FLOW</text>
+  <text x="216" y="37" fill="#1f1e1c" font-size="14" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">ROLL &amp; ROLL Flash: Sample-Level Streaming &amp; Multi-Env Agentic Scheduling</text>
+  <text x="36" y="61" fill="#4e4b45" font-size="10.5" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Environment-granularity loops eliminate cross-env barriers; ReplayBuffer governs staleness via async_generation_ratio.</text>
+  <rect x="24" y="92" width="248" height="280" rx="8" fill="#1f1e1c" stroke="rgba(31,30,28,0.12)" stroke-width="0.8" fill-opacity="0.02"/>
+  <rect x="36" y="96" width="168" height="12" rx="2" fill="#faf9f5"/>
+  <text x="120" y="105" fill="#6b675e" font-size="7" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.12em">ENV &amp; ROLLOUT WORKER POOLS</text>
+  <rect x="332" y="92" width="292" height="280" rx="8" fill="#a64b2c" stroke="rgba(166,75,44,0.28)" stroke-width="0.8" fill-opacity="0.03"/>
+  <rect x="344" y="96" width="180" height="12" rx="2" fill="#faf9f5"/>
+  <text x="434" y="105" fill="#a64b2c" font-size="7" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.12em">SAMPLE-LEVEL BUFFER &amp; FILTER</text>
+  <rect x="684" y="92" width="252" height="280" rx="8" fill="#1f1e1c" stroke="rgba(31,30,28,0.12)" stroke-width="0.8" fill-opacity="0.02"/>
+  <rect x="696" y="96" width="168" height="12" rx="2" fill="#faf9f5"/>
+  <text x="780" y="105" fill="#6b675e" font-size="7" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.12em">FLEXIBLE PLACEMENT TRAINER</text>
+  <line x1="132" y1="212" x2="132" y2="252" stroke="#4e4b45" stroke-width="1.2" class="flow-stream" marker-end="url(#async-rl-roll-flow-arrow)"/>
+  <line x1="164" y1="252" x2="164" y2="212" stroke="#6b675e" stroke-width="1.1" stroke-dasharray="4,3" marker-end="url(#async-rl-roll-flow-arrow)"/>
+  <rect x="182" y="226" width="68" height="12" rx="2" fill="#faf9f5"/>
+  <text x="216" y="235" fill="#6b675e" font-size="7.2" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.05em">STEP / OBS</text>
+  <path d="M 260,168 H 340" fill="none" stroke="#a64b2c" stroke-width="1.4" class="flow-accent" marker-end="url(#async-rl-roll-flow-arrow-accent)"/>
+  <rect x="278" y="148" width="48" height="12" rx="2" fill="#faf9f5"/>
+  <text x="302" y="157" fill="#a64b2c" font-size="7.2" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.05em">COMMIT</text>
+  <path d="M 260,304 H 340" fill="none" stroke="#4e4b45" stroke-width="1.2" class="flow-stream" marker-end="url(#async-rl-roll-flow-arrow)"/>
+  <rect x="270" y="284" width="64" height="12" rx="2" fill="#faf9f5"/>
+  <text x="302" y="293" fill="#4e4b45" font-size="7.2" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.05em">RLVR TRAJ</text>
+  <line x1="478" y1="220" x2="478" y2="256" stroke="#a64b2c" stroke-width="1.2" marker-end="url(#async-rl-roll-flow-arrow-accent)"/>
+  <path d="M 612,304 H 628 Q 636,304 636,296 V 176 Q 636,168 644,168 H 692" fill="none" stroke="#a64b2c" stroke-width="1.4" class="flow-accent" marker-end="url(#async-rl-roll-flow-arrow-accent)"/>
+  <rect x="634" y="228" width="64" height="12" rx="2" fill="#faf9f5"/>
+  <text x="666" y="237" fill="#a64b2c" font-size="7.2" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.05em">GET_BATCH</text>
+  <line x1="810" y1="216" x2="810" y2="256" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#async-rl-roll-flow-arrow)"/>
+  <path d="M 810,352 V 404 Q 810,412 802,412 H 156 Q 148,412 148,404 V 356" fill="none" stroke="#2b4c7e" stroke-width="1.3" class="flow-sync" marker-end="url(#async-rl-roll-flow-arrow-link)"/>
+  <rect x="386" y="392" width="188" height="12" rx="2" fill="#faf9f5"/>
+  <text x="480" y="401" fill="#2b4c7e" font-size="7.2" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.05em">WEIGHT SYNC + ADVANCE_STEP (GC)</text>
+  <rect x="36" y="124" width="224" height="88" rx="6" fill="#faf9f5"/>
+  <rect x="36" y="124" width="224" height="88" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1.0"/>
+  <rect x="44" y="130" width="64" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="76" y="138.5" fill="#4e4b45" font-size="6.8" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">MULTI-ENV</text>
+  <text x="148" y="158" fill="#1f1e1c" font-size="11.2" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">TrajEnvManager Pool</text>
+  <text x="148" y="172" fill="#4e4b45" font-size="8.2" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">independent run_rollout_loop</text>
+  <text x="148" y="186" fill="#6b675e" font-size="7.8" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">tags &amp; partition + RewardSched</text>
+  <circle cx="248" cy="136" r="3.5" fill="#2b4c7e" class="live-dot"/>
+  <rect x="36" y="256" width="224" height="96" rx="6" fill="#faf9f5"/>
+  <rect x="36" y="256" width="224" height="96" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1.0"/>
+  <rect x="44" y="262" width="76" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="82" y="270.5" fill="#4e4b45" font-size="6.8" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">ACTOR INFER</text>
+  <text x="148" y="290" fill="#1f1e1c" font-size="11.2" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">LLM Proxy (vLLM / SGLang)</text>
+  <text x="148" y="304" fill="#4e4b45" font-size="8.2" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">prompt-expanded concurrency</text>
+  <text x="148" y="318" fill="#6b675e" font-size="7.8" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">colocated | disaggregated GPUs</text>
+  <rect x="344" y="124" width="268" height="96" rx="6" fill="#faf9f5"/>
+  <rect x="344" y="124" width="268" height="96" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+  <rect x="352" y="130" width="84" height="12" rx="2" fill="none" stroke="#a64b2c" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="394" y="138.5" fill="#a64b2c" font-size="6.8" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">EPOCH BUFFER</text>
+  <text x="478" y="158" fill="#1f1e1c" font-size="11.2" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">GenerateScheduler ReplayBuffer</text>
+  <text x="478" y="172" fill="#4e4b45" font-size="8.2" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">ItemsGroup keyed by start_step</text>
+  <text x="478" y="186" fill="#6b675e" font-size="7.8" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">begin / commit / abort / gc + async_ratio</text>
+  <circle cx="600" cy="136" r="3.5" fill="#a64b2c" class="live-dot"/>
+  <rect x="344" y="260" width="268" height="92" rx="6" fill="#faf9f5"/>
+  <rect x="344" y="260" width="268" height="92" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1.0" fill-opacity="0.04"/>
+  <rect x="352" y="266" width="84" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="394" y="274.5" fill="#4e4b45" font-size="6.8" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">FILTER &amp; BUS</text>
+  <text x="478" y="294" fill="#1f1e1c" font-size="11.2" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Sample Filter &amp; RemoteBatch</text>
+  <text x="478" y="308" fill="#4e4b45" font-size="8.2" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">rollout_filtering + dynamic drop/retry</text>
+  <text x="478" y="322" fill="#6b675e" font-size="7.8" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">TransferQueue RemoteBatch (DataProto)</text>
+  <rect x="696" y="124" width="228" height="92" rx="6" fill="#faf9f5"/>
+  <rect x="696" y="124" width="228" height="92" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1.0"/>
+  <rect x="704" y="130" width="88" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="748" y="138.5" fill="#4e4b45" font-size="6.8" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">OFF-POLICY PG</text>
+  <text x="810" y="158" fill="#1f1e1c" font-size="11.2" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Policy Objective &amp; Mask</text>
+  <text x="810" y="172" fill="#4e4b45" font-size="8.2" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">pg_variant: TIS|CISPO|TOPR|PPO</text>
+  <text x="810" y="186" fill="#6b675e" font-size="7.8" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">GRPO / REINFORCE + Router Replay</text>
+  <rect x="696" y="260" width="228" height="92" rx="6" fill="#faf9f5"/>
+  <rect x="696" y="260" width="228" height="92" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1.0"/>
+  <rect x="704" y="266" width="76" height="12" rx="2" fill="none" stroke="#4e4b45" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="742" y="274.5" fill="#4e4b45" font-size="6.8" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">ACTOR TRAIN</text>
+  <text x="810" y="294" fill="#1f1e1c" font-size="11.2" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Megatron / FSDP / DeepSpeed</text>
+  <text x="810" y="308" fill="#4e4b45" font-size="8.2" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">device_mapping isolated GPUs</text>
+  <text x="810" y="322" fill="#6b675e" font-size="7.8" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">dynamic batch + seq packing</text>
+  <rect x="24" y="456" width="912" height="28" rx="4" fill="#f2efe7" stroke="#d4cfc4" stroke-width="0.8"/>
+  <text x="40" y="474" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Ahead Generation Control:</text>
+  <g transform="translate(273.27,475.138) scale(0.011,-0.011)" fill="#a64b2c" stroke="none"><use href="#async-rl-roll-flow-g0"/><g transform="translate(484,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#async-rl-roll-flow-g1"/><use href="#async-rl-roll-flow-g2" transform="translate(500,0)"/><use href="#async-rl-roll-flow-g3" transform="translate(894,0)"/><use href="#async-rl-roll-flow-g4" transform="translate(1422,0)"/><use href="#async-rl-roll-flow-g5" transform="translate(1978,0)"/></g><g transform="translate(2524.4,0)"><use href="#async-rl-roll-flow-g6"/></g><g transform="translate(3580.2,0)"><use href="#async-rl-roll-flow-g1"/><use href="#async-rl-roll-flow-g2" transform="translate(500,0)"/><use href="#async-rl-roll-flow-g3" transform="translate(894,0)"/><use href="#async-rl-roll-flow-g4" transform="translate(1422,0)"/><use href="#async-rl-roll-flow-g5" transform="translate(1978,0)"/><use href="#async-rl-roll-flow-g7" transform="translate(2422,0)"/><use href="#async-rl-roll-flow-g8" transform="translate(2922,0)"/><use href="#async-rl-roll-flow-g9" transform="translate(3422,0)"/><use href="#async-rl-roll-flow-g4" transform="translate(3866,0)"/><use href="#async-rl-roll-flow-g9" transform="translate(4422,0)"/><use href="#async-rl-roll-flow-g10" transform="translate(4866,0)"/><use href="#async-rl-roll-flow-g1" transform="translate(5258,0)"/><use href="#async-rl-roll-flow-g11" transform="translate(5758,0)"/><use href="#async-rl-roll-flow-g12" transform="translate(6147,0)"/><use href="#async-rl-roll-flow-g13" transform="translate(6425,0)"/><use href="#async-rl-roll-flow-g4" transform="translate(6925,0)"/><use href="#async-rl-roll-flow-g7" transform="translate(7481,0)"/><use href="#async-rl-roll-flow-g10" transform="translate(7981,0)"/><use href="#async-rl-roll-flow-g1" transform="translate(8373,0)"/><use href="#async-rl-roll-flow-g11" transform="translate(8873,0)"/><use href="#async-rl-roll-flow-g12" transform="translate(9262,0)"/><use href="#async-rl-roll-flow-g13" transform="translate(9540,0)"/></g><g transform="translate(13897.9,0)"><use href="#async-rl-roll-flow-g14"/></g><g transform="translate(14842.7,0)"><g data-mjx-texclass="ORD"><use href="#async-rl-roll-flow-g15"/></g><g transform="translate(700,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#async-rl-roll-flow-g16"/><g transform="translate(778,0)"><use href="#async-rl-roll-flow-g17"/></g></g></g></g>
+  <text x="548" y="474" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">|   Epoch GC drops groups older than</text>
+  <g transform="translate(806.934,474.825) scale(0.011,-0.011)" fill="#2b4c7e" stroke="none"><use href="#async-rl-roll-flow-g18"/><g transform="translate(583.2,0)"><use href="#async-rl-roll-flow-g19"/></g><g transform="translate(1583.4,0)"><use href="#async-rl-roll-flow-g0"/><g transform="translate(484,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#async-rl-roll-flow-g1"/><use href="#async-rl-roll-flow-g2" transform="translate(500,0)"/><use href="#async-rl-roll-flow-g3" transform="translate(894,0)"/><use href="#async-rl-roll-flow-g4" transform="translate(1422,0)"/><use href="#async-rl-roll-flow-g5" transform="translate(1978,0)"/></g></g></g>
+  <line x1="24" y1="500" x2="936" y2="500" stroke="#1f1e1c" stroke-opacity="0.12" stroke-width="0.8"/>
+  <text x="24" y="520" fill="#4e4b45" font-size="8" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" letter-spacing="0.14em">LEGEND</text>
+  <line x1="96" y1="517" x2="124" y2="517" stroke="#a64b2c" stroke-width="1.4" class="flow-accent" marker-end="url(#async-rl-roll-flow-arrow-accent)"/>
+  <text x="132" y="520" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Sample-Level Stream</text>
+  <line x1="264" y1="517" x2="292" y2="517" stroke="#4e4b45" stroke-width="1.3" class="flow-stream" marker-end="url(#async-rl-roll-flow-arrow)"/>
+  <text x="300" y="520" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Env / RLVR Requests</text>
+  <line x1="432" y1="517" x2="460" y2="517" stroke="#2b4c7e" stroke-width="1.3" class="flow-sync" marker-end="url(#async-rl-roll-flow-arrow-link)"/>
+  <text x="468" y="520" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Weight Sync &amp; Epoch GC</text>
+  <rect x="620" y="511" width="18" height="12" rx="3" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.1" fill-opacity="0.08"/>
+  <text x="644" y="520" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Transactional ReplayBuffer</text>
+</svg>
