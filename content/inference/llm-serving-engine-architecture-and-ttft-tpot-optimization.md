@@ -32,6 +32,18 @@ featured: false
 5. **Decode 迭代循环**：请求转入运行队列。此后每一步仅将上一轮生成的 1 个 token 送入前向传播，读取全部历史 KV Cache、追加新 KV 并采样下一个 token。相邻输出 token 之间的平均间隔即为 **TPOT（Time per Output Token）**，单步间隔常记为 **ITL（Inter-Token Latency）**。
 6. **反分词、流式推送与回收**：Detokenizer 将新 token ID 增量解码为文本片段，经 SSE 推回客户端；触发 EOS 或达到 `max_tokens` 后，引擎释放请求占用的页表槽位，并按驱逐策略决定是否保留其前缀 KV 块供后续请求复用。
 
+```mermaid
+%% caption: 在线推理请求在 Serving 栈中的六阶段端到端数据流
+flowchart TD
+    API["1. API 接入与路由 (/v1/chat/completions)"] --> TOK["2. Tokenizer 分词与等待队列"]
+    TOK --> SCH["3. Scheduler 调度与前缀缓存匹配"]
+    SCH --> PRE["4. Prefill 并行计算与首字采样 (TTFT)"]
+    PRE --> DEC["5. Decode 自回归迭代循环 (TPOT / ITL)"]
+    DEC -->|"+1 token / step"| DEC
+    DEC -->|"触发 EOS / max_tokens"| DET["6. Detokenizer SSE 推送与块回收"]
+    DET -.->|"按策略保留前缀 KV 块供后续命中"| SCH
+```
+
 无论是几千行的极简引擎，还是数十万行的工业引擎，架构差异都围绕一个问题展开：**如何把 CPU 侧的分词、调度、通信与 GPU 侧的矩阵计算和显存访问解耦，避免计算单元空等**。
 
 ### 1.2 nano-vLLM：单循环同步引擎的最小闭环
@@ -45,6 +57,31 @@ featured: false
 
 `nano-vLLM` 的每次 `LLMEngine.step()` 采用严格的同步顺序：调度器组装批次 → `ModelRunner.call("run", seqs, is_prefill)` 完成前向与采样并同步取回 CPU token 列表（`.tolist()`）→ `Scheduler.postprocess()` 更新序列状态并做块哈希。这种单循环写法清晰易读，但在小批量 Decode 场景下，GPU 必须等待 CPU 完成采样回传、Python 后处理与下一轮调度准备，会产生明显的 Host-bound 空泡。
 
+```mermaid
+%% caption: nano-vLLM 单步同步执行、TP SharedMemory 广播与 .tolist() 同步空泡时序
+sequenceDiagram
+    participant ENG as LLMEngine (Rank 0)
+    participant SCH as Scheduler
+    participant BM as BlockManager
+    participant SHM as SharedMemory + Event
+    participant MR as ModelRunner (TP 0..N-1)
+
+    ENG->>SCH: step() -> schedule()
+    SCH->>BM: can_allocate() / can_append()
+    BM-->>SCH: 前缀哈希命中 + 物理 block_table
+    SCH-->>ENG: 返回 (seqs, is_prefill)
+    ENG->>SHM: 写入 (seqs, is_prefill) 并 Event.set()
+    SHM->>MR: 唤醒 TP Worker (Rank 1..N-1)
+    alt is_prefill (Eager 路径)
+        MR->>MR: store_kvcache + FlashAttn + NCCL All-Reduce
+    else Decode (bs <= 512 分档图重放)
+        MR->>MR: 补齐最近档位 + graph.replay() + NCCL All-Reduce
+    end
+    MR-->>ENG: sample().tolist() 阻塞 D2H 回传
+    Note over ENG,MR: Host-bound 空泡：GPU 空等 D2H 同步、Python 后处理与下轮调度
+    ENG->>SCH: postprocess(token_ids) 更新状态与满块哈希
+```
+
 ### 1.3 mini-SGLang：多进程解耦与双流重叠调度
 
 `sgl-project/mini-sglang`（`9a91cfa`）保留了小体积源码的可读性，同时直接采用与 SGLang 工业版同源的多进程与异步流水线设计（见 `python/minisgl/server/launch.py` 与 `scheduler/scheduler.py`）：
@@ -53,7 +90,36 @@ featured: false
 2. **多注意力后端与页表分离**：`Engine` 在 GPU 上预分配定长二维 `page_table`（按 32 字节对齐）与 `token_pool`，并支持为 Prefill 和 Decode 分别指定注意力后端（如 Hopper GPU 上默认 `fa,fi`，即 FlashAttention-3 跑 Prefill、FlashInfer 跑 Decode；Blackwell 上自动选择 TensorRT-LLM FMHA）。
 3. **零开销 CPU-GPU 重叠调度（Overlap Scheduling）**：这是 `mini-SGLang` 相比 `nano-vLLM` 最显著的工程改进。调度器创建独立的元数据准备流 `self.stream`，与引擎计算流 `self.engine.stream` 分离。在第 $t$ 步，CPU 调度完 `batch_t` 后立即在 `engine.stream` 异步下发前向与采样，把 GPU 端采样结果 `next_tokens_gpu` 直接写回 GPU 驻留的 `token_pool`，并挂起异步 D2H 拷贝与 `copy_done_event`；随后不等第 $t$ 步算完，CPU 立刻调用 `_process_last_data(last_data)` 去同步并处理第 $t-1$ 步的结果（更新宿主序列、释放已完成请求、通过 ZMQ 发给 Detokenizer）。
 
-![nano-vLLM 单循环同步架构与 mini-SGLang 多进程双流重叠调度架构对比](./assets/serving-engine-anatomy-nano-vs-mini.svg)
+```mermaid
+%% caption: mini-SGLang ZMQ 多进程解耦、GPU 驻留页表与分阶段注意力后端数据流
+flowchart TD
+    subgraph CPU_PROC["CPU 独立进程平面 (绕过 Python GIL)"]
+        direction LR
+        API["FastAPI API Server"] -->|"ZMQ 请求"| TOK["Tokenizer Workers"]
+        DET["Detokenizer Worker"] -->|"SSE 增量文本"| API
+    end
+
+    subgraph SCHED_PROC["Scheduler Worker (每 TP Rank 独立进程)"]
+        SCH["PrefillManager / DecodeManager / RadixCache"]
+    end
+
+    subgraph GPU_PLANE["GPU 驻留数据结构与分阶段注意力后端"]
+        PT["GPU page_table (32B 对齐) + token_pool"]
+        FA["Prefill 后端: FlashAttention-3 / TRT-LLM"]
+        FI["Decode 后端: FlashInfer / GraphRunner"]
+        SAMP["GPU Sampler -> 直接写回 token_pool"]
+        PT --> FA
+        PT --> FI
+        FA --> SAMP
+        FI --> SAMP
+    end
+
+    TOK -->|"ZMQ IPC (input_ids)"| SCH
+    SCH -->|"self.stream 异步 H2D 元数据"| PT
+    SAMP -.->|"设备内零 D2H 串联下步"| PT
+    SAMP -.->|"异步 D2H + copy_done_event"| SCH
+    SCH -->|"ZMQ 输出 token_ids"| DET
+```
 
 下面这段从 `sgl-project/mini-sglang`（`9a91cfa`，`scheduler/scheduler.py`）提炼的核心循环骨架，展示了双流重叠如何隐藏 CPU 调度与 D2H 同步开销：
 
@@ -84,9 +150,13 @@ def overlap_loop(self, last_data):
 
 正因为 `next_tokens_gpu` 直接在 GPU 上写入 `self.token_pool[output_mapping]`，下一轮 `batch_{t+1}` 在发射 GPU 算子时无需等待 CPU 读出上一轮采样结果，真正实现了 CPU 侧后处理、ZMQ 通信与 GPU 计算的重叠。需要注意的是，重叠调度下某一请求可能在 $t-1$ 步已生成 EOS 但在 $t$ 步已被提前排入执行，因此 `_process_last_data` 中专门通过 `self.finished_reqs` 集合防止重复释放资源，并配合 `cache_manager.lazy_free_region()` 延迟回收物理页。
 
+![mini-SGLang 双 CUDA Stream 零开销重叠调度时间线：CPU 线程、self.stream 元数据流与 engine.stream 计算流在 t-1、t、t+1 步并行及防双重释放机制](./assets/minisgl-dual-stream-overlap-timeline.svg)
+
 ### 1.4 极简引擎对比与生产框架的演进落差
 
-将两套教学引擎与上游工业框架（vLLM V1 / SGLang）放在同一坐标系下对比，可以清晰看到从原型到大规模在线服务的演化脉络：
+将两套教学引擎的整体架构与上游工业框架（vLLM V1 / SGLang）放在同一坐标系下对比，可以清晰看到从原型到大规模在线服务的演化脉络：
+
+![nano-vLLM 单循环同步架构与 mini-SGLang 多进程双流重叠调度架构对比](./assets/serving-engine-anatomy-nano-vs-mini.svg)
 
 | 对比维度 | `nano-vLLM`（`bb823b3`） | `mini-SGLang`（`9a91cfa`） | 工业框架（vLLM V1 / SGLang 主干） |
 | :--- | :--- | :--- | :--- |
@@ -220,6 +290,25 @@ def allocate(self, seq, num_cached_blocks: int):
 1. **链式哈希绑定完整前缀**：第 $i$ 个满块的哈希定义为 $h_i = \operatorname{xxh64}(h_{i-1}, \text{tokens}_i)$，同时在命中检查时逐 token 比对 `block.token_ids == token_ids` 以防止哈希碰撞。这样只有当之前所有块的内容完全一致时，当前块才能复用。
 2. **释放不清空、分配才驱逐**：请求结束调用 `_deallocate_block` 时，引擎把 `ref_count == 0` 的物理块追加到 `free_block_ids` 队尾，但**不清除**其 `hash` 与显存中的 KV 数据。如果下一条请求在它被队头弹出覆盖前命中该哈希，引擎直接把它从 `free_block_ids` 中「复活」并置 `ref_count = 1`。这等价于以极低开销实现了块级前缀缓存；若需支持更细粒度（按 token/变长边）的多分支前缀复用与可插拔驱逐策略，则演进为 SGLang 的 RadixAttention（详见站内专文 [SGLang RadixAttention 与 Radix KV Cache 机制拆解](/post/sglang-radix-kv-cache)）。
 
+```mermaid
+%% caption: nano-vLLM 前缀缓存 FIFO 懒淘汰复用与 OOM 尾部 LIFO 抢占协同流程
+flowchart TD
+    subgraph LAZY["FIFO 懒淘汰与前缀块复活 (BlockManager)"]
+        FREE["序列结束 / 释放块 (ref_count = 0)"] --> TAIL["追加到 free_block_ids 队尾 (保留 hash 与 KV)"]
+        TAIL -->|"新请求命中 hash_to_block_id"| RES["移出 free_block_ids 直接复活 (ref_count = 1)"]
+        TAIL -->|"新分配耗尽空闲块: popleft()"| EVICT["删除旧 hash 索引并 block.reset() 覆写"]
+    end
+
+    subgraph PREEMPT["Decode 显存耗尽触发 LIFO 尾部抢占 (Scheduler)"]
+        OOM["can_append(seq) == False (跨块无空闲块)"] --> POP["running.pop() 弹出最年轻尾部序列"]
+        POP --> REL["释放该序列全部物理块入 free_block_ids"]
+        REL --> REQUE["waiting.appendleft(seq) 回插队首待重算"]
+        REQUE --> SAFE["优先保住老序列尽快结束释放显存 (防活锁)"]
+    end
+
+    REL -.->|"补充空闲块供老序列继续 Decode"| TAIL
+```
+
 ### 2.3 从单卡执行到 CUDA Graph 重放
 
 当批次交给执行引擎后，注意力层需要解决两个映射问题：**新算出的 K/V 写到物理池哪里**，以及 **Attention 算子怎么读出非连续的历史 K/V**。
@@ -227,6 +316,17 @@ def allocate(self, seq, num_cached_blocks: int):
 - **写入映射（`slot_mapping`）**：执行器把每个待计算 token 在逻辑序列中的位置转换为物理池展平槽位索引 $\text{slot} = \text{block\_table}[\lfloor p / B_s \rfloor] \cdot B_s + (p \bmod B_s)$。进入 Attention 前，调用轻量 Triton/CUDA 核（如 `store_kvcache_kernel`）按 `slot_mapping` 并行把新 K/V 散写进物理 KV 池。
 - **读取映射（`block_tables` / `page_table`）**：在 Decode 阶段或命中前缀缓存的 Prefill 阶段，执行器将二维 `block_tables`（短序列补 `-1`）与各序列真实长度 `context_lens` 交给 `flash_attn_with_kvcache` 或 FlashInfer 分页核，由核函数在片上直接按页表间接寻址加载历史 K/V。
 - **CUDA Graph 消除 Host 下发瓶颈**：Decode 阶段每步只算 $B$ 个 token，单个算子在 GPU 上可能只执行几微秒，但 Python 与 CUDA Runtime 逐个提交几十层、数百个小核函数的 Host 开销可达数毫秒。因此 `nano-vLLM` 与 `mini-SGLang` 都在启动阶段针对离散批量档位（如 `1, 2, 4, 8, 16, 32, ...`）预分配静态输入缓冲并捕获整张 Decode 计算图。推理时若实际批量为 $b$，只需把输入拷贝到大于等于 $b$ 的最近档位缓冲（多余槽位的 `slot_mapping` 填 `-1` 或指向 `dummy_req` 的哑页以防污染真实缓存），单次 `graph.replay()` 即可发射全网算子。
+
+```mermaid
+%% caption: 逻辑位置到物理 KV 池的读写映射与分档 CUDA Graph 重放路径
+flowchart TD
+    BATCH["输入批次 (实际批量 b)"] --> MAP["构造 slot_mapping 与二维 block_tables"]
+    MAP --> MODE{"执行阶段判断"}
+    MODE -->|"Prefill / Chunked"| EAGER["Eager 前向: store_kvcache_kernel 散写 KV -> FlashAttn"]
+    MODE -->|"Decode (b <= 512)"| PAD["拷贝至最近静态档位 >= b (多余槽填 slot=-1 / dummy_req)"]
+    PAD --> REPLAY["单次 graph.replay() 发射整网算子"]
+    REPLAY --> PAGED["片上按 block_tables + context_lens 读取非连续历史 KV"]
+```
 
 > [!TIP]
 > 捕获多档位 CUDA Graph 时（见 `nano-vLLM` `capture_cudagraph`），应按批量**从大到小**顺序捕获并共享同一个 `graph_pool`。这样最大批量先向显存池申请好峰值工作区，后续小批量全部复用该池内存，避免多张图重复占用显存。
@@ -450,6 +550,8 @@ $$
 ### 4.4 分布式与集群层：TP、DP-Attention、EP 与 PD 分离
 
 当单卡显存装不下模型权重，或单实例吞吐与隔离性无法满足业务 SLA 时，优化上升到多卡与集群并行维度。
+
+![大规模分布式推理集群拓扑：全局前缀感知路由、Prefill 算力池、RDMA 分层 KV 传输平面与 Decode MLA DP-Attention 加大 EP 池](./assets/serving-cluster-pd-dp-attn-wide-ep-topology.svg)
 
 #### 1. 张量并行（TP）与序列/上下文并行（CP）
 

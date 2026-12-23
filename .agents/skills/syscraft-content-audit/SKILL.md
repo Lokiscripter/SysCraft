@@ -1,6 +1,6 @@
 ---
 name: syscraft-content-audit
-description: 对 SysCraft 中 content/ 目录下的中英文 Markdown 文章（含配对 .en.md）、配图与交互式 HTML 资产进行发布前体检，检查 Frontmatter 合规性、slug 唯一性、双语配对与结构 1:1 对齐、sourceUpdated 时效性、残留中文、关键词词表一致性、图片/交互演示死链与体积、Mermaid 语法、正文格式及首屏构建预算。当用户要求"检查文章规范"、"体检内容库"、"检查双语一致性"、"排查图片死链"或准备批量发布文章前使用。
+description: 对 SysCraft 中 content/ 目录下的中英文 Markdown 文章（含配对 .en.md）、配图与交互式 HTML 资产进行发布前体检，检查 Frontmatter 合规性、slug 唯一性、双语配对与结构 1:1 对齐、sourceUpdated 时效性、残留中文、关键词词表一致性、架构与流程配图覆盖率、图片/交互演示死链与体积、Mermaid 语法、正文格式及首屏构建预算。当用户要求"检查文章规范"、"体检内容库"、"检查双语一致性"、"排查图片死链"或准备批量发布文章前使用。
 ---
 
 # SysCraft 内容库体检流程
@@ -36,6 +36,7 @@ npm run i18n:status -- --strict
 - `assets/` 中是否存在未被引用的孤儿资产、非法文件名、不支持扩展名或超限体积（普通位图 `> 300 KB` 警告、`> 500 KB` 阻断；GIF `> 200 KB` 警告；SVG `> 100 KB` 警告；交互式 `.html` `> 200 KB` 警告、`> 400 KB` 阻断）
 - 正文是否误含 `# H1` 标题或空 `alt` 图片 `![]()`
 - 正文内 ```` ```mermaid ```` 代码块语法、图表关键字与原始 HTML 标签检查
+- **架构与流程配图覆盖率提示（仅作信息汇总，不误伤存量历史文章）**：扫描 `##` / `###` 小节标题含架构、流程、数据流、状态机、时序、拓扑、生命周期、重叠调度等关键词却未包含任何图片、Mermaid 或交互式演示的小节，输出覆盖统计供新增/修订文章重点核查（强制覆盖判定结合 Step 2 第 1 项人工/Agent 逐节复核完成）
 
 ```bash
 node --input-type=module -e '
@@ -58,6 +59,8 @@ const glossaryKeywords = fs.existsSync(glossaryPath)
   ? (JSON.parse(fs.readFileSync(glossaryPath, "utf8")).keywords || {})
   : {};
 const issues = [];
+const visualReviewHints = [];
+const FLOW_ARCH_HEADING_RE = /(架构|流程|数据流|执行路径|状态机|时序|拓扑|生命周期|重叠调度|流水线|architecture|pipeline|workflow|lifecycle|state machine|timeline|topology|overlap)/i;
 const slugs = new Map();
 const zhCanonical = new Map();
 const kwCanonicalZh = new Map();
@@ -308,6 +311,49 @@ for (const pillar of PILLARS) {
     return { fields, kws };
   };
 
+  const checkVisualCoverageHints = (file, body) => {
+    const lines = body.split("\n");
+    let inFence = false;
+    let fenceChar = "";
+    let fenceLen = 0;
+    const sections = [];
+    for (const line of lines) {
+      if (!inFence) {
+        const open = line.match(/^\s*(`{3,})\s*([^\s`]*)[^`]*$/) || line.match(/^\s*(~{3,})\s*([^\s~]*).*$/);
+        if (open) {
+          inFence = true;
+          fenceChar = open[1][0];
+          fenceLen = open[1].length;
+          const lang = (open[2] || "").toLowerCase();
+          if ((lang === "mermaid" || lang === "interactive") && sections.length > 0) {
+            sections[sections.length - 1].hasVisual = true;
+          }
+          continue;
+        }
+        const hm = line.match(/^(#{2,3})\s+(.+)$/);
+        if (hm) {
+          const depth = hm[1].length;
+          if (depth === 3 && sections.length > 0 && sections[sections.length - 1].depth === 2) {
+            sections[sections.length - 1].isContainer = true;
+          }
+          sections.push({ depth, title: hm[2].trim(), hasVisual: false, isContainer: false });
+          continue;
+        }
+        if (sections.length > 0 && /!\[[^\]]*\]\([^)]+\)|<img\b/i.test(line)) {
+          sections[sections.length - 1].hasVisual = true;
+        }
+      } else {
+        const closeRe = new RegExp(`^\\s*${fenceChar}{${fenceLen},}\\s*$`);
+        if (closeRe.test(line)) inFence = false;
+      }
+    }
+    for (const sec of sections) {
+      if (!sec.isContainer && FLOW_ARCH_HEADING_RE.test(sec.title) && !sec.hasVisual) {
+        visualReviewHints.push(`${file} -> ${sec.title}`);
+      }
+    }
+  };
+
   const mdFiles = fs.readdirSync(dir).filter((n) => n.endsWith(".md")).sort();
   const zhFiles = mdFiles.filter((n) => !n.endsWith(".en.md"));
   const enFiles = mdFiles.filter((n) => n.endsWith(".en.md"));
@@ -369,6 +415,7 @@ for (const pillar of PILLARS) {
     }
 
     checkSpecialFences(file, dir, body);
+    checkVisualCoverageHints(file, body);
 
     const { bodyNoCode, headings, fenceCount } = parseBodyMetrics(body);
     if (/^#\s+/m.test(bodyNoCode)) {
@@ -519,6 +566,9 @@ if (issues.length === 0) {
   for (const i of issues) console.log(" - " + i);
   process.exitCode = 1;
 }
+if (visualReviewHints.length > 0) {
+  console.log(`[INFO][VISUAL-COVERAGE] 检测到 ${visualReviewHints.length} 处架构/流程相关小节未含图解（仅作信息提示，不阻断存量文章；新增或修订文章请按 Step 2.1 强制核查补齐）。`);
+}
 '
 ```
 
@@ -526,14 +576,15 @@ if (issues.length === 0) {
 
 ## Step 2：人工复核内容与双语质量
 
-在自动巡检通过后，针对新增或修改的中英文文章快速复核：
-1. **首关键词质量**：`keywords[0]`（中/英）是否最能代表文章主题（决定列表页主标签观感），且中文新增关键词已同步录入 `scripts/i18n-glossary.json`。
-2. **Slug 稳定性**：确认未随意修改已发布文章的文件名（否则会破坏 `/post/<slug>`、`/en/post/<slug>` 永久链接、Giscus 评论绑定与 D1 阅读量计数）。
-3. **共享配图与 SVG 可读性**：确认 `.en.md` 与 `.md` 共享完全相同的 `./assets/<file>` 未复制 SVG；若新增 SVG 图，确认根元素有显式浅色背景填充、显式 `viewBox` + `width`/`height`，并优先采用简洁英文标签。
-4. **英文翻译品质**：确认 `.en.md` 表达准确、工程化、流畅地道、逻辑连贯，无生硬直译或夸张宣传腔，且 `## 参考文献` 已规范译为 `## References`、站内链接保持 `/post/<slug>`。
-5. **Mermaid 亮/暗双模式与双语渲染**：若正文包含 ```` ```mermaid ```` 图表，在本地预览（`npm run dev` / `npm run preview`）或无头浏览器中检查中/英文与亮/暗模式，确认无 Mermaid 报错 SVG、标签清晰可读且无文字裁切。
-6. **交互式 HTML 实验台核验**：若正文包含 ```` ```interactive ```` 演示，在本地预览或无头浏览器中测试亮/暗模式、中/英文一键切换（`syscraft-lang` 实时同步、无残留中文）与「展开全屏」弹窗，确认自动高度缩放无双滚动条、正文窄栏（~`700px`）与全屏模式（`94vw`）布局均无重叠裁切、控制台零报错。
-7. **公开仓库脱敏与语调检查**：确认全篇中英文 Markdown、代码注释、SVG 与 HTML 不含内部项目代号、私有路径或敏感凭据，且无「第一性原理」「彻底讲透」等浮夸措辞。
+在自动巡检通过后，针对新增或修改的中英文文章逐项复核：
+1. **架构与流程配图覆盖率核查（强制门禁）**：逐节检查本次新增或修改文章的全部 `##` / `###` 小节；凡解释**系统架构、模块交互、请求/数据执行流程、状态机流转、内存/页表结构或跨流/跨进程时序**的小节，必须配套至少一张直观图解（Mermaid 或共享离线 SVG；高密度动态推演可配交互式 HTML），严禁仅用大段文字与代码块干讲架构或流程。核对中英文 1:1 对齐（共享 SVG 仅译 `alt`，Mermaid 就地翻译且无残留中文）。
+2. **首关键词质量**：`keywords[0]`（中/英）是否最能代表文章主题（决定列表页主标签观感），且中文新增关键词已同步录入 `scripts/i18n-glossary.json`。
+3. **Slug 稳定性**：确认未随意修改已发布文章的文件名（否则会破坏 `/post/<slug>`、`/en/post/<slug>` 永久链接、Giscus 评论绑定与 D1 阅读量计数）。
+4. **共享配图与 SVG 可读性**：确认 `.en.md` 与 `.md` 共享完全相同的 `./assets/<file>` 未复制 SVG；若新增 SVG 图，确认根元素有显式浅色背景填充、显式 `viewBox` + `width`/`height`，并优先采用简洁英文标签。
+5. **英文翻译品质**：确认 `.en.md` 表达准确、工程化、流畅地道、逻辑连贯，无生硬直译或夸张宣传腔，且 `## 参考文献` 已规范译为 `## References`、站内链接保持 `/post/<slug>`。
+6. **Mermaid 亮/暗双模式与双语渲染**：若正文包含 ```` ```mermaid ```` 图表，在本地预览（`npm run dev` / `npm run preview`）或无头浏览器中检查中/英文与亮/暗模式，确认无 Mermaid 报错 SVG、标签清晰可读且无文字裁切。
+7. **交互式 HTML 实验台核验**：若正文包含 ```` ```interactive ```` 演示，在本地预览或无头浏览器中测试亮/暗模式、中/英文一键切换（`syscraft-lang` 实时同步、无残留中文）与「展开全屏」弹窗，确认自动高度缩放无双滚动条、正文窄栏（~`700px`）与全屏模式（`94vw`）布局均无重叠裁切、控制台零报错。
+8. **公开仓库脱敏与语调检查**：确认全篇中英文 Markdown、代码注释、SVG 与 HTML 不含内部项目代号、私有路径或敏感凭据，且无「第一性原理」「彻底讲透」等浮夸措辞。
 
 ---
 

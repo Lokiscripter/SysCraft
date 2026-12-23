@@ -29,6 +29,18 @@ An online generation request passes through six stages from client arrival to st
 5. **Decode Loop**: The request enters the running queue. Each subsequent step feeds only the single newly generated token forward, reads all historical KV cache entries, appends the new K/V pair, and samples the next token. Average per-token generation time after the first token is **TPOT (Time per Output Token)**, while individual step spacing is tracked as **ITL (Inter-Token Latency)**.
 6. **Detokenization, Streaming, and Reclamation**: A detokenizer incrementally decodes token IDs into text chunks streamed via SSE. Upon hitting EOS or `max_tokens`, the engine frees page-table entries and retains prefix KV blocks according to its eviction policy for reuse by future requests.
 
+```mermaid
+%% caption: Six-stage end-to-end request dataflow across the LLM serving stack
+flowchart TD
+    API["1. API Ingress & Router (/v1/chat/completions)"] --> TOK["2. Tokenizer & Waiting Queue"]
+    TOK --> SCH["3. Scheduler & Prefix Cache Match"]
+    SCH --> PRE["4. Prefill & 1st Token Sampling (TTFT)"]
+    PRE --> DEC["5. Decode Autoregressive Loop (TPOT / ITL)"]
+    DEC -->|"+1 token / step"| DEC
+    DEC -->|"EOS / max_tokens"| DET["6. Detokenizer SSE Stream & KV Reclaim"]
+    DET -.->|"Retain prefix KV blocks for future hits"| SCH
+```
+
 Whether an engine spans 1,200 lines or 300,000 lines, its architectural evolution revolves around one objective: **decoupling CPU-side tokenization, scheduling, and IPC from GPU matrix math and HBM transfers so accelerators never stall on host work**.
 
 ### 1.2 nano-vLLM: The Minimal Synchronous Single-Loop Engine
@@ -42,6 +54,31 @@ Whether an engine spans 1,200 lines or 300,000 lines, its architectural evolutio
 
 Each `LLMEngine.step()` executes synchronously: the scheduler assembles a batch, `ModelRunner.call("run", seqs, is_prefill)` runs forward/sampling and pulls token IDs back to host memory synchronously via `.tolist()`, and `Scheduler.postprocess()` updates sequence states and block hashes. This loop is easy to read, but at small decode batch sizes the GPU sits idle while waiting for host D2H synchronization, Python bookkeeping, and next-step preparation.
 
+```mermaid
+%% caption: nano-vLLM synchronous single-step execution, TP SharedMemory broadcast, and .tolist() D2H stall sequence
+sequenceDiagram
+    participant ENG as LLMEngine (Rank 0)
+    participant SCH as Scheduler
+    participant BM as BlockManager
+    participant SHM as SharedMemory + Event
+    participant MR as ModelRunner (TP 0..N-1)
+
+    ENG->>SCH: step() -> schedule()
+    SCH->>BM: can_allocate() / can_append()
+    BM-->>SCH: prefix hash hits + physical block_table
+    SCH-->>ENG: return (seqs, is_prefill)
+    ENG->>SHM: write(seqs, is_prefill) + Event.set()
+    SHM->>MR: wake TP workers (Rank 1..N-1)
+    alt is_prefill (Eager path)
+        MR->>MR: store_kvcache + FlashAttn + NCCL All-Reduce
+    else Decode (bs <= 512 bucketed replay)
+        MR->>MR: pad bucket + graph.replay() + NCCL All-Reduce
+    end
+    MR-->>ENG: sample().tolist() blocking D2H sync
+    Note over ENG,MR: Host-bound bubble: GPU idles during D2H sync, Python postprocess, and next schedule
+    ENG->>SCH: postprocess(token_ids) update state & full-block hash
+```
+
 ### 1.3 mini-SGLang: Multi-Process Decoupling and Dual-Stream Overlap Scheduling
 
 `sgl-project/mini-sglang` (`9a91cfa`) keeps the codebase small while adopting the same decoupled multi-process and asynchronous pipeline layout used in mainline SGLang (see `python/minisgl/server/launch.py` and `scheduler/scheduler.py`):
@@ -50,7 +87,36 @@ Each `LLMEngine.step()` executes synchronously: the scheduler assembles a batch,
 2. **Multi-Backend Attention and GPU-Resident Tables**: `Engine` pre-allocates a 32-byte-aligned 2-D GPU `page_table` and `token_pool`, and supports separate prefill and decode attention backends (for example, `fa,fi` on Hopper GPUs—FlashAttention-3 for prefill and FlashInfer for decode—or TensorRT-LLM FMHA on Blackwell).
 3. **Zero-Overhead CPU-GPU Overlap Scheduling**: This is `mini-SGLang`'s most consequential engineering upgrade over `nano-vLLM`. The scheduler creates a dedicated metadata preparation stream `self.stream` separate from `self.engine.stream`. At step $t$, the CPU prepares `batch_t` and launches forward plus sampling asynchronously on `engine.stream`, writing `next_tokens_gpu` directly into the GPU-resident `token_pool` while initiating a non-blocking D2H copy with `copy_done_event`. Without waiting for step $t$ to finish, the CPU immediately runs `_process_last_data(last_data)` to synchronize and finalize step $t-1$ (updating host sequences, freeing completed requests, and dispatching tokens to the detokenizer over ZMQ).
 
-![Architectural comparison of nano-vLLM single-loop synchronous engine vs. mini-SGLang decoupled multi-process dual-stream overlap scheduler](./assets/serving-engine-anatomy-nano-vs-mini.svg)
+```mermaid
+%% caption: mini-SGLang ZMQ multi-process decoupling, GPU-resident tables, and split attention backend dataflow
+flowchart TD
+    subgraph CPU_PROC["Decoupled CPU Processes (Python GIL-Free)"]
+        direction LR
+        API["FastAPI API Server"] -->|"ZMQ request"| TOK["Tokenizer Workers"]
+        DET["Detokenizer Worker"] -->|"SSE text chunks"| API
+    end
+
+    subgraph SCHED_PROC["Scheduler Worker (1 per TP Rank)"]
+        SCH["PrefillManager / DecodeManager / RadixCache"]
+    end
+
+    subgraph GPU_PLANE["GPU-Resident Tables & Split Attention Backends"]
+        PT["GPU page_table (32B aligned) + token_pool"]
+        FA["Prefill Backend: FlashAttention-3 / TRT-LLM"]
+        FI["Decode Backend: FlashInfer / GraphRunner"]
+        SAMP["GPU Sampler -> direct write to token_pool"]
+        PT --> FA
+        PT --> FI
+        FA --> SAMP
+        FI --> SAMP
+    end
+
+    TOK -->|"ZMQ IPC (input_ids)"| SCH
+    SCH -->|"self.stream async H2D metadata"| PT
+    SAMP -.->|"On-device zero-D2H step chain"| PT
+    SAMP -.->|"Async D2H + copy_done_event"| SCH
+    SCH -->|"ZMQ sampled token_ids"| DET
+```
 
 The distilled scheduling loop from `sgl-project/mini-sglang` (`9a91cfa`, `scheduler/scheduler.py`) illustrates how dual-stream overlap hides CPU scheduling and D2H synchronization latency behind GPU compute:
 
@@ -81,9 +147,13 @@ def overlap_loop(self, last_data):
 
 Because `next_tokens_gpu` writes directly into `self.token_pool[output_mapping]` on device, launching `batch_{t+1}` does not need to wait for the CPU to inspect step $t$'s sampled tokens. One subtle consequence of one-step overlap is that a request may already have emitted EOS in step $t-1$ while speculatively scheduled into step $t$; `_process_last_data` therefore guards against double-free using `self.finished_reqs` together with `cache_manager.lazy_free_region()`.
 
+![mini-SGLang dual-stream zero-overhead overlap scheduling timeline across steps t-1, t, and t+1 showing CPU thread, self.stream metadata prep, engine.stream forward/sampling, and double-free protection](./assets/minisgl-dual-stream-overlap-timeline.svg)
+
 ### 1.4 Minimalist Engines vs. Full-Scale Upstream Frameworks
 
-Placing both minimalist engines alongside upstream vLLM V1 and SGLang clarifies how core abstractions scale into full serving stacks:
+Placing both minimalist engines' overall architectures alongside upstream vLLM V1 and SGLang clarifies how core abstractions scale into full serving stacks:
+
+![Architectural comparison of nano-vLLM single-loop synchronous engine vs. mini-SGLang decoupled multi-process dual-stream overlap scheduler](./assets/serving-engine-anatomy-nano-vs-mini.svg)
 
 | Dimension | `nano-vLLM` (`bb823b3`) | `mini-SGLang` (`9a91cfa`) | Upstream Engines (vLLM V1 / SGLang Mainline) |
 | :--- | :--- | :--- | :--- |
@@ -217,6 +287,25 @@ Two design details make this work cleanly:
 1. **Chained prefix binding**: Block $i$'s digest is $h_i = \operatorname{xxh64}(h_{i-1}, \text{tokens}_i)$, paired with exact `block.token_ids == token_ids` verification on lookup to eliminate collision risk. A block matches only when every preceding block in the prompt also matches.
 2. **Lazy eviction on allocation**: When a request completes and `ref_count` drops to zero, `_deallocate_block` appends `block_id` to the tail of `free_block_ids` **without clearing** its hash metadata or GPU KV contents. If a subsequent prompt matches that hash before the block reaches the head of `free_block_ids` and gets overwritten, `allocate` resurrects it directly. For finer variable-length branching and pluggable eviction policies, this pattern generalizes to SGLang's RadixAttention (see [SGLang RadixAttention and Radix KV Cache Mechanics](/post/sglang-radix-kv-cache)).
 
+```mermaid
+%% caption: nano-vLLM FIFO lazy prefix eviction/resurrection coupled with LIFO tail preemption under decode OOM
+flowchart TD
+    subgraph LAZY["FIFO Lazy Eviction & Block Resurrection (BlockManager)"]
+        FREE["Request completes / block freed (ref_count = 0)"] --> TAIL["Append to free_block_ids tail (keep hash & KV)"]
+        TAIL -->|"New prompt hits hash_to_block_id"| RES["Remove from free_block_ids & resurrect (ref_count = 1)"]
+        TAIL -->|"New allocation needs block: popleft()"| EVICT["Delete stale hash entry & block.reset()"]
+    end
+
+    subgraph PREEMPT["Decode OOM LIFO Tail Preemption (Scheduler)"]
+        OOM["can_append(seq) == False (0 free blocks)"] --> POP["running.pop() evicts youngest tail seq"]
+        POP --> REL["Release all physical blocks to free_block_ids"]
+        REL --> REQUE["waiting.appendleft(seq) for later recompute"]
+        REQUE --> SAFE["Older seqs finish & free KV (no livelock)"]
+    end
+
+    REL -.->|"Replenish free blocks for older decode seqs"| TAIL
+```
+
 ### 2.3 From Single-GPU Execution to CUDA Graph Replay
 
 Once a batch reaches the execution engine, attention layers bridge logical tokens and scattered physical blocks through two index tensors:
@@ -224,6 +313,17 @@ Once a batch reaches the execution engine, attention layers bridge logical token
 - **Write index (`slot_mapping`)**: Maps each computed token at logical position $p$ to a flat physical slot $\text{slot} = \text{block\_table}[\lfloor p / B_s \rfloor] \cdot B_s + (p \bmod B_s)$. Before running attention, a lightweight Triton/CUDA kernel (`store_kvcache_kernel`) scatters newly projected K/V vectors directly into the physical KV pool.
 - **Read index (`block_tables` / `page_table`)**: During decode or prefix-cached prefill, the engine passes the padded 2-D `block_tables` and per-sequence `context_lens` to `flash_attn_with_kvcache` or FlashInfer paged kernels, which gather non-contiguous historical K/V tiles directly on chip.
 - **CUDA Graph replay against host launch overhead**: At small decode batch sizes $B$, individual GPU kernels take only microseconds, whereas submitting hundreds of small ops across dozens of layers from Python and CUDA Runtime can cost milliseconds per step. Both `nano-vLLM` and `mini-SGLang` pre-allocate static buffers and capture whole-model decode CUDA Graphs across discrete batch buckets (e.g., `1, 2, 4, 8, 16, 32, ...`). At runtime, an actual batch of size $b$ copies into the nearest bucket $\ge b$ (padding unused slots with `-1` in `slot_mapping` or pointing to a `dummy_req` page so real KV blocks remain untouched) and launches the full network in one `graph.replay()` call.
+
+```mermaid
+%% caption: Logical-to-physical KV indexing (slot_mapping / block_tables) and bucketed CUDA Graph replay path
+flowchart TD
+    BATCH["Input Batch (actual size b)"] --> MAP["Build slot_mapping & 2-D block_tables"]
+    MAP --> MODE{"Execution Phase"}
+    MODE -->|"Prefill / Chunked"| EAGER["Eager forward: store_kvcache_kernel scatter -> FlashAttn"]
+    MODE -->|"Decode (b <= 512)"| PAD["Copy to nearest bucket >= b (unused slot=-1 / dummy_req)"]
+    PAD --> REPLAY["Single graph.replay() launches full network"]
+    REPLAY --> PAGED["On-chip paged gather via block_tables + context_lens"]
+```
 
 > [!TIP]
 > When capturing multi-bucket CUDA Graphs (as in `nano-vLLM`'s `capture_cudagraph`), capture buckets in **descending batch-size order** while sharing a single `graph_pool`. The largest bucket reserves peak workspace first, allowing every smaller bucket to reuse the same pool without multiplying VRAM overhead.
@@ -447,6 +547,8 @@ Quantization gains follow Roofline physics strictly—weight-only and weight-plu
 ### 4.4 Distributed and Cluster Layer: TP, DP-Attention, EP, and PD Disaggregation
 
 When model weights exceed single-GPU VRAM or single-replica capacity and SLO isolation fall short, optimization scales to multi-GPU and cluster topologies.
+
+![Distributed LLM serving cluster topology separating compute-bound Prefill pool, high-speed RDMA layer-wise KV transfer plane, and bandwidth-bound Decode pool running MLA DP-Attention, wide EP MoE, and online EPLB](./assets/serving-cluster-pd-dp-attn-wide-ep-topology.svg)
 
 #### 1. Tensor Parallelism (TP) and Context Parallelism (CP)
 

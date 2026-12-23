@@ -39,15 +39,18 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
 
 ---
 
-## Step 3：图表选型与资产归档（静态图 / Mermaid / 交互式 HTML）
+## Step 3：图表选型、架构/流程配图覆盖与资产归档（静态图 / Mermaid / 交互式 HTML）
 
-根据呈现诉求选择最合适的形态（**不使用 Git LFS**）：
+根据呈现诉求选择最合适的形态（**不使用 Git LFS**），并严格执行**架构与流程必配图规则**（见 `content-authoring.md` 第 4.6 节）：
 
-1. **三层视觉呈现分工**：
-   - **静态 SVG（`./assets/*.svg`）**：复杂多泳道拓扑对比、硬件 Roofline / 显存层次排布，以及需要精密视觉对齐的高密度架构全景图。
+1. **架构与流程必配图覆盖核查（发布前必检）**：
+   - 逐节扫描全篇所有 `##` / `###` 小节：凡描述**系统架构、模块交互、请求/数据执行流程、状态机流转、内存/页表映射或跨流/跨进程并发时间线**的小节，必须配套至少一张直观图解（Mermaid 或共享离线 SVG），**不得仅靠大段纯文本与代码块干讲流程**。
+   - 双语配对时，共享 SVG 优先使用简洁英文标注且中英文共用同一 `./assets/<file>.svg`（仅翻译 `alt` 图注，严禁复制 `.en.svg`）；Mermaid 块在 `.en.md` 中保持 1:1 数量与位置并就地翻译。
+2. **三层视觉呈现分工**：
+   - **静态 SVG（`./assets/*.svg`）**：复杂多泳道拓扑对比、多流时间线、硬件 Roofline / 显存层次排布，以及需要精密视觉对齐的高密度架构全景图。
    - **Mermaid（```` ```mermaid ```` 代码块）**：拆解核心抽象/接口继承与组合（`classDiagram`）、多端调用与协议时序（`sequenceDiagram`）、简洁状态机与决策流程（`flowchart LR/TD`、`stateDiagram-v2`）——纯文本可 diff、兼容 GitHub/Obsidian，本站自适应亮/暗双模式并支持源码切换与灯箱缩放。
    - **交互式 HTML 实验台（```` ```interactive ```` + `./assets/<topic>-lab.html`）**：需要单步播放、状态演进、多场景切换、参数滑块或节点双向联动的动态算法/系统机制演示（如前缀树建树、调度状态机、权重公式推演）。
-2. **静态配图归档（截图、动图或自绘 SVG）**：
+3. **静态配图归档（截图、动图或自绘 SVG）**：
    - 将图片放入对应栏目的 `content/<pillar>/assets/` 目录，重命名为 ASCII 小写短横线格式：`<topic>-<diagram>.{svg,webp}`（禁止保留 `image.png`、`Pasted image ...`、空格或中文文件名）。
    - 自绘 **SVG** 必须带有不透明浅色背景底板（如 `#FAF9F5` / `#FFFFFF`）与显式 `viewBox` + `width`/`height`，体积建议 `< 80 KB`（`> 100 KB` 巡检警告，避免冗余编辑器元数据）；截图/Profiler 优先压缩为 **WebP**（建议 `< 200 KB`，严禁提交多 MB 原始截图）。
    - **动图规范**：复杂算法推演优先做交互式 HTML；确需循环动图时优先压成 **动画 WebP（`< 150 KB`）**，避免新增超过 `200 KB` 的 `.gif`。
@@ -55,10 +58,10 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
      ```markdown
      ![图注说明文字](./assets/<topic>-<diagram>.svg)
      ```
-3. **Mermaid 图表写法**：
+4. **Mermaid 图表写法**：
    - 统一使用标准围栏 ```` ```mermaid ````（兼顾 GitHub / Obsidian 兼容）；如需图注，在块内首行添加 `%% caption: 图注文字`（本站自动渲染为 `<figcaption>`，亦兼容 ```` ```mermaid title="图注文字" ````）。
-   - 节点文本含括号 `()`、方括号 `[]`、冒号 `:` 等特殊符号时用双引号包裹（如 `A["BaseEnvironment (ABC)"]`）；避免在节点标签中写 `<br/>` 以外的原始 HTML 标签，并控制单图密度。
-4. **交互式 HTML 实验台归档与写法**：
+   - 节点文本含括号 `()`、方括号 `[]`、冒号 `:` 等特殊符号时用双引号包裹（如 `A["BaseEnvironment (ABC)"]`）；避免在节点标签中写 `<br/>` 以外的原始 HTML 标签（建议完全不使用原始 HTML 标签），并控制单图密度。
+5. **交互式 HTML 实验台归档与写法**：
    - 将完全自包含的原生 HTML/CSS/JS 单文件归档至 `content/<pillar>/assets/<topic>-lab.html`（ASCII 小写短横线命名，零外部 CDN 脚本/字体强依赖，目标 `< 120 KB`，超过 `200 KB` 警告，超过 `400 KB` 阻断）。
    - 同时适配 `:root`（Warm Alabaster 浅色）与 `html[data-theme="dark"]`（Warm Charcoal 暗色），监听父页面 `{ type: 'syscraft-theme', theme }` 消息并通过 `ResizeObserver` 上报 `{ type: 'syscraft-resize', id: window.__SYSCRAFT_FRAME_ID__, height }`；布局需兼顾正文窄栏（~`700px`）与全屏弹窗（`94vw`）。
    - 完成脱敏排查：确保源码中不含任何内部项目名、私有仓库路径或敏感标识。
@@ -95,6 +98,7 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
 2. **正文排版检查**：
    - 正文**移除 `# H1`**，章节从 `##` 和 `###` 起步（供右侧 TOC 提取）。
    - 代码块标明已支持语言（`python`/`cpp`/`cuda`/`bash`/`typescript`/`json`/`yaml`/`text`），按需附加 `title="filename"`。
+   - **架构与流程配图覆盖核查**：逐一复核文中涉及系统架构、执行流程、状态机或并发时序的 `##` / `###` 小节，确认均已配备 Mermaid 或共享 SVG 图解（无纯文字+代码块干讲流程的缺口）。
    - 若正文需要展示核心抽象、组件关系或调用时序，使用标准 ```` ```mermaid ````（`classDiagram` / `sequenceDiagram` / `flowchart`，首行可选 `%% caption: ...`），确认特殊符号节点已加双引号且不含原始 `<div>`/`<span>`/`<script>` 标签。
    - 若正文嵌入交互式 HTML 实验台，使用标准 ```` ```interactive title="..." height="..." ```` 围栏指向 `./assets/<topic>-lab.html`，确认体积合规、零外部强依赖且已完成脱敏。
    - 检查行内/块级 KaTeX 公式（`$...$` / `$$...$$`），避免普通正文里成对出现未转义的货币 `$`。
