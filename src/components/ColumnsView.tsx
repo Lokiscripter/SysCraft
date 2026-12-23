@@ -126,7 +126,7 @@ export function ColumnsView({
   };
 
   return (
-    <div className="docs-shell view-enter">
+    <div className="docs-shell">
       <div className="docs-mobile-bar">
         <button
           type="button"
@@ -163,7 +163,7 @@ export function ColumnsView({
           onSelectKeyword={onSelectKeyword}
         />
 
-        <div className="docs-main">
+        <div className="docs-main view-enter">
           <header className="docs-columns-header">
             <h1 className="page-title">{isEn ? 'Columns' : '系统专栏'}</h1>
 

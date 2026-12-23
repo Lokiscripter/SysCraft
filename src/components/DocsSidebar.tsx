@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronRight, X } from './Icons';
 import { PILLARS, type PillarId } from '../data/brand';
 import {
@@ -7,7 +7,55 @@ import {
   getPostsForLocale,
   prefetchPost,
 } from '../data/posts';
-import { useLocale } from '../lib/i18n';
+import { useLocale, type Locale } from '../lib/i18n';
+
+// Persist sidebar scroll offsets and group collapse state across ColumnsView <-> ArticleReader remounts
+let persistedDesktopScrollTop: number | null = null;
+let persistedDrawerScrollTop: number | null = null;
+let persistedOpenGroups: Record<PillarId, boolean> | null = null;
+let preserveExactDesktopScroll = false;
+let preserveExactDrawerScroll = false;
+
+function buildInitialOpenGroups(
+  locale: Locale,
+  activeSlug: string | null,
+  activePillar: PillarId | null,
+): Record<PillarId, boolean> {
+  const base: Record<PillarId, boolean> = persistedOpenGroups
+    ? { ...persistedOpenGroups }
+    : PILLARS.reduce(
+        (acc, pillar) => {
+          acc[pillar.id] = getPostsByCategory(pillar.id, locale).length > 0;
+          return acc;
+        },
+        {} as Record<PillarId, boolean>,
+      );
+
+  if (activeSlug && activePillar && !base[activePillar]) {
+    base[activePillar] = true;
+  }
+  return base;
+}
+
+function revealActiveItemIfOutOfView(container: HTMLElement): number {
+  const activeBtn = container.querySelector<HTMLElement>('.sidebar-post-btn.is-active');
+  if (!activeBtn) return container.scrollTop;
+
+  const containerRect = container.getBoundingClientRect();
+  const btnRect = activeBtn.getBoundingClientRect();
+  const isVisible =
+    btnRect.top >= containerRect.top + 8 && btnRect.bottom <= containerRect.bottom - 8;
+
+  if (!isVisible) {
+    const targetScrollTop =
+      container.scrollTop +
+      (btnRect.top - containerRect.top) -
+      container.clientHeight / 2 +
+      btnRect.height / 2;
+    container.scrollTop = Math.max(0, Math.round(targetScrollTop));
+  }
+  return container.scrollTop;
+}
 
 interface DocsSidebarProps {
   activeSlug: string | null;
@@ -37,18 +85,93 @@ export function DocsSidebar({
   const allPosts = getPostsForLocale(locale);
   const allKeywords = getKeywordsForLocale(locale);
 
+  const sidebarRef = useRef<HTMLElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
+  const desktopKeepKeyRef = useRef<string | null | undefined>(undefined);
+  const desktopKeepValRef = useRef(false);
+  const drawerKeepKeyRef = useRef<string | undefined>(undefined);
+  const drawerKeepValRef = useRef(false);
+
   const [openGroups, setOpenGroups] = useState<Record<PillarId, boolean>>(() =>
-    PILLARS.reduce(
-      (acc, pillar) => {
-        acc[pillar.id] = getPostsByCategory(pillar.id, locale).length > 0;
-        return acc;
-      },
-      {} as Record<PillarId, boolean>,
-    ),
+    buildInitialOpenGroups(locale, activeSlug, activePillar),
   );
+
+  useEffect(() => {
+    persistedOpenGroups = openGroups;
+  }, [openGroups]);
+
+  // Restore desktop sidebar scroll synchronously before paint to prevent jump-to-top on navigation
+  useLayoutEffect(() => {
+    const aside = sidebarRef.current;
+    if (!aside || aside.clientHeight === 0) return;
+
+    if (persistedDesktopScrollTop !== null) {
+      aside.scrollTop = persistedDesktopScrollTop;
+    }
+
+    if (desktopKeepKeyRef.current !== activeSlug) {
+      desktopKeepKeyRef.current = activeSlug;
+      desktopKeepValRef.current = preserveExactDesktopScroll;
+      preserveExactDesktopScroll = false;
+    }
+
+    if (!desktopKeepValRef.current && activeSlug) {
+      persistedDesktopScrollTop = revealActiveItemIfOutOfView(aside);
+    }
+
+    return () => {
+      if (aside.clientHeight > 0) {
+        persistedDesktopScrollTop = aside.scrollTop;
+      }
+    };
+  }, [activeSlug]);
+
+  // Restore mobile drawer scroll synchronously when opening the drawer
+  useLayoutEffect(() => {
+    if (!mobileOpen) {
+      drawerKeepKeyRef.current = undefined;
+      return;
+    }
+    const drawer = drawerRef.current;
+    if (!drawer) return;
+
+    if (persistedDrawerScrollTop !== null) {
+      drawer.scrollTop = persistedDrawerScrollTop;
+    }
+
+    const drawerKey = `${activeSlug ?? ''}`;
+    if (drawerKeepKeyRef.current !== drawerKey) {
+      drawerKeepKeyRef.current = drawerKey;
+      drawerKeepValRef.current = preserveExactDrawerScroll;
+      preserveExactDrawerScroll = false;
+    }
+
+    if (!drawerKeepValRef.current && activeSlug) {
+      persistedDrawerScrollTop = revealActiveItemIfOutOfView(drawer);
+    }
+
+    return () => {
+      persistedDrawerScrollTop = drawer.scrollTop;
+    };
+  }, [mobileOpen, activeSlug]);
 
   const toggleGroup = (id: PillarId) => {
     setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const rememberScrollForRemount = (fromDrawer: boolean) => {
+    const aside = sidebarRef.current;
+    if (aside && aside.clientHeight > 0) {
+      persistedDesktopScrollTop = aside.scrollTop;
+      preserveExactDesktopScroll = true;
+    }
+    if (fromDrawer) {
+      const drawer = drawerRef.current;
+      if (drawer && drawer.clientHeight > 0) {
+        persistedDrawerScrollTop = drawer.scrollTop;
+        preserveExactDrawerScroll = true;
+      }
+    }
   };
 
   const renderTree = (closeOnSelect: boolean) => (
@@ -57,6 +180,9 @@ export function DocsSidebar({
         type="button"
         className={`sidebar-overview-link${isOverviewActive && !activeKeyword ? ' is-active' : ''}`}
         onClick={() => {
+          if (!isOverviewActive) {
+            rememberScrollForRemount(closeOnSelect);
+          }
           onSelectOverview();
           if (closeOnSelect) onCloseMobile();
         }}
@@ -110,6 +236,9 @@ export function DocsSidebar({
                               onPointerEnter={() => prefetchPost(post.slug, locale)}
                               onFocus={() => prefetchPost(post.slug, locale)}
                               onClick={() => {
+                                if (!isActive) {
+                                  rememberScrollForRemount(closeOnSelect);
+                                }
                                 onOpenPost(post.slug);
                                 if (closeOnSelect) onCloseMobile();
                               }}
@@ -147,6 +276,9 @@ export function DocsSidebar({
                 type="button"
                 className={`sidebar-type-btn${isSelected ? ' is-active' : ''}`}
                 onClick={() => {
+                  if (!isOverviewActive) {
+                    rememberScrollForRemount(closeOnSelect);
+                  }
                   onSelectKeyword(isSelected ? '' : item.name);
                   if (closeOnSelect) onCloseMobile();
                 }}
@@ -164,8 +296,12 @@ export function DocsSidebar({
   return (
     <>
       <aside
+        ref={sidebarRef}
         className="docs-sidebar"
         aria-label={isEn ? 'Columns navigation tree' : '专栏文章目录树'}
+        onScroll={(e) => {
+          persistedDesktopScrollTop = e.currentTarget.scrollTop;
+        }}
       >
         {renderTree(false)}
       </aside>
@@ -178,8 +314,12 @@ export function DocsSidebar({
             onClick={onCloseMobile}
           />
           <aside
+            ref={drawerRef}
             className="drawer-panel"
             aria-label={isEn ? 'Mobile navigation drawer' : '移动端文章目录抽屉'}
+            onScroll={(e) => {
+              persistedDrawerScrollTop = e.currentTarget.scrollTop;
+            }}
           >
             <div className="drawer-header">
               <span className="drawer-title">{isEn ? 'Contents' : '专栏目录'}</span>

@@ -880,7 +880,7 @@ export function ArticleReader({
         <div ref={progressRef} className="reading-progress-bar" />
       </div>
 
-      <div className="docs-shell view-enter">
+      <div className="docs-shell">
         <div className="docs-mobile-bar">
           <button
             type="button"
@@ -909,7 +909,7 @@ export function ArticleReader({
             }}
           />
 
-          <article className="docs-main">
+          <article className="docs-main view-enter">
             <nav className="docs-breadcrumb" aria-label={isEn ? 'Article breadcrumb' : '文章路径'}>
               <button type="button" onClick={onSelectOverview}>
                 {isEn ? 'Columns' : '专栏'}
