@@ -152,7 +152,7 @@
             <rect x="508" y="480" width="400" height="44" rx="6" fill="#faf9f5"/>
       <rect x="508" y="480" width="400" height="44" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.4" class="anim-pulse" fill-opacity="0.08"/>
       <text x="708" y="504" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Full Train-Infer Alignment (Trainer + Rollout)</text>
-      <text x="708" y="520" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Requires matched TP/EP/CP + dtype + MoE Routing (R3)</text>
+      <text x="708" y="520" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Matched TP/EP/CP + dtype + MoE gate (R3 if non-BI)</text>
 
       <!-- Arrow between the two bottom RL boxes -->
       <line x1="448" y1="502" x2="504" y2="502" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#vllm-sglang-batch-invariant-stack-arrow-accent)"/>

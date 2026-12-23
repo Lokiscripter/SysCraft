@@ -135,7 +135,7 @@
       <rect x="668" y="114" width="52" height="14" rx="2" fill="none" stroke="rgba(43,76,126,0.40)" stroke-width="0.8"/>
       <text x="694" y="124" fill="#2b4c7e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">SYSTEM</text>
       <text x="786" y="142" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">TP / EP / CP &amp; Routing Alignment</text>
-      <text x="786" y="158" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Unified kernels + TBIK + R3</text>
+      <text x="786" y="158" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Unified kernels + TBIK + MoE gate</text>
             <rect x="660" y="192" width="252" height="64" rx="6" fill="#faf9f5"/>
       <rect x="660" y="192" width="252" height="64" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.4" fill-opacity="0.08"/>
       <rect x="668" y="198" width="52" height="14" rx="2" fill="none" stroke="rgba(166,75,44,0.45)" stroke-width="0.8"/>

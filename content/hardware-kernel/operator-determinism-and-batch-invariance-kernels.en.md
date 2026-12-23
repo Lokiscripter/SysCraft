@@ -1,14 +1,14 @@
 ---
 title: "Operator Determinism and Batch-Invariant Kernels: From Floating-Point Reduction Order to vLLM, SGLang, and DeepSeek-V4"
-subtitle: "Tracing why temperature=0 still diverges under dynamic batching, analyzing RMSNorm, GEMM, Split-KV, and sliding-window block-union pitfalls, and comparing frontier serving and RL alignment stacks"
+subtitle: "Tracing why temperature=0 still diverges under dynamic batching, dissecting RMSNorm, GEMM, Split-KV, and sliding-window block-union pitfalls, and comparing serving stacks and RL alignment"
 keywords: ["Batch Invariance", "FlashAttention", "vLLM", "SGLang", "Train-Infer Consistency"]
-summary: "Even at temperature=0, LLM serving engines produce diverging completions under dynamic batching and prefix caching. This article formalizes operator determinism and batch invariance, dissects nine kernel-level root causes across RMSNorm, GEMM, Split-KV, and sliding-window block unions, and surveys production implementations in Thinking Machines Lab, vLLM, SGLang, DeepSeek-V4, and TBIK."
+summary: "Even at temperature=0, LLM serving engines produce diverging completions under dynamic batching and prefix caching. This article defines four numerical consistency tiers and nine kernel root causes, breaks down RMSNorm, GEMM, Split-KV, and sliding-window block-union drift, compares Thinking Machines Lab, vLLM, SGLang, DeepSeek-V4, and TBIK kernels, and clarifies the MoE routing boundary under bitwise RL alignment."
 sourceUpdated: "2026-12-23"
 ---
 
-Even with greedy decoding (`temperature = 0`), sending the exact same prompt repeatedly to an online LLM serving endpoint can yield diverging completions. Postmortems often attribute this behavior generically to GPU concurrency combined with floating-point non-associativity. That explanation captures only half of the mechanism: standard Transformer forward passes rarely rely on racy `atomicAdd` instructions, and most GPU operators remain bitwise reproducible run-to-run as long as the input tensors and batch shape stay identical.
+Even with greedy decoding (`temperature = 0`), sending the exact same prompt repeatedly to an online LLM serving endpoint can still yield diverging completions. Postmortems often blame GPU concurrency plus floating-point non-associativity. That misses the key step: standard Transformer forward passes rarely use racy `atomicAdd` instructions, and most GPU kernels are already bitwise reproducible run-to-run as long as the input tensors and batch shape stay identical.
 
-The immediate trigger that breaks `temperature = 0` in serving systems is the absence of **batch invariance**. Serving engines continuously vary batch sizes with incoming traffic, split long prompts via Chunked Prefill, and shorten query lengths when prefix caching (Automatic Prefix Caching, APC / RadixAttention) hits. Whenever tensor shapes, tile boundaries, or physical page-table layouts shift, high-throughput kernels dynamically switch core partitioning, reduction chunking, or summation templates. Under IEEE-754 non-associative rounding, the same logical token traverses a different reduction tree and suffers bitwise drift; once two competing candidates near `argmax` sit closer than the rounding perturbation, autoregressive generation forks onto a completely different trajectory.
+What breaks `temperature = 0` in serving systems is the lack of **batch invariance**. Online engines vary batch sizes with live traffic, split long prompts via Chunked Prefill, and shorten the active query length when prefix caching (Automatic Prefix Caching, APC / RadixAttention) hits. Whenever tensor shapes, tile boundaries, or physical page-table layouts shift, throughput-oriented kernels switch core partitioning, reduction chunking, or summation templates. Under IEEE-754 non-associative rounding, the same logical token runs through a different reduction tree and drifts at the bit level; once the logit gap between the top two candidates near `argmax` falls below that rounding error, autoregressive generation forks onto a different trajectory.
 
 > [!NOTE] Notation and Upstream Verification Baseline
 > Throughout this note, $B$ denotes batch size, $M$ denotes the number of active query tokens in a forward step, $K$ and $N$ denote the reduction and output dimensions of a matrix multiplication, $L_{\mathrm{kv}}$ denotes visible KV history length, and $B_r, B_c$ denote FlashAttention query and KV tile sizes.
@@ -19,11 +19,11 @@ The immediate trigger that breaks `temperature = 0` in serving systems is the ab
 
 ## 1. Symptoms and Formal Definitions: From Operator Precision to Bitwise Train-Inference Equality
 
-Before diagnosing numerical drift, engineering teams need clean boundaries between four distinct guarantees that are frequently conflated across unit tests, serving regressions, and reinforcement learning (RL) pipelines. Treating single-run determinism as sufficient for prefix-cached serving or distributed RL leaves critical sources of divergence undetected.
+Precision tests, serving regressions, and reinforcement learning (RL) train-inference alignment all reuse the word "determinism", but they enforce different constraints. Conflating those tiers leads to setups where single-kernel reproducibility tests pass while prefix-cached serving or distributed RL continues to drift.
 
 ### 1.1 Four Progressive Tiers and Acceptance Criteria
 
-For a single operator or an end-to-end model execution path on a given hardware target, numerical consistency forms a four-tier hierarchy:
+On a given hardware target, numerical consistency from a single kernel to a full training-serving stack breaks down into four tiers:
 
 ![Four progressive tiers of numerical consistency from operator precision and run-to-run determinism to batch invariance and full train-inference bitwise equality](./assets/determinism-batch-invariance-hierarchy.svg)
 
@@ -32,16 +32,16 @@ The comparison targets, preconditions, and acceptance criteria for each tier are
 | Tier | Definition | Comparison Target and Preconditions | Acceptance Criterion | Primary Failure Modes |
 | :--- | :--- | :--- | :--- | :--- |
 | Level 0 | **Numerical Precision** | Compare operator output against an FP32/FP64 golden reference for a given dtype, branch, and input range | Max absolute/relative error or cosine similarity within tolerance | Low-precision scaling overflow, missing Safe Softmax |
-| Level 1 | **Run-to-Run Determinism** | Execute the exact same path repeatedly with fixed input values, shape, initial state, and environment | All runs are **bitwise identical** (0 bit diff) | Non-deterministic `atomicAdd` races in backward passes |
+| Level 1 | **Run-to-Run Determinism** | Execute the exact same path repeatedly with fixed input values, shape, initial state, and environment | All runs are **bitwise identical** (0 bit diff) | Non-deterministic `atomicAdd` races in backward passes, unordered async reductions |
 | Level 2 | **Batch Invariance** | Vary batch size, sample slot order, chunking, query length under prefix cache, or KV page order while keeping per-token input values and mask semantics equivalent | Corresponding token outputs are **bitwise identical** | Dynamic Split-K / Split-KV, length-thresholded templates, block-union skipping |
-| Level 3 | **Train-Inference Consistency** | Compare rollout forward outputs against trainer forward outputs (especially `log_prob`) under identical weights and logical inputs | Corresponding logits and `log_prob` are bitwise identical ($\mathrm{KL} = 0$) | TP/EP/CP topology mismatch, diverging operator stacks, MoE routing flips |
+| Level 3 | **Train-Inference Consistency** | Compare rollout forward outputs against trainer forward outputs (especially `log_prob`) under identical weights and logical inputs | Corresponding logits and `log_prob` are bitwise identical ($\mathrm{KL} = 0$) | TP/EP/CP topology mismatch, diverging operator stacks or dtypes, unaligned MoE router/expert kernels |
 
 > [!IMPORTANT] Operator Contract vs. Whole-Stack Contract
-> Levels 1 and 2 are **operator-level contracts** that can be verified in isolation by unit tests. Level 3 is a **whole-stack system contract**: even when every individual kernel is batch-invariant, running the rollout engine and trainer with different parallel topologies (for example, FSDP at `TP = 1` vs. serving at `TP = 4`), different attention implementations, or unaligned MoE routing still introduces train-inference mismatch.
+> Levels 1 and 2 are **operator-level contracts** that can be verified in isolation by unit tests. Level 3 is a **whole-stack system contract**: even when every individual kernel is batch-invariant, running the rollout engine and trainer with different parallel topologies (for example, FSDP at `TP = 1` vs. serving at `TP = 4`), different attention implementations, or unaligned MoE router/expert kernels still introduces train-inference mismatch.
 
 ### 1.2 Seven Canonical Scenarios That Expose Batch Invariance
 
-In production serving and RL rollouts, the same logical token enters low-level kernels under seven recurring shape or layout perturbations:
+In online serving and RL rollouts, the same logical token enters low-level kernels under seven recurring shape or layout perturbations:
 
 | Scenario | Typical Invocation Perturbation | Comparison Target and Equivalence Precondition |
 | :--- | :--- | :--- |
@@ -53,12 +53,12 @@ In production serving and RL rollouts, the same logical token enters low-level k
 | **Context Parallelism (CP) Sharding** | Compare unsharded `CP = 1` against per-rank local KV slices under `CP = 4` | Align global token positions with identical visible KV content |
 | **Paged KV Physical Reordering** | Identical logical KV content mapped through ascending vs. reversed or shuffled `block_table` physical addresses | Verify that physical address order never alters logical KV accumulation order |
 
-Take Automatic Prefix Caching (APC) as a concrete example. Suppose a client submits the exact same prompt `A + B + C` twice, where prefix cache pages hold 128 tokens each, `A + B` fills an integer number of pages, and `C` is a partial trailing chunk:
+Take Automatic Prefix Caching (APC) as an example. Suppose prefix cache pages hold 128 tokens each, and a client submits the exact same prompt `A + B + C` twice, where `A + B` fills an integer number of pages and `C` is a partial trailing chunk:
 
 - **Call 1 (cache miss)**: The operator receives the full sequence `A + B + C` with query length $\operatorname{len}(A + B + C)$.
 - **Call 2 (cache hit on `A + B`)**: The engine reuses cached KV pages for `A + B` and passes only `C` as queries, reducing query length to $\operatorname{len}(C)$.
 
-Although every token in `C` sees the exact same historical KV entries, positional indices, and causal mask in both calls, the leading tensor dimension $M$ fed into Linear and Attention kernels changes drastically. Batch invariance requires the trailing $\operatorname{len}(C)$ outputs of Call 1 to match all $\operatorname{len}(C)$ outputs of Call 2 bit for bit.
+Every token in `C` sees the exact same historical KV entries, positional indices, and causal mask in both calls, yet the leading tensor dimension $M$ fed into Linear and Attention kernels drops by an order of magnitude. Batch invariance requires the trailing $\operatorname{len}(C)$ outputs of Call 1 to match all $\operatorname{len}(C)$ outputs of Call 2 bit for bit.
 
 ---
 
@@ -66,15 +66,15 @@ Although every token in `C` sees the exact same historical KV entries, positiona
 
 ### 2.1 IEEE-754 Rounding and a Minimal Reproducible Experiment
 
-IEEE-754 floating-point formats represent real values with finite significands (23 explicit mantissa bits in FP32, and only 7 in BF16). Every addition shifts the smaller operand's mantissa to align exponents and rounds the result, which breaks associativity:
+IEEE-754 floating-point formats store finite significands (23 explicit mantissa bits in FP32, and only 7 in BF16). Every addition shifts the smaller operand's mantissa to align exponents and rounds the result, breaking associativity:
 
 $$
 (a \oplus b) \oplus c \neq a \oplus (b \oplus c)
 $$
 
-where $\oplus$ denotes rounded floating-point addition. As a minimal numerical example in FP32, let $a = 10^{7}$, $b = -10^{7}$, and $c = 0.25$. Evaluating $(a \oplus b) \oplus c$ yields $0.25$, whereas $(a \oplus c) \oplus b$ rounds $c$ away during exponent alignment with $a$ and returns $0.0$.
+where $\oplus$ denotes rounded floating-point addition. As an FP32 example, let $a = 10^{7}$, $b = -10^{7}$, and $c = 0.25$. Evaluating $(a \oplus b) \oplus c$ returns $0.25$, whereas $(a \oplus c) \oplus b$ rounds $c$ completely away during exponent alignment with $a$ and returns $0.0$.
 
-In LLM inference, what turns this rounding property into visible token divergence is **shape-dependent reduction-tree switching**. The minimal PyTorch snippet below compares multiplying a single row (`M = 1`) against multiplying a full batch (`M = 2048`) and slicing row 0:
+In LLM forward passes, what turns this rounding property into visible token divergence is **shape-dependent reduction-tree switching**. The PyTorch snippet below multiplies a single row (`M = 1`, small-batch / GEMV regime) and compares it against row 0 of a full batch (`M = 2048`, large-GEMM regime):
 
 ```python title="repro_batch_invariance_mm.py"
 import torch
@@ -98,11 +98,11 @@ def check_mm_batch_invariance(device: str = "cuda", dtype: torch.dtype = torch.b
     return max_abs_diff
 ```
 
-Under standard CUDA / cuBLAS dispatch, `out_single` and `out_batched` compute the exact same mathematical dot products yet routinely report `bit_equal=False`, with BF16 max absolute differences reaching the $10^{-2}$ scale. Amplified across dozens of residual blocks, RMSNorm layers, and Softmax normalizations, that perturbation is large enough to flip the greedy `argmax` token.
+Under standard CUDA / cuBLAS dispatch, `out_single` and `out_batched` compute the same mathematical dot products yet routinely print `bit_equal=False`, with BF16 max absolute differences reaching $10^{-2}$. Amplified through dozens of residual blocks, RMSNorm layers, and Softmax normalizations, that perturbation is enough to flip the greedy `argmax` token.
 
 ### 2.2 A Three-Layer Taxonomy of Kernel Root Causes
 
-Every kernel-level batch invariance failure traces back to one shared root cause: **changes in input shape or physical memory layout alter tiling, template selection, or gather order, sending the same logical token through a different floating-point reduction tree**. The propagation path from serving scheduler to token flip follows a straightforward causal chain:
+Every single-operator batch-invariance failure comes down to the same mechanism: **a change in input shape or physical layout triggers different tiling, template dispatch, or gather order, pushing the same token through a different floating-point reduction tree**.
 
 ```mermaid
 %% caption: How dynamic batch shapes and page layouts rewrite kernel reduction trees and flip greedy decoding tokens
@@ -114,7 +114,7 @@ flowchart LR
     E --> F["Argmax Token Flip or RL log_prob Drift"]
 ```
 
-Breaking kernel implementations down into concrete audit checkpoints yields nine failure modes across three layers:
+At the kernel audit level, the triggers fall into nine concrete failure modes across three layers:
 
 | ID | Layer | Kernel Behavior | How Bitwise Equality Breaks |
 | :--- | :--- | :--- | :--- |
@@ -128,13 +128,13 @@ Breaking kernel implementations down into concrete audit checkpoints yields nine
 | **R8** | Algorithm and Templates | Heuristic GEMM/attention kernel dispatch switches templates by $(M, N, K)$ | Different templates use distinct instruction schedules and accumulation granularities |
 | **R9** | Gather and Addressing | Coalesced DMA/gather reorders paged KV loads by physical address | Non-ascending `block_table` entries invert logical KV traversal and summation order |
 
-Items R1–R8 stem from **shape-driven adaptive decisions**, whereas R9 stems from **runtime physical-address-driven memory optimizations**. Testing only fixed-sequence batch size sweeps will miss R6, R7, and R9; validation suites must explicitly cover prefix cache hits, tail-length thresholds, context parallelism, and non-monotonic page tables.
+Items R1–R8 stem from **shape-driven adaptive dispatch**, whereas R9 stems from **physical-address-driven gather coalescing**. Sweeping batch size at a fixed sequence length will miss R6, R7, and R9; test suites must explicitly cover prefix cache hits, tail-length thresholds, context parallelism, and non-monotonic page tables.
 
 ---
 
 ## 3. Core Operator Deep Dive: RMSNorm, GEMM, and Attention
 
-As Thinking Machines Lab highlighted in September 2025, only three operator families perform cross-element reductions along a standard LLM forward pass—**RMSNorm**, **matrix multiplication (GEMM / MatMul)**, and **Attention** (alongside distributed **All-Reduce / Reduce-Scatter** under tensor parallelism). Locking the reduction trees of these primitives to a batch-invariant topology makes the entire forward pass bitwise batch-invariant.
+As Thinking Machines Lab pointed out in September 2025, only three operator families perform cross-element reductions in a standard LLM forward pass: **RMSNorm**, **matrix multiplication (GEMM / MatMul)**, and **Attention** (plus **All-Reduce / Reduce-Scatter** under tensor parallelism). Locking the reduction trees of those primitives makes the entire forward pass bitwise batch-invariant.
 
 ### 3.1 RMSNorm and GEMM: From Dynamic Splitting to Fixed Reduction Order
 
@@ -148,21 +148,21 @@ $$
 \operatorname{RMS}(\mathbf{x}) = \sqrt{\frac{1}{D} \sum_{i=1}^{D} x_i^2 + \varepsilon}, \qquad \mathbf{y} = \frac{\mathbf{x}}{\operatorname{RMS}(\mathbf{x})} \odot \mathbf{w}
 $$
 
-- **Standard throughput strategy (batch-variant)**: At large batch sizes ($B \ge 256$), assigning one CTA per row saturates GPU SMs cleanly. At tiny decode batch sizes ($B \ll \text{SM count}$, e.g., $B = 4$ on a 132-SM H100), some kernels switch to **split-reduction**, dividing a single row across multiple CTAs and merging partial sums. The same token then follows two different summation trees at $B = 4$ vs. $B = 256$.
-- **Batch-invariant strategy**: Enforce **strict data-parallel row ownership (1 CTA per row)** with a fixed vector width and fixed intra-CTA FP32 reduction tree regardless of $B$. Because RMSNorm accounts for only a small fraction of end-to-end model latency, accepting lower SM occupancy at very small batch sizes carries minimal wall-clock cost.
+- **Default throughput strategy (batch-variant)**: At large batch sizes ($B \ge 256$), assigning one CTA per row saturates GPU SMs cleanly. At tiny decode batch sizes ($B \ll \text{SM count}$, e.g., $B = 4$ on a 132-SM H100), some kernels switch to **split-reduction**, splitting a single row across multiple CTAs and merging partial sums. The same row then follows two different summation trees at $B = 4$ vs. $B = 256$.
+- **Batch-invariant strategy**: Keep **strict data-parallel row ownership (1 CTA per row)** with a fixed vector width and fixed intra-CTA FP32 reduction tree regardless of $B$. Because RMSNorm represents only a small slice of end-to-end latency, giving up SM parallelism at tiny $B$ adds negligible wall-clock cost.
 
 **2. Batch-Invariant GEMM and Segmented Split-K**
 
-Matrix multiplication $C_{mn} = \sum_{k=1}^{K} A_{mk} B_{kn}$ dominates LLM compute and is the most frequent source of batch variance. Standard cuBLAS heuristics swap tile sizes $(B_M, B_N, B_K)$ as the active token count $M$ changes, and enable **Split-K** or **Stream-K** at small $M$ to keep SMs busy.
+Matrix multiplication $C_{mn} = \sum_{k=1}^{K} A_{mk} B_{kn}$ accounts for most LLM compute and is the most common source of batch variance. Standard cuBLAS heuristics change tile sizes $(B_M, B_N, B_K)$ as active token count $M$ varies, and turn on **Split-K** or **Stream-K** at small $M$ to parallelize across $K$.
 
-Two production-proven designs address this trade-off:
+Two engineering designs are widely used in practice:
 
-1. **Fixed-tile, no dynamic Split-K (baseline design)**: Thinking Machines Lab's `batch_invariant_ops` intercepts `torch.mm` / `torch.addmm` via `torch.Library` and dispatches fixed-tile Triton persistent kernels with a locked $B_K$ and static inner loop, trading roughly 20% throughput for strict batch invariance. DeepSeek-V4 replaces cuBLAS end-to-end with **DeepGEMM**, dropping Split-K in most layers while applying low-level scheduling optimizations to match or beat standard Split-K throughput.
-2. **Fixed-segment Split-K matching single-pass prefill (2026 high-throughput design)**: For tall-reduction decode projections such as `down_proj` and `o_proj`, disabling Split-K completely at small $M$ incurs severe wave quantization. To recover decode speed without breaking invariance, vLLM (PR `#75082`, `vllm/model_executor/determinism/batch_invariant.py` @ `a795f1ef`) and SGLang (`_segmented_matmul_kernel`) partition $K$ into a fixed static count of $S$ segments $\mathcal{K}_0, \dots, \mathcal{K}_{S-1}$ across both regimes:
-   - **Small-$M$ decode path**: Runs a two-pass Split-K kernel where parallel CTAs compute each segment's FP32 partial sum and a second pass sums segments strictly in order $s = 0, 1, \dots, S - 1$.
-   - **Large-$M$ prefill path**: Runs a single-pass persistent kernel with an explicit outer `for seg in range(S)` loop and local `seg_acc` accumulator, merging into `accumulator += seg_acc` in the exact same order $0 \dots S - 1$.
+1. **Fixed-tile, no dynamic Split-K (baseline design)**: Thinking Machines Lab's `batch_invariant_ops` intercepts `torch.mm` / `torch.addmm` via `torch.Library` and runs a fixed-tile Triton persistent kernel with a locked $B_K$ and static inner loop across all shapes, losing roughly 20% kernel throughput vs. cuBLAS. DeepSeek-V4 replaces cuBLAS end-to-end with **DeepGEMM**, dropping Split-K on primary paths and recovering speed through custom scheduling.
+2. **Fixed-segment Split-K matching single-pass prefill (2026 high-throughput design)**: For K-heavy, narrow-$N$ decode projections such as `down_proj` and `o_proj`, disabling Split-K at small $M$ leaves many SMs idle. vLLM PR `#75082` (`vllm/model_executor/determinism/batch_invariant.py` @ `a795f1ef`) and SGLang (`_segmented_matmul_kernel` / `_segment_reduce_kernel`) introduce **fixed-segment Split-K**, enabled selectively on tuned K-heavy shapes (other shapes keep `split_k = 1` to avoid holding a second accumulator during prefill). Regardless of $M$, $K$ is partitioned into a fixed count of $S$ equal segments $\mathcal{K}_0, \dots, \mathcal{K}_{S-1}$:
+   - **Small-$M$ decode path**: Two-pass Split-K where parallel CTAs compute each segment's FP32 partial sum and a second pass sums segments strictly in order $s = 0, 1, \dots, S - 1$ with no atomics.
+   - **Large-$M$ prefill path**: Single-pass persistent kernel with an explicit outer `for seg in range(S)` loop and local `seg_acc` accumulator, merging into `accumulator += seg_acc` in the exact same order $0 \dots S - 1$.
 
-The minimal Python skeleton below shows why both execution paths yield identical bits:
+The Python skeleton below illustrates why both paths match bit for bit:
 
 ```python title="segmented_split_k_equivalence.py"
 import torch
@@ -197,67 +197,67 @@ def decode_two_pass_split_k(a: torch.Tensor, b: torch.Tensor, segments: int) -> 
     return acc.to(a.dtype)
 ```
 
-Because `SEGMENTS` depends only on static weight dimensions $(N, K)$ rather than runtime batch size $M$, both decode and prefill enforce the exact same parenthesization:
+Because `SEGMENTS` depends only on static weight dimensions $(N, K)$ and never on runtime batch size $M$, decode and prefill follow the exact same parenthesization:
 
 $$
 C_{mn} = \left(\cdots\left(\left(P_0 \oplus P_1\right) \oplus P_2\right) \cdots \oplus P_{S-1}\right), \qquad P_s = \sum_{k \in \mathcal{K}_s} A_{mk} B_{kn}
 $$
 
-### 3.2 Attention Split-KV: Fixed Split-Count vs Fixed Split-Size
+### 3.2 Attention Split-KV: Split-Count Schemes vs Fixed Split-Size
 
-Attention introduces an additional layer of numerical sensitivity beyond GEMM because Online Softmax tracks a running row maximum $m$, normalization denominator $\ell$, and exponential rescaling factor $\alpha = e^{m_{\text{old}} - m_{\text{new}}}$ across KV tiles (see [Safe Softmax, Online Softmax, and FlashAttention Tiling](/post/online-softmax-flashattention-tiling-and-mask-nan) for the full derivation).
+Attention is harder to make batch-invariant than GEMM because Online Softmax updates a running row maximum $m$, normalization denominator $\ell$, and exponential rescale factor $\alpha = e^{m_{\text{old}} - m_{\text{new}}}$ across KV tiles (see [Safe Softmax, Online Softmax, and FlashAttention Tiling](/post/online-softmax-flashattention-tiling-and-mask-nan) for the full derivation).
 
-![Comparison of fixed split-count versus fixed split-size Split-KV attention and TBIK unified hierarchical binary tree reduction across TP sizes](./assets/batch-invariant-attention-fixed-split.svg)
+![Comparison of split-count versus fixed split-size Split-KV attention and TBIK unified hierarchical binary tree reduction across TP sizes](./assets/batch-invariant-attention-fixed-split.svg)
 
-During long-context decoding, batch and head dimensions alone leave many SMs idle, so FlashDecoding applies **Split-KV** to shard the KV sequence across multiple thread blocks and merges partial Log-Sum-Exp (LSE) states afterward:
+During long-context decoding, batch and head dimensions alone leave many SMs idle, so FlashDecoding uses **Split-KV** to shard the KV sequence across multiple thread blocks and merges partial Log-Sum-Exp (LSE) states afterward:
 
-- **Fixed Split-Count (batch-variant)**: Conventional FlashDecoding chooses the number of splits $S_{\mathrm{splits}}$ based on active batch size $B$ (for example, 16 splits at $B = 1$ vs. 2 splits at $B = 8$). The chunk length $\lceil L_{\mathrm{kv}} / S_{\mathrm{splits}} \rceil$ shifts with $B$, moving partial LSE merge boundaries and causing bitwise drift.
-- **Fixed Split-Size (batch-invariant)**: Thinking Machines Lab, vLLM, and SGLang instead lock each split to a **fixed KV chunk size** $C_{\mathrm{kv}}$ (e.g., 256 tokens per split). Regardless of whether $B = 1$ or $B = 64$, historical KV blocks always partition at identical absolute offsets and merge in fixed order.
-- **Dual-Kernel Decoding with DSMEM (DeepSeek-V4)**: Abandoning cross-SM Split-KV altogether exposes decoding to severe wave quantization on the final partially-filled SM wave. DeepSeek-V4 (Section 3.3) resolves this with a **dual-kernel decoding strategy**: a single-SM kernel processes full waves for peak throughput, while a multi-SM kernel accelerates the final partial wave using Hopper/Blackwell Thread Block Cluster **Distributed Shared Memory (DSMEM)** for fast cross-SM exchange—with its reduction path carefully engineered to match the single-SM accumulation order bit for bit, keeping decoding overhead negligible.
+- **Splitting by split-count (both dynamic and fixed split-count fail)**: Standard FlashDecoding and FlashInfer balanced scheduling pick the split count $S_{\mathrm{splits}}$ from active batch size $B$ (for example, 16 splits at $B = 1$ vs. 2 splits at $B = 8$), so chunk length $\lceil L_{\mathrm{kv}} / S_{\mathrm{splits}} \rceil$ shifts with $B$ and moves LSE merge boundaries. Even pinning $S_{\mathrm{splits}}$ to a constant (Fixed Split-Count, e.g., always 4 splits) is still insufficient: as Thinking Machines Lab illustrated, splitting a 1,000-token KV sequence into 4 even chunks produces four 250-token splits, so boundaries still move whenever visible length changes under Chunked Prefill or prefix caching and fail to match fixed-$B_c$ prefill tiles.
+- **Fixed Split-Size (batch-invariant)**: Thinking Machines Lab, vLLM, and SGLang lock each split to a **fixed KV chunk length** $C_{\mathrm{kv}}$ (e.g., 256 tokens per split, turning length 1,000 into `256 + 256 + 256 + 232`). Whether $B = 1$ or $B = 64$, and regardless of cached prefix length, historical KV always splits at identical absolute offsets and merges in fixed order.
+- **Dual-Kernel Decoding with DSMEM (DeepSeek-V4)**: Dropping cross-SM Split-KV altogether exposes decoding to wave quantization on the final partially-filled SM wave. DeepSeek-V4 (Section 3.3) solves this with a **dual-kernel decoding strategy**: full waves run on a single-SM kernel for throughput, while the final partial wave runs across multiple SMs using Hopper/Blackwell Thread Block Cluster **Distributed Shared Memory (DSMEM)** to exchange intermediates—with the multi-SM reduction order matched bit for bit to the single-SM kernel to keep tail-wave overhead low.
 
-When Prefix Caching (APC / RadixAttention) or Chunked Prefill is enabled, attention must attend over both cached historical KV pages and newly computed KV tokens. Processing cached and fresh KV in two separate loops can create unaligned tile boundaries relative to full prefill whenever the cached prefix length is not a multiple of $B_c$. The clean engineering pattern is to **write newly computed $K, V$ into the paged KV cache before launching the attention kernel**, so every invocation reads one unified KV timeline with identical tile offsets.
+When Prefix Caching (APC / RadixAttention) or Chunked Prefill is enabled, attention must read both cached historical KV pages and newly computed KV tokens. Running two separate loops over cached and fresh KV misaligns tile boundaries whenever the cached prefix length is not a multiple of $B_c$. The standard fix is to **write newly computed $K, V$ into the paged KV cache before launching attention**, so every call traverses one unified KV timeline with identical tile offsets.
 
 ### 3.3 Sliding-Window and Prefix-Cache Pitfalls: Block-Union Skipping, CP Offsets, and Page-Table Order
 
-Even after fixing Split-KV and locking core templates, production attention kernels harbor four subtle edge cases that still break bitwise equality. The most counterintuitive occurs when **Sliding-Window Attention (SWA)** interacts with **Automatic Prefix Caching (APC)**.
+Even after fixing Split-KV and locking core templates, four edge cases in production attention kernels can still cause bitwise divergence. The most counterintuitive arises when **Sliding-Window Attention (SWA)** combines with **Automatic Prefix Caching (APC)**.
 
 ![Step-by-step worked example showing how logical sliding window 1588 to 2099 iterates 3 KV blocks under q=256 prefill versus 2 KV blocks under q=1 APC prefix hit, causing bitwise divergence](./assets/sliding-window-block-union-divergence.svg)
 
-Consider a concrete worked example: total KV length $L_{\mathrm{kv}} = 2100$, sliding window size $512$ (so a query at logical position $p$ attends to $[p - 511, p]$), query tile size $B_r = 256$, and KV tile size $B_c = 512$. The KV timeline partitions into five fixed blocks:
+Consider a concrete example: total KV length $L_{\mathrm{kv}} = 2100$, sliding window size $512$ (so a query at logical position $p$ attends to $[p - 511, p]$), query tile size $B_r = 256$, and KV tile size $B_c = 512$. The KV timeline divides into five fixed blocks:
 
 - Block 0: $[0, 512)$; Block 1: $[512, 1024)$; Block 2: $[1024, 1536)$; Block 3: $[1536, 2048)$; Block 4: $[2048, 2100)$.
 
-Now track the exact same trailing token at logical position $p = 2099$, whose individual sliding window is $[2099 - 511, 2099] = [1588, 2099]$, across two calls:
+Track the trailing token at logical position $p = 2099$, whose individual sliding window is $[2099 - 511, 2099] = [1588, 2099]$, across two invocations:
 
 | Invocation | Query Tile Range | Tile Window Union | KV Block Containing Union Start | Skipped KV Blocks | Iterated KV Blocks | Block Iterations for Token 2099 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Call A (Full / Chunked Prefill, $q = 256$)** | $[1844, 2099]$ | $[1844 - 511, 2099] = [1333, 2099]$ | Block 2 $[1024, 1536)$ | Blocks 0, 1 | **Blocks 2, 3, 4** | **3 iterations** |
 | **Call B (APC Prefix Hit, $q = 1$)** | $[2099, 2099]$ | $[2099 - 511, 2099] = [1588, 2099]$ | Block 3 $[1536, 2048)$ | Blocks 0, 1, 2 | **Blocks 3, 4** | **2 iterations** |
 
-Although Token 2099 has the exact same logical mask $[1588, 2099]$ in both calls, Call A performs block-skipping at the query-tile union granularity $[1333, 2099]$, pulling Token 2099 into **Block 2** as well. This extra iteration breaks bitwise equality through two mechanisms:
+Token 2099 has the exact same logical mask $[1588, 2099]$ in both calls, yet Call A skips KV blocks at the query-tile union granularity $[1333, 2099]$, pulling Token 2099 through **Block 2** as well. That extra loop breaks bitwise equality in two ways:
 
-1. **Side effects on all-`-inf` masked blocks**: Every key in Block 2 is masked to $-\infty$ for Token 2099 and contributes zero mathematically. However, if the kernel applies per-block numerical compensation, initializes running maxima with finite sentinels (such as `-FLT_MAX` rather than exact $-\infty$), or executes an unconditional per-block rescale step, the 3-block loop accumulates an extra state perturbation (often around $10^{-6}$) that the 2-block loop never sees, yielding $O_A(2099) \neq O_B(2099)$. Fixing this requires disabling iteration-count-dependent per-block compensation and guaranteeing strict zero-side-effect handling on all-masked tiles (preserving $(m, \ell, O)$ verbatim; see [All-Masked NaN Guard Mechanics](/post/online-softmax-flashattention-tiling-and-mask-nan)).
-2. **Shifted reduction boundaries for neighboring tokens**: For query positions whose visible window straddles offset $1536$, or whenever chunking shifts the start of KV tiling, active keys are grouped across different Online Softmax steps, diverging through IEEE-754 non-associativity even in textbook Online Softmax.
+1. **Side effects on all-`-inf` masked blocks**: Every key in Block 2 is masked to $-\infty$ for Token 2099 and contributes zero mathematically. If the kernel applies per-block numerical compensation, initializes running maxima with finite sentinels (such as `-FLT_MAX` instead of exact $-\infty$), or runs an unconditional per-block rescale, the 3-block loop accumulates an extra $10^{-6}$-scale perturbation that the 2-block loop skips, yielding $O_A(2099) \neq O_B(2099)$. The fix is to disable iteration-count-dependent per-block compensation and ensure strict zero-side-effect handling on all-masked tiles (preserving $(m, \ell, O)$ verbatim; see [All-Masked NaN Guard Mechanics](/post/online-softmax-flashattention-tiling-and-mask-nan)).
+2. **Shifted reduction boundaries for neighboring tokens**: For queries whose visible window straddles offset $1536$, or when chunking shifts KV tiling start offsets, active keys fall into different Online Softmax iterations and diverge through IEEE-754 non-associativity even under textbook Online Softmax.
 
-Three additional attention-kernel pitfalls require explicit engineering guards:
+Three more attention edge cases need explicit guards in deployment:
 
-1. **Tail-length template switching in Softmax (R6)**: Low-level vector libraries often dispatch different ReduceSum templates across a length threshold—for example, `< 512` vs. `>= 512`. Comparing prompts of length `kv = 2047` and `kv = 2048` sends tail tiles of length 511 and 512 through two different summation algorithms, causing identical prefixes to diverge. Pinning the internal KV reduction tile size (e.g., to `256`) locks a single Softmax reduction template across all sequence lengths.
-2. **Context Parallelism (CP) local KV start-offset shift (R1/R2)**: Under `CP = 4` on a $16384$-token sequence, Rank 1 owns global queries $[4096, 8192)$. With a backward window of $2047$ tokens, communication-saving implementations slice local KV to $[2049, 8192)$. If the attention kernel begins $B_c = 512$ tiling at local index `0` (global `2049`), every KV block boundary (`2049, 2561, ...`) shifts by 1 token relative to `CP = 1` (`2048, 2560, ...`). Both model and kernel must cooperate: pad the local KV start left to the nearest global $B_c$ boundary (`2048`), mask the padded token, and pass the aligned global offset.
-3. **Coalesced DMA reordering on non-ascending page tables (R9)**: To cut memory copy instructions, some paged attention kernels coalesce two adjacent logical KV pages into a single strided load starting from `min(addr1, addr2)`. Because hardware strided copies require `srcStride >= 0`, whenever `block_table` assigns a higher physical address to page 1 than page 2 (`addr1 > addr2`), the coalesced copy loads page 2 ahead of page 1 in on-chip memory, reversing the KV accumulation order and creating sporadic $\sim 10^{-3}$ drift purely from allocator history. Under batch-invariant mode, detect `addr1 > addr2` and fall back to two separate loads in logical order.
+1. **Tail-length template switching in Softmax (R6)**: Vector libraries often dispatch different ReduceSum templates across a length threshold—for example, `< 512` vs. `>= 512`. Prompts of length `kv = 2047` and `kv = 2048` send tail tiles of 511 and 512 through different summation algorithms, causing identical prefixes to diverge. Pinning the internal KV reduction tile size (e.g., to `256`) locks a single template across all sequence lengths.
+2. **Context Parallelism (CP) local KV start-offset shift (R1/R2)**: Under `CP = 4` on a $16384$-token sequence, Rank 1 owns global queries $[4096, 8192)$. With a backward window of $2047$ tokens, communication-saving implementations slice local KV to $[2049, 8192)$. Starting $B_c = 512$ tiling at local index `0` (global `2049`) shifts every block boundary (`2049, 2561, ...`) by 1 token relative to `CP = 1` (`2048, 2560, ...`). Both model and kernel must cooperate: pad local KV left to the nearest global $B_c$ boundary (`2048`), mask the padded token, and pass the aligned global offset.
+3. **Coalesced DMA reordering on non-ascending page tables (R9)**: To reduce copy instructions, some paged attention kernels coalesce two adjacent logical KV pages into one strided load starting from `min(addr1, addr2)`. Because hardware strided copies require `srcStride >= 0`, whenever `block_table` places page 1 at a higher physical address than page 2 (`addr1 > addr2`), the coalesced copy loads page 2 ahead of page 1, reversing KV accumulation order and creating sporadic $\sim 10^{-3}$ drift purely from allocator history. Under batch-invariant mode, detect `addr1 > addr2` and fall back to two separate loads in logical order.
 
 ---
 
-## 4. Frontier Frameworks and Lab Designs: Thinking Machines Lab, vLLM, SGLang, DeepSeek-V4, and TBIK
+## 4. Mainstream Frameworks and Kernel Libraries: Thinking Machines Lab, vLLM, SGLang, DeepSeek-V4, and TBIK
 
-Between late 2025 and late 2026, batch invariance evolved from a research prototype into a first-class feature across open-source inference engines and frontier model infrastructure.
+From late 2025 through late 2026, vLLM, SGLang, DeepSeek-V4, and TBIK each shipped batch-invariant kernel designs tailored to their hardware targets and parallelism stacks.
 
 ### 4.1 Thinking Machines Lab and the vLLM / SGLang Serving Stacks
 
 ![End-to-end deterministic serving stacks comparing vLLM VLLM_BATCH_INVARIANT=1 and SGLang --enable-deterministic-inference feeding on-policy RL loops](./assets/vllm-sglang-batch-invariant-stack.svg)
 
-Thinking Machines Lab released `batch_invariant_ops` (`f22b1fbe`) in September 2025, using `torch.Library` to intercept `torch.mm`, `torch.addmm`, `torch.log_softmax`, and `torch.mean` with batch-invariant Triton kernels—collapsing 18 distinct completions across 1,000 concurrent vLLM trials down to 1 unique output.
+Thinking Machines Lab released `batch_invariant_ops` (`f22b1fbe`) in September 2025, using `torch.Library` to intercept `torch.mm`, `torch.addmm`, `torch.log_softmax`, and `torch.mean` with batch-invariant Triton kernels. In their vLLM proof of concept (`Qwen3-235B-A22B-Instruct-2507`, `temperature = 0`, 1,000 completions of 1,000 tokens each), default kernels produced **80** distinct completions (first diverging at token 103), whereas batch-invariant kernels collapsed all 1,000 runs to **1** unique output.
 
-Both vLLM and SGLang subsequently integrated native batch-invariant execution across CUDA Graphs, quantization, MoE layers, distributed collectives, and heterogeneous accelerators:
+vLLM and SGLang subsequently integrated native batch-invariant execution across CUDA Graphs, quantization, MoE layers, distributed collectives, and multiple accelerator backends:
 
 | Dimension | Thinking Machines Lab (`batch_invariant_ops`) | vLLM (`VLLM_BATCH_INVARIANT=1`) | SGLang (`--enable-deterministic-inference`) |
 | :--- | :--- | :--- | :--- |
@@ -269,7 +269,7 @@ Both vLLM and SGLang subsequently integrated native batch-invariant execution ac
 | **Distributed TP Collectives** | Single-GPU focus | Custom All-Reduce with fixed rank summation order and fixed chunks (disables FlashInfer/AITER/QuickReduce AR; requires 16-byte multiple sizes) + `reduce_scatter_batch_invariant` (All-to-All + fixed-order FP32 sum) | Custom deterministic All-Reduce (e.g., AMD `deterministic_all_reduce.hip`) and deterministic Reduce-Scatter |
 | **Sampling & RL Alignment** | Greedy decoding demo | Autoregressive, speculative, and prompt `logprobs` computed from contiguous FP32 logits (`log_softmax(logits.float())`) bit-for-bit aligned with RL trainers; companion `vllm-project/zero-mismatch-rl` | Deterministic non-greedy sampling (`temperature > 0`) via per-request `sampling_seed` (default `42`) for reproducible GRPO groups; integrated with Slime / Miles |
 
-The commands below show standard launch and verification workflows for both engines:
+Standard launch and verification commands for both engines:
 
 ```bash title="launch_and_verify_batch_invariant.sh"
 # 1. vLLM: launch batch-invariant server (set VLLM_USE_BREAKABLE_CUDAGRAPH=0 to isolate graph capture)
@@ -289,7 +289,7 @@ python3 -m sglang.test.test_deterministic --test-mode radix_cache
 
 ### 4.2 DeepSeek-V4 Deterministic Kernel Libraries and Atomic-Free Backwards
 
-Section 3.3 of the DeepSeek-V4 technical report (`arXiv:2606.19348`) treats high-performance batch-invariant and deterministic kernels as foundational infrastructure shared across pre-training, post-training, and serving. Rather than patching inference forward passes alone, DeepSeek-V4 addresses both **forward batch-invariance overhead** and **backward concurrency non-determinism**:
+Section 3.3 of the DeepSeek-V4 technical report (`arXiv:2606.19348`) builds a shared batch-invariant and deterministic kernel library across pre-training, post-training, and serving, addressing both **forward batch-invariance overhead** and **backward concurrency non-determinism**:
 
 ```mermaid
 %% caption: DeepSeek-V4 forward dual-kernel wave routing and backward atomic-free buffer reduction paths
@@ -309,20 +309,20 @@ flowchart TD
     end
 ```
 
-Built atop TileLang (combining host codegen to lower launch latency with SMT-solver-assisted formal integer analysis for exact tiling and layout transformations), DeepSeek-V4 enforces end-to-end determinism across four mechanisms:
+Built on TileLang (combining host codegen to lower launch latency with SMT-solver-assisted formal integer analysis for exact tiling and address transforms), DeepSeek-V4 covers four concrete mechanisms:
 
-1. **Dual-Kernel Bitwise Decoding (Attention Forward)**: Full waves run on a single-SM sequence kernel for high throughput, while the final partially-filled wave runs across multiple SMs using Thread Block Cluster DSMEM, engineered to match the exact accumulation order of the single-SM path.
-2. **DeepGEMM Replacing cuBLAS**: Eliminates cuBLAS heuristic tile switching and default Split-K end-to-end, using custom scheduling optimizations so non-Split-K matmuls match or surpass Split-K throughput in primary shapes.
-3. **Atomic-Free Sparse Attention and MoE Backwards**: Conventional sparse-attention backward uses `atomicAdd` into shared KV gradient buffers, and distributed MoE backward suffers slot-negotiation races when multiple SMs from different ranks write concurrently into a receiver buffer. DeepSeek-V4 replaces these with per-SM accumulation buffers plus deterministic global summation for attention backward, and within-rank token-order pre-processing plus cross-rank buffer isolation for EP MoE backward.
-4. **Two-Pass Deterministic Split-K for Narrow Projections**: For narrow-output projections (output width 24) where tiny batches require Split-K to avoid severe under-utilization, each split writes to an isolated output slice and a follow-up kernel reduces the slices in fixed deterministic order.
+1. **Dual-Kernel Bitwise Decoding (Attention Forward)**: Full waves run on a single-SM sequence kernel for throughput, while the final partial wave runs across multiple SMs using Thread Block Cluster DSMEM with the exact same accumulation order as the single-SM path.
+2. **DeepGEMM Replacing cuBLAS**: Drops cuBLAS heuristic dispatch and default Split-K end-to-end, using custom scheduling so non-Split-K matmuls match or surpass Split-K throughput on primary shapes.
+3. **Atomic-Free Sparse Attention and MoE Backwards**: Conventional sparse-attention backward uses `atomicAdd` into shared KV gradient buffers, and distributed MoE backward hits write-order races when multiple SMs from different ranks write concurrently to a receiver buffer. DeepSeek-V4 replaces these with per-SM accumulation buffers plus deterministic global summation for attention backward, and within-rank token-order pre-processing plus cross-rank buffer isolation for EP MoE backward.
+4. **Two-Pass Deterministic Split-K for Narrow Projections**: For narrow-output projections (output width 24) where small batches need Split-K to avoid severe SM idling, each split writes to an isolated slice and a follow-up kernel sums those slices in fixed order.
 
 ### 4.3 Aligning Across Tensor Parallel Sizes: TBIK Hierarchical Binary Tree Reduction
 
-Even when every operator is batch-invariant at a fixed Tensor Parallel (TP) degree, RL clusters face an inherent parallelism mismatch: **rollout engines typically run with multi-GPU TP (`TP = 4` in vLLM) to cut decoding latency, whereas training engines commonly run FSDP at `TP = 1`**.
+Even when every operator is batch-invariant at a fixed Tensor Parallel (TP) degree, RL clusters commonly run mismatched parallel layouts: **rollout engines use multi-GPU TP (`TP = 4` in vLLM) to cut decoding latency, while training engines often run FSDP at `TP = 1`**.
 
-Under tensor parallelism, row-parallel layers (`o_proj` and `down_proj`) shard the reduction dimension $K$ across ranks, compute local partial matmuls, and merge them via collective All-Reduce. At `TP = 1`, the full $K$ dimension accumulates on one GPU; at `TP = 4`, four GPUs sum $K / 4$ slices locally before merging via Ring or Tree All-Reduce. Those two reduction topologies parenthesize the sum differently and diverge bit for bit.
+Under tensor parallelism, row-parallel layers (`o_proj` and `down_proj`) shard the reduction dimension $K$ across ranks, compute local partial matmuls, and sum them via All-Reduce. At `TP = 1`, the full $K$ dimension accumulates on one GPU; at `TP = 4`, four GPUs sum $K / 4$ slices locally before merging via Ring or Tree All-Reduce. Because those parenthesizations differ, outputs diverge bit for bit.
 
-**TBIK (Tree-Based Invariant Kernels, `arXiv:2511.17826`, ICML 2026)** closes this TP gap directly (illustrated in the bottom panel of Figure 4 above):
+**TBIK (Tree-Based Invariant Kernels, `arXiv:2511.17826`, ICML 2026)** aligns reduction order across TP sizes (shown in the lower panel of the Section 3.2 diagram):
 
 - **Unified Hierarchical Binary Tree Contract**: Partition the $K$ dimension of row-parallel layers into fixed leaf tiles (e.g., $B_K = 256$) and enforce the **exact same balanced binary tree reduction topology** both inside each GPU and across GPUs via custom Tree All-Reduce—always combining partials as $(P_0 \oplus P_1) \oplus (P_2 \oplus P_3)$ regardless of whether `TP = 1`, `2`, or `4`.
 - **Hopper `wgmma` Acceleration**: Integrated into vLLM and FSDP (`VLLM_BATCH_INVARIANT=1 VLLM_TP_INVARIANT=1`), TBIK achieves `0.000000%` probability divergence across `tp = 1` and `tp = 4`. In May 2026, [`nanomaoli/llm_reproducibility`](https://github.com/nanomaoli/llm_reproducibility) (`09ed20f0`) added a warp-specialized Hopper (`sm_90a`) CUDA `wgmma` backend—2 consumer warpgroups running `wgmma` overlapped with 1 producer warpgroup running `cp.async` via CUTLASS `PipelineAsync` mbarriers under the identical FP32-group + BF16 balanced-tree contract—lifting H100 matmul throughput from $175\text{–}178\text{ TFLOP/s}$ (Triton) to **$293\text{–}371\text{ TFLOP/s}$** ($1.65\times\text{–}2.11\times$ speedup).
@@ -333,30 +333,32 @@ Under tensor parallelism, row-parallel layers (`o_proj` and `down_proj`) shard t
 
 ### 5.1 Why Batch Invariance Alone Is Not Enough for RL Train-Inference Alignment
 
-In on-policy RL algorithms such as GRPO, PPO, and on-policy distillation, even slight floating-point drift between rollout sampling probabilities $\pi_{\text{rollout}}$ and trainer-recomputed probabilities $\pi_{\text{train}}$ silently turns on-policy updates into off-policy updates (for importance-ratio drift and clipping mechanics, see [RL Importance Ratio and GRPO Variants Consistency](/post/rl-importance-ratio-grpo-variants-consistency)).
+In GRPO, PPO, and on-policy distillation, even small floating-point drift between rollout probabilities $\pi_{\text{rollout}}$ and trainer-recomputed probabilities $\pi_{\text{train}}$ quietly turns an on-policy update into an implicit off-policy update (for importance-ratio drift and clipping mechanics, see [RL Importance Ratio and GRPO Variants Consistency](/post/rl-importance-ratio-grpo-variants-consistency)).
 
-Enabling batch-invariant kernels eliminates serving-side `log_prob` jitter caused by concurrent traffic, Chunked Prefill, and prefix caching (see [SGLang RadixAttention KV Cache](/post/sglang-radix-kv-cache)). Reaching **Level 3 bitwise train-inference equality**, however, requires closing four additional system gaps:
+Enabling batch-invariant kernels removes serving-side `log_prob` jitter caused by concurrent load, Chunked Prefill, and prefix caching (see [SGLang RadixAttention KV Cache](/post/sglang-radix-kv-cache)). Reaching **Level 3 bitwise train-inference equality**, however, requires closing four additional gaps:
 
 1. **Parallel Topology Alignment**: Either match TP/EP/CP degrees between rollout and trainer (with global KV block alignment for CP slices), or adopt TBIK on row-parallel layers so `TP > 1` rollouts match `TP = 1` FSDP trainers bitwise.
 2. **Unified Forward Kernels and Mathematical Formulations**: Trainer forward and inference prefill/decode paths must execute equivalent attention implementations and projection formulations (avoiding mismatches such as unabsorbed multi-head projections in training vs. weight-absorbed projections in inference).
 3. **Log-Softmax Precision and Layout Alignment**: As vLLM enforces, sampler `logprobs` should be computed from contiguous FP32 logits via `log_softmax(logits.float())`, matching the trainer's loss computation verbatim.
-4. **MoE Routing Stability**: In Mixture-of-Experts models, $10^{-4}$-level perturbations at router gates can flip discrete Top-$k$ expert selections and cause sharp `log_prob` spikes. Production RL stacks pair batch invariance with **Rollout Routing Replay (R2 / R3)** (see [MoE RL Routing Replay R2 and R3](/post/moe-rl-routing-replay-r2-r3)), and SGLang exposes `--rl-on-policy-target` to keep the Triton MoE runner aligned with Triton-based trainers.
+4. **MoE Router and Expert Kernel Alignment (and the Bitwise vs. R3 Boundary)**: In Mixture-of-Experts models, $10^{-4}$-level perturbations at router gates can flip discrete Top-$k$ expert selections and trigger `log_prob` spikes, so two regimes should be separated clearly:
+   - **End-to-end bitwise alignment achieved (including router gate GEMM and Top-$k$ / expert kernels)**: On identical weights, upstream activations and router logits already match bit for bit, so the trainer selects essentially the same experts as the rollout engine. **In practice, Rollout Routing Replay (R3) does not need to be enabled here**—avoiding the overhead of recording, transferring, and replaying `rollout_routed_experts` as well as R3's constraints around prefix caching and partial-rollout preemption in some stacks.
+   - **Full bitwise alignment not yet in place** (e.g., batch invariance enabled only on the serving side, FP8/FP4 quantized rollouts paired with BF16 training, or unaligned router / MoE runners): Small numerical drift can still flip boundary experts, and **Rollout Routing Replay (R3)** remains a practical fallback (see [MoE RL Routing Replay R2 and R3](/post/moe-rl-routing-replay-r2-r3)). Separately, routing drift caused by weights actually changing across multi-step off-policy updates ($\theta \neq \theta_{\mathrm{old}}$) is a policy-staleness issue addressed by **Vanilla Routing Replay (R2)**, orthogonal to same-weight operator alignment. SGLang's `--rl-on-policy-target` serves the kernel-alignment side: under `--moe-runner-backend auto`, it keeps the Triton MoE runner active so rollout numerics match Triton-based trainers instead of switching to a diverging FlashInfer runner.
 
 ### 5.2 Measured Throughput Trade-Offs and Staged Rollout Guidance
 
-Restricting dynamic Split-K, pinning reduction tile boundaries, and removing atomic concurrency trades **adaptive hardware scheduling freedom** for **a fixed numerical reduction tree**. Publicly verified benchmarks trace how rapidly that cost has narrowed:
+Disabling dynamic Split-K, pinning reduction tiles, and removing atomic concurrency trade hardware scheduling flexibility for a fixed reduction tree. Public benchmarks quantify that cost directly:
 
-- **Initial reference prototype (Thinking Machines Lab, Sept 2025)**: Fixed-tile Triton matmul without Split-K introduced roughly **~20%** kernel throughput overhead relative to standard cuBLAS heuristics.
-- **Production serving engines (SGLang LMSYS benchmark, Sept 2025)**: Early minimal deterministic prototypes saw ~61.5% slowdown; combining optimized FlashInfer / FA3 batch-invariant backends with CUDA Graphs (delivering up to $2.8\times$ speedup over the minimal baseline) brought end-to-end latency overhead down to **25%–45%** (average **34.35%**). RL frameworks like Slime and Miles offset this rollout cost by scaling disaggregated rollout worker pools independently.
-- **Hardware-co-designed kernels (2026 wave)**: vLLM's fixed-segment Split-K (PR `#75082`), SGLang's SM100+ FlashInfer batch-invariant BF16/MXFP8/MoE kernels, TBIK's Hopper `wgmma` backend ($1.65\times\text{–}2.11\times$ over Triton), and DeepSeek-V4's Dual-Kernel DSMEM decoding are pushing deterministic overhead close to default high-throughput kernels.
+- **Initial reference prototype (Thinking Machines Lab, Sept 2025)**: Fixed-tile Triton matmul lost roughly **~20%** kernel throughput vs. cuBLAS. On single-GPU `Qwen3-8B` vLLM serving (1,000 sequences, 90–110 output tokens), wall-clock time rose from 26 s (default vLLM) to 55 s (unoptimized deterministic vLLM), then dropped to 42 s with an improved attention kernel (**61.5%** end-to-end slowdown).
+- **Production serving engines (SGLang LMSYS benchmark, Sept 2025)**: On `Qwen3-8B` (`TP = 1`, H200) with `--enable-deterministic-inference`, combining optimized FlashInfer / FA3 batch-invariant backends with CUDA Graphs (which yielded $\ge 2.79\times$, roughly $2.8\times$, speedup over deterministic mode without CUDA Graphs) brought end-to-end slowdown down from TML's 61.5% to **25%–45%** (average **34.35%**). RL frameworks such as Slime and Miles absorb this rollout cost by scaling disaggregated rollout worker pools independently.
+- **Hardware-co-designed kernels (2026 improvements)**: vLLM PR `#75082` fixed-segment Split-K improves small-batch decode TPOT on K-heavy layers (e.g., Gemma-4-12B concurrency-1 TPOT dropping from 13.83 ms to 13.40 ms), SGLang adds SM100+ FlashInfer batch-invariant BF16/MXFP8/MoE kernels, TBIK's Hopper `wgmma` backend runs $1.65\times\text{–}2.11\times$ faster than Triton, and DeepSeek-V4's single-SM + multi-SM DSMEM dual-kernel design cuts final-wave decoding overhead.
 
 ![Throughput overhead spectrum across consistency tiers and staged rollout decision checklist for production chat, evaluation QA, and on-policy RL workloads](./assets/batch-invariance-tradeoff-and-rollout-checklist.svg)
 
-Rather than turning full-stack determinism on blindly everywhere, teams should stage adoption by workload and enforce a five-point regression checklist:
+Because workloads vary widely in determinism sensitivity, staging adoption by scenario is more practical than turning full determinism on everywhere:
 
-1. **High-Throughput Production Chat (BI Off by Default)**: Retain dynamic Split-K/Split-KV for maximum tokens/s and minimum TTFT/TPOT; enable batch invariance selectively on canary, audit, or compliance-sensitive traffic.
+1. **High-Throughput Production Chat (BI Off by Default)**: Keep dynamic Split-K/Split-KV for maximum tokens/s and lowest TTFT/TPOT; turn on batch invariance selectively for canary debugging, audits, or compliance-sensitive traffic.
 2. **Evaluations, Agentic Benchmarks, and Framework QA (Level 2 Batch Invariance)**: Enable `VLLM_BATCH_INVARIANT=1` or `--enable-deterministic-inference`, pin `sampling_seed` with a Radix-Cache-compatible backend (`fa3` / `triton`), and gate CI on `Unique samples == 1`.
-3. **On-Policy RL and Precision Debugging (Level 3 Full Alignment)**: Enable batch-invariant kernels across both rollout and trainer, align TP/CP (or deploy TBIK), enforce contiguous FP32 `log_softmax`, add Routing Replay for MoE models, and monitor $|\log \pi_{\text{rollout}} - \log \pi_{\text{train}}|$ continuously.
+3. **On-Policy RL and Precision Debugging (Level 3 Full Alignment)**: Enable batch-invariant kernels across both rollout and trainer, align TP/CP (or deploy TBIK), enforce contiguous FP32 `log_softmax`, and align MoE router and expert kernels; once full bitwise alignment holds, R3 can remain off, keeping R3 as a fallback only when quantization gaps or unaligned kernels remain, while continuously monitoring $|\log \pi_{\text{rollout}} - \log \pi_{\text{train}}|$.
 
 **Five-Point Verification Gate for New and Existing Operators**:
 
@@ -370,9 +372,9 @@ Rather than turning full-stack determinism on blindly everywhere, teams should s
 
 ## References
 
-1. Horace He and Thinking Machines Lab. **[Defeating Nondeterminism in LLM Inference](https://thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference/)**. Thinking Machines Lab Blog, September 10, 2025; companion repository [`thinking-machines-lab/batch_invariant_ops`](https://github.com/thinking-machines-lab/batch_invariant_ops) (`main` @ `f22b1fbe`, 2025-11-04). — Identifies lack of batch invariance as the true root cause of `temperature=0` nondeterminism and introduces batch-invariant RMSNorm, MatMul, and fixed split-size Attention kernels.
+1. Horace He and Thinking Machines Lab. **[Defeating Nondeterminism in LLM Inference](https://thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference/)**. Thinking Machines Lab Blog, September 10, 2025; companion repository [`thinking-machines-lab/batch_invariant_ops`](https://github.com/thinking-machines-lab/batch_invariant_ops) (`main` @ `f22b1fbe`, 2025-11-04). — Identifies lack of batch invariance as the root cause of `temperature=0` nondeterminism, introduces batch-invariant RMSNorm, MatMul, and fixed split-size Attention, and reports the 1,000-trial Qwen3-235B experiment (80 unique completions collapsed to 1).
 2. vLLM Contributors. **[Batch Invariance Documentation & Determinism Kernels (`vllm-project/vllm`)](https://github.com/vllm-project/vllm/blob/bb010d53/docs/features/batch_invariance.md)** (`docs/features/batch_invariance.md` @ `bb010d53`, 2026-12-17; `vllm/model_executor/determinism/batch_invariant.py` @ `a795f1ef`, 2026-12-18; tracking issue [#27433](https://github.com/vllm-project/vllm/issues/27433)). — Primary source for `VLLM_BATCH_INVARIANT=1` hardware support, Breakable CUDA Graphs, fixed-segment Split-K (PR `#75082`), fixed-order All-Reduce/Reduce-Scatter, and contiguous FP32 `log_softmax` sampler alignment.
 3. SGLang Team (LMSYS). **[Towards Deterministic Inference in SGLang and Reproducible RL Training](https://www.lmsys.org/blog/2025-09-22-sglang-deterministic/)**. LMSYS Blog, September 22, 2025; upstream documentation [`docs/docs/advanced_features/deterministic_inference.mdx`](https://github.com/sgl-project/sglang/blob/9d16b6be/docs/docs/advanced_features/deterministic_inference.mdx) and [`python/sglang/srt/batch_invariant_ops/`](https://github.com/sgl-project/sglang/tree/9d16b6be/python/sglang/srt/batch_invariant_ops) (`main` @ `9d16b6be`, 2026-12-22; tracking issue [#10278](https://github.com/sgl-project/sglang/issues/10278)). — Primary source for `--enable-deterministic-inference` backend and Radix Cache compatibility, FlashInfer batch-invariant BF16/MXFP8/MoE kernels, seeded non-greedy sampling, and throughput benchmarks.
 4. DeepSeek-AI. **[DeepSeek-V4: Towards Highly Efficient Million-Token Context Intelligence](https://arxiv.org/abs/2606.19348)**. arXiv:2606.19348, April 2026 (Section 3.3: *High-Performance Batch-Invariant and Deterministic Kernel Libraries*). — Primary source for dual-kernel Single-SM + Multi-SM Cluster DSMEM decoding, DeepGEMM replacing cuBLAS, and atomic-free deterministic backward buffer reductions.
 5. Ziyang Zhang, Xinheng Ding, Jiayi Yuan, Rixin Liu, Huizi Mao, Jiarong Xing, and Zirui Liu. **[Deterministic Inference across Tensor Parallel Sizes That Eliminates Training-Inference Mismatch](https://arxiv.org/abs/2511.17826)**. arXiv:2511.17826, November 2025 (ICML 2026); code repository [`nanomaoli/llm_reproducibility`](https://github.com/nanomaoli/llm_reproducibility) (`main` @ `09ed20f0`, 2026-05-29). — Introduces Tree-Based Invariant Kernels (TBIK) and the Hopper `wgmma` warp-specialized CUDA backend for bitwise equivalence across TP sizes between vLLM and FSDP.
-6. Jiayi Yuan, Hao Li, Xinheng Ding, Wenya Xie, Yu-Jhe Li, Wentian Zhao, Kun Wan, Jing Shi, Xia Hu, and Zirui Liu. **[Give Me FP32 or Give Me Death? Challenges and Solutions for Reproducible Reasoning](https://arxiv.org/abs/2506.09501)**. arXiv:2506.09501, June 2025 (NeurIPS 2025 Oral). — Empirical study quantifying how batch size and GPU count alter reasoning traces and benchmark scores via floating-point rounding order.
+6. Jiayi Yuan, Hao Li, Xinheng Ding, Wenya Xie, Yu-Jhe Li, Wentian Zhao, Kun Wan, Jing Shi, Xia Hu, and Zirui Liu. **[Understanding and Mitigating Numerical Sources of Nondeterminism in LLM Inference](https://arxiv.org/abs/2506.09501)** (v1 preprint title: *Give Me FP32 or Give Me Death? Challenges and Solutions for Reproducible Reasoning*). arXiv:2506.09501, June/October 2025 (NeurIPS 2025 Oral). — Empirical study quantifying how batch size, GPU count, and precision formats alter reasoning traces and benchmark scores via floating-point rounding order.

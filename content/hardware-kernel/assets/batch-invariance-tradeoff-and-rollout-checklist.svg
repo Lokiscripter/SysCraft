@@ -98,7 +98,7 @@
       <rect x="728" y="122" width="76" height="14" rx="2" fill="none" stroke="rgba(166,75,44,0.45)" stroke-width="0.8"/>
       <text x="766" y="132" fill="#a64b2c" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">ZERO DRIFT</text>
       <text x="818" y="166" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Full RL Alignment</text>
-      <text x="818" y="182" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">BI + TP/CP + MoE R3</text>
+      <text x="818" y="182" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">BI + TP/CP + MoE gate</text>
       <text x="818" y="200" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Train == Rollout bits</text>
 
       <!-- Bottom Zone: 3 Workload Cards (varied widths per editorial rhythm: 280 / 280 / 304) -->
@@ -134,7 +134,7 @@
       <text x="640" y="336" fill="#1f1e1c" font-size="12.5" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif">Full Train-Infer Alignment</text>
       <text x="640" y="358" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">- BI kernels on rollout+train</text>
       <text x="640" y="378" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">- Match TP/CP or use TBIK</text>
-      <text x="640" y="398" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">- FP32 log_softmax + MoE R3</text>
+      <text x="640" y="398" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">- FP32 log_softmax (R3 if non-BI)</text>
       <text x="640" y="418" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">- Align CP global KV offsets</text>
       <text x="640" y="454" fill="#a64b2c" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">GATE: |log_p_roll - log_p_tr| → 0</text>
 
