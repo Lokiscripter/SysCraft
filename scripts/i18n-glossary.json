@@ -27,7 +27,8 @@
     "负载均衡": "Load Balancing",
     "通信重叠": "Communication Overlap",
     "Kernel 融合": "Kernel Fusion",
-    "PD 分离": "Prefill-Decode Disaggregation"
+    "PD 分离": "Prefill-Decode Disaggregation",
+    "连续批处理": "Continuous Batching"
   },
   "terms": {
     "modelArchitecture": {
