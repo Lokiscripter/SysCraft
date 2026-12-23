@@ -135,7 +135,11 @@
       "锁页内存": "pinned memory",
       "异步传输": "asynchronous transfer",
       "数据冒险": "data hazard",
-      "激活卸载": "activation offloading"
+      "激活卸载": "activation offloading",
+      "低精度训练": "low-precision training",
+      "微缩放": "microscaling",
+      "随机舍入": "stochastic rounding",
+      "分组矩阵乘": "grouped GEMM"
     },
     "debugging": {
       "排障": "debugging",

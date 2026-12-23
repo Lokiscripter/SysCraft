@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" role="img" aria-labelledby="lowprec-hardware-selection-matrix-title lowprec-hardware-selection-matrix-desc" id="lowprec-hardware-selection-matrix-root">
+  <title id="lowprec-hardware-selection-matrix-title">Hardware Selection and Sensitive-Layer Precision Map</title>
+  <desc id="lowprec-hardware-selection-matrix-desc">Hardware selection matrix comparing Hopper Float8 and Blackwell MXFP8/NVFP4 recipes alongside a Transformer layer precision map indicating which layers remain in BF16 or FP32.</desc>
+  <defs>
+      <style>#lowprec-hardware-selection-matrix-root { color: #1f1e1c; font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; }
+      #lowprec-hardware-selection-matrix-root .diagram-wrap { overflow-x: auto;
+    max-width: 100%; }</style>
+    <marker id="lowprec-hardware-selection-matrix-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+    </marker>
+    <marker id="lowprec-hardware-selection-matrix-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+    </marker>
+    <marker id="lowprec-hardware-selection-matrix-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="520" rx="8" fill="#faf9f5"/>
+  <text x="32" y="28" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.16em">HARDWARE SELECTION &amp; PRECISION GUARDRAILS</text>
+  <text x="32" y="52" fill="#1f1e1c" font-size="20" font-weight="400" font-family="'Instrument Serif', Georgia, serif">Hopper vs. Blackwell Recipe Matrix and Sensitive-Layer Precision Map</text>
+  <line x1="32" y1="64" x2="928" y2="64" stroke="#d4cfc4" stroke-width="0.8"/>
+  <rect x="32" y="80" width="444" height="372" rx="8" fill="#1f1e1c" stroke="rgba(31,30,28,0.14)" stroke-width="0.8" fill-opacity="0.022"/>
+  <rect x="44" y="84" width="172" height="14" rx="2" fill="#faf9f5"/>
+  <text x="130" y="94" fill="#6b675e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.14em">HARDWARE &amp; RECIPE ROUTING</text>
+  <rect x="496" y="80" width="432" height="372" rx="8" fill="#1f1e1c" stroke="rgba(31,30,28,0.14)" stroke-width="0.8" fill-opacity="0.022"/>
+  <rect x="508" y="84" width="204" height="14" rx="2" fill="#faf9f5"/>
+  <text x="610" y="94" fill="#6b675e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.14em">TRANSFORMER LAYER PRECISION MAP</text>
+  <rect x="48" y="112" width="412" height="96" rx="6" fill="#faf9f5"/>
+  <rect x="48" y="112" width="412" height="96" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <rect x="60" y="122" width="112" height="14" rx="2" fill="#faf9f5" stroke="#4e4b45" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="116" y="132" fill="#4e4b45" font-size="7" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">HOPPER · SM89/SM90</text>
+  <text x="60" y="156" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif">torchao.float8 (Tensorwise / Rowwise)</text>
+  <text x="60" y="174" fill="#4e4b45" font-size="8.8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">tensorwise: fastest + FP8 FSDP2 all-gather</text>
+  <text x="60" y="190" fill="#4e4b45" font-size="8.8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">rowwise / gw_hp: higher stability (local K,N % 16)</text>
+  <rect x="48" y="224" width="412" height="96" rx="6" fill="#faf9f5"/>
+  <rect x="48" y="224" width="412" height="96" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+  <rect x="60" y="234" width="144" height="14" rx="2" fill="#faf9f5" stroke="#a64b2c" stroke-opacity="0.5" stroke-width="0.8"/>
+  <text x="132" y="244" fill="#a64b2c" font-size="7" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">BLACKWELL · DEFAULT</text>
+  <text x="60" y="268" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif">TorchTitan MXFP8 (Dense + MoE)</text>
+  <text x="60" y="286" fill="#4e4b45" font-size="8.8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">32×32 W + 1×32 act · up to 1.28x dense / 1.20x MoE</text>
+  <text x="60" y="302" fill="#a64b2c" font-size="8.8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">Requires SM100+, K/N % 32, head_dim % 32, F % 32</text>
+  <rect x="48" y="336" width="412" height="100" rx="6" fill="#faf9f5"/>
+  <rect x="48" y="336" width="412" height="100" rx="6" fill="#ffffff" stroke="#2b4c7e" stroke-width="1"/>
+  <rect x="60" y="346" width="156" height="14" rx="2" fill="#faf9f5" stroke="#2b4c7e" stroke-opacity="0.5" stroke-width="0.8"/>
+  <text x="138" y="356" fill="#2b4c7e" font-size="7" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">BLACKWELL · EXPERIMENTAL</text>
+  <text x="60" y="380" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif">TorchTitan NVFP4 + Mixed MXFP8/BF16</text>
+  <text x="60" y="398" fill="#4e4b45" font-size="8.8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">Dense: first ~85% layers NVFP4 + 15% BF16 tail</text>
+  <text x="60" y="414" fill="#4e4b45" font-size="8.8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">MoE: NVFP4 FFN/Experts + MXFP8 Attn (all % 128)</text>
+  <line x1="712" y1="160" x2="712" y2="170" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#lowprec-hardware-selection-matrix-arrow)"/>
+  <line x1="712" y1="240" x2="712" y2="250" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#lowprec-hardware-selection-matrix-arrow)"/>
+  <line x1="712" y1="308" x2="712" y2="318" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#lowprec-hardware-selection-matrix-arrow)"/>
+  <line x1="712" y1="376" x2="712" y2="386" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#lowprec-hardware-selection-matrix-arrow)"/>
+  <rect x="512" y="112" width="400" height="48" rx="6" fill="#faf9f5"/>
+  <rect x="512" y="112" width="400" height="48" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.07"/>
+  <rect x="524" y="120" width="64" height="14" rx="2" fill="#faf9f5" stroke="#2b4c7e" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="556" y="130" fill="#2b4c7e" font-size="7" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">HIGH PREC</text>
+  <text x="600" y="132" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif">Token Embedding &amp; Positional Enc</text>
+  <text x="600" y="150" fill="#4e4b45" font-size="8.8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">BF16 / FP32</text>
+  <rect x="512" y="172" width="400" height="68" rx="6" fill="#faf9f5"/>
+  <rect x="512" y="172" width="400" height="68" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+  <rect x="524" y="180" width="64" height="14" rx="2" fill="#faf9f5" stroke="#a64b2c" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="556" y="190" fill="#a64b2c" font-size="7" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">LOW PREC</text>
+  <text x="600" y="192" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif">Leading ~85% Transformer Blocks</text>
+  <text x="600" y="214" fill="#4e4b45" font-size="8.8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">Attn Proj (MXFP8) · FFN &amp; Experts (MXFP8/NVFP4)</text>
+  <rect x="512" y="252" width="400" height="56" rx="6" fill="#faf9f5"/>
+  <rect x="512" y="252" width="400" height="56" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.04"/>
+  <rect x="524" y="260" width="64" height="14" rx="2" fill="#faf9f5" stroke="#4e4b45" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="556" y="270" fill="#4e4b45" font-size="7" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">GUARDRAIL</text>
+  <text x="600" y="272" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif">RMSNorm · SDPA · MoE Router · Small Wk/Wv</text>
+  <text x="600" y="294" fill="#4e4b45" font-size="8.8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">BF16 / FP32 (sensitive or too small)</text>
+  <rect x="512" y="320" width="400" height="56" rx="6" fill="#faf9f5"/>
+  <rect x="512" y="320" width="400" height="56" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.07"/>
+  <rect x="524" y="328" width="64" height="14" rx="2" fill="#faf9f5" stroke="#2b4c7e" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="556" y="338" fill="#2b4c7e" font-size="7" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">NVFP4 TAIL</text>
+  <text x="600" y="340" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif">Final ~15% Decoder Blocks (NVFP4 Recipe)</text>
+  <text x="600" y="362" fill="#4e4b45" font-size="8.8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">BF16 via nvfp4_bf16_tail_fqns()</text>
+  <rect x="512" y="388" width="400" height="48" rx="6" fill="#faf9f5"/>
+  <rect x="512" y="388" width="400" height="48" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.07"/>
+  <rect x="524" y="396" width="64" height="14" rx="2" fill="#faf9f5" stroke="#2b4c7e" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="556" y="406" fill="#2b4c7e" font-size="7" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">HIGH PREC</text>
+  <text x="600" y="408" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif">LM Head &amp; Cross-Entropy Loss</text>
+  <text x="600" y="426" fill="#4e4b45" font-size="8.8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">BF16 / FP32 (never quantized)</text>
+  <line x1="32" y1="468" x2="928" y2="468" stroke="#d4cfc4" stroke-width="0.8"/>
+  <text x="32" y="486" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.14em">LEGEND</text>
+  <rect x="104" y="476" width="14" height="12" rx="2" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+  <text x="128" y="486" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">Primary low-precision compute</text>
+  <rect x="326" y="476" width="14" height="12" rx="2" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.07"/>
+  <text x="350" y="486" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">High-precision BF16/FP32 guardrails</text>
+  <rect x="584" y="476" width="14" height="12" rx="2" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.04"/>
+  <text x="608" y="486" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">Intra-block non-quantized ops</text>
+</svg>

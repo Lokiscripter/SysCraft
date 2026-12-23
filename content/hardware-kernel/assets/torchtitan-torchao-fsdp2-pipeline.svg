@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 580" width="960" height="580" role="img" aria-labelledby="torchtitan-torchao-fsdp2-pipeline-title torchtitan-torchao-fsdp2-pipeline-desc" id="torchtitan-torchao-fsdp2-pipeline-root">
+  <title id="torchtitan-torchao-fsdp2-pipeline-title">TorchTitan, TorchAO, and FSDP2 Quantized Lifecycle</title>
+  <desc id="torchtitan-torchao-fsdp2-pipeline-desc">Architecture showing config-time QuantizationTransform boundary between TorchTitan and TorchAO, contrasting TorchAO pre-all-gather Float8 with TorchTitan post-all-gather _ShardedFSDPTensor and _UnshardedFSDPTensor lifecycle.</desc>
+  <defs>
+      <style>#torchtitan-torchao-fsdp2-pipeline-root { color: #1f1e1c; font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; }
+      #torchtitan-torchao-fsdp2-pipeline-root .diagram-wrap { overflow-x: auto;
+    max-width: 100%; }</style>
+    <marker id="torchtitan-torchao-fsdp2-pipeline-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+    </marker>
+    <marker id="torchtitan-torchao-fsdp2-pipeline-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+    </marker>
+    <marker id="torchtitan-torchao-fsdp2-pipeline-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="580" rx="8" fill="#faf9f5"/>
+  <text x="32" y="28" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.16em">TORCHTITAN + TORCHAO + FSDP2 LIFECYCLE</text>
+  <text x="32" y="52" fill="#1f1e1c" font-size="20" font-weight="400" font-family="'Instrument Serif', Georgia, serif">Config-Time Transforms and Two FSDP2 Low-Precision All-Gather Architectures</text>
+  <line x1="32" y1="64" x2="928" y2="64" stroke="#d4cfc4" stroke-width="0.8"/>
+  <rect x="32" y="80" width="896" height="128" rx="8" fill="#1f1e1c" stroke="rgba(31,30,28,0.14)" stroke-width="0.8" fill-opacity="0.022"/>
+  <rect x="44" y="84" width="376" height="14" rx="2" fill="#faf9f5"/>
+  <text x="232" y="94" fill="#6b675e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.14em">STAGE 1: CONFIG-TIME TRANSFORM BOUNDARY (TORCHTITAN → TORCHAO)</text>
+  <rect x="32" y="224" width="344" height="280" rx="8" fill="#1f1e1c" stroke="rgba(31,30,28,0.14)" stroke-width="0.8" stroke-dasharray="5,4" fill-opacity="0.022"/>
+  <rect x="44" y="228" width="212" height="14" rx="2" fill="#faf9f5"/>
+  <text x="150" y="238" fill="#6b675e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.14em">PATH A: TORCHAO FLOAT8 TENSORWISE</text>
+  <rect x="396" y="224" width="532" height="280" rx="8" fill="#1f1e1c" stroke="rgba(31,30,28,0.14)" stroke-width="0.8" fill-opacity="0.022"/>
+  <rect x="408" y="228" width="296" height="14" rx="2" fill="#faf9f5"/>
+  <text x="556" y="238" fill="#6b675e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.14em">PATH B: TORCHTITAN _fsdp_tensor.py (MXFP8 / NVFP4)</text>
+  <line x1="276" y1="148" x2="350" y2="148" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#torchtitan-torchao-fsdp2-pipeline-arrow)"/>
+  <rect x="283" y="128" width="58" height="12" rx="2" fill="#faf9f5"/>
+  <text x="312" y="137" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">SWAP CFG</text>
+  <line x1="600" y1="148" x2="674" y2="148" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#torchtitan-torchao-fsdp2-pipeline-arrow)"/>
+  <rect x="615" y="128" width="42" height="12" rx="2" fill="#faf9f5"/>
+  <text x="636" y="137" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">BUILD</text>
+  <line x1="204" y1="316" x2="204" y2="342" stroke="#2b4c7e" stroke-width="1.2" marker-end="url(#torchtitan-torchao-fsdp2-pipeline-arrow-link)"/>
+  <rect x="212" y="322" width="88" height="12" rx="2" fill="#faf9f5"/>
+  <text x="256" y="331" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">CAST BEFORE AG</text>
+  <line x1="204" y1="406" x2="204" y2="430" stroke="#2b4c7e" stroke-width="1.2" marker-end="url(#torchtitan-torchao-fsdp2-pipeline-arrow-link)"/>
+  <rect x="212" y="412" width="60" height="12" rx="2" fill="#faf9f5"/>
+  <text x="242" y="421" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">0.5x COMM</text>
+  <line x1="564" y1="292" x2="614" y2="292" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#torchtitan-torchao-fsdp2-pipeline-arrow)"/>
+  <rect x="571" y="272" width="34" height="12" rx="2" fill="#faf9f5"/>
+  <text x="588" y="281" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">BF16</text>
+  <line x1="732" y1="292" x2="770" y2="292" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#torchtitan-torchao-fsdp2-pipeline-arrow-accent)"/>
+  <line x1="840" y1="340" x2="840" y2="390" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#torchtitan-torchao-fsdp2-pipeline-arrow-accent)"/>
+  <rect x="776" y="358" width="56" height="12" rx="2" fill="#faf9f5"/>
+  <text x="804" y="367" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">COMPUTE</text>
+  <path d="M 768,440 H 488 Q 480,440 480,432 V 342" fill="none" stroke="#4e4b45" stroke-width="1.1" stroke-dasharray="4,3" marker-end="url(#torchtitan-torchao-fsdp2-pipeline-arrow)"/>
+  <rect x="540" y="420" width="168" height="12" rx="2" fill="#faf9f5"/>
+  <text x="624" y="429" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">RAF=True: REFILL C IN PLACE</text>
+  <rect x="48" y="112" width="228" height="72" rx="6" fill="#faf9f5"/>
+  <rect x="48" y="112" width="228" height="72" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <rect x="56" y="120" width="84" height="14" rx="2" fill="#faf9f5" stroke="#4e4b45" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="98" y="130" fill="#4e4b45" font-size="7" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">MODEL CONFIG</text>
+  <text x="162" y="148" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" text-anchor="middle">Linear / GroupedLinear</text>
+  <text x="162" y="164" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">stock Config tree</text>
+  <rect x="352" y="112" width="248" height="72" rx="6" fill="#faf9f5"/>
+  <rect x="352" y="112" width="248" height="72" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+  <rect x="360" y="120" width="68" height="14" rx="2" fill="#faf9f5" stroke="#a64b2c" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="394" y="130" fill="#a64b2c" font-size="7" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">TRANSFORM</text>
+  <text x="476" y="148" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" text-anchor="middle">QuantizationTransform</text>
+  <text x="476" y="164" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">MXFP8 / NVFP4 + swap_dispatcher</text>
+  <rect x="676" y="112" width="236" height="72" rx="6" fill="#faf9f5"/>
+  <rect x="676" y="112" width="236" height="72" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.04"/>
+  <rect x="684" y="120" width="96" height="14" rx="2" fill="#faf9f5" stroke="#4e4b45" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="732" y="130" fill="#4e4b45" font-size="7" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">TORCHAO KERNELS</text>
+  <text x="794" y="148" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" text-anchor="middle">Quantized Module + Kernels</text>
+  <text x="794" y="164" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">F.scaled_mm · _scaled_grouped_mm</text>
+  <rect x="52" y="256" width="304" height="60" rx="6" fill="#faf9f5"/>
+  <rect x="52" y="256" width="304" height="60" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.07"/>
+  <rect x="60" y="264" width="68" height="14" rx="2" fill="#faf9f5" stroke="#2b4c7e" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="94" y="274" fill="#2b4c7e" font-size="7" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">POST-STEP</text>
+  <text x="204" y="292" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" text-anchor="middle">precompute_float8_dynamic_scale</text>
+  <text x="204" y="308" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">1 all-reduce(max) → FP32 tensor scale</text>
+  <rect x="52" y="344" width="304" height="62" rx="6" fill="#faf9f5"/>
+  <rect x="52" y="344" width="304" height="62" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.07"/>
+  <rect x="60" y="352" width="76" height="14" rx="2" fill="#faf9f5" stroke="#2b4c7e" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="98" y="362" fill="#2b4c7e" font-size="7" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">PRE-AG HOOK</text>
+  <text x="204" y="380" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" text-anchor="middle">FP8 All-Gather (1B/param)</text>
+  <text x="204" y="396" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">fsdp_pre_all_gather casts shard to E4M3</text>
+  <rect x="52" y="432" width="304" height="56" rx="6" fill="#faf9f5"/>
+  <rect x="52" y="432" width="304" height="56" rx="6" fill="#1f1e1c" stroke="#6b675e" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.02"/>
+  <rect x="60" y="440" width="44" height="14" rx="2" fill="#faf9f5" stroke="#6b675e" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="82" y="450" fill="#6b675e" font-size="7" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">LIMIT</text>
+  <text x="204" y="468" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" text-anchor="middle">Tensorwise Only</text>
+  <text x="204" y="484" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Requires global scale; no 32x32/RHT</text>
+  <rect x="412" y="252" width="152" height="88" rx="6" fill="#faf9f5"/>
+  <rect x="412" y="252" width="152" height="88" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.04"/>
+  <rect x="420" y="260" width="80" height="14" rx="2" fill="#faf9f5" stroke="#4e4b45" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="460" y="270" fill="#4e4b45" font-size="7" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">PERSISTENT S</text>
+  <text x="488" y="288" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" text-anchor="middle">_ShardedFSDPTensor</text>
+  <text x="488" y="304" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">FP32 master shard</text>
+  <text x="488" y="324" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">optim · ckpt · pad</text>
+  <rect x="616" y="256" width="116" height="72" rx="6" fill="#faf9f5"/>
+  <rect x="616" y="256" width="116" height="72" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <rect x="624" y="264" width="44" height="14" rx="2" fill="#faf9f5" stroke="#4e4b45" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="646" y="274" fill="#4e4b45" font-size="7" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">COMM</text>
+  <text x="674" y="292" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" text-anchor="middle">BF16 AG</text>
+  <text x="674" y="308" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">narrow pad rows</text>
+  <rect x="772" y="252" width="140" height="88" rx="6" fill="#faf9f5"/>
+  <rect x="772" y="252" width="140" height="88" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+  <rect x="780" y="260" width="76" height="14" rx="2" fill="#faf9f5" stroke="#a64b2c" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="818" y="270" fill="#a64b2c" font-size="7" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">TRANSIENT C</text>
+  <text x="842" y="288" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" text-anchor="middle">_UnshardedFSDP</text>
+  <text x="842" y="304" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">qdata + scales only</text>
+  <text x="842" y="324" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">frees BF16 AG buf</text>
+  <rect x="772" y="392" width="140" height="96" rx="6" fill="#faf9f5"/>
+  <rect x="772" y="392" width="140" height="96" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <rect x="780" y="400" width="56" height="14" rx="2" fill="#faf9f5" stroke="#4e4b45" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="808" y="410" fill="#4e4b45" font-size="7" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">RESHARD</text>
+  <text x="842" y="428" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" text-anchor="middle">Free Inner Storage</text>
+  <text x="842" y="444" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">keep C wrapper alive</text>
+  <text x="842" y="462" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">RAF=False: 1x/step</text>
+  <text x="842" y="476" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">RAF=True: 2x/step</text>
+  <line x1="32" y1="524" x2="928" y2="524" stroke="#d4cfc4" stroke-width="0.8"/>
+  <text x="32" y="542" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.14em">LEGEND</text>
+  <rect x="104" y="532" width="14" height="12" rx="2" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+  <text x="128" y="542" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">Transform &amp; transient C</text>
+  <rect x="290" y="532" width="14" height="12" rx="2" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.07"/>
+  <text x="314" y="542" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">TorchAO Float8 pre-AG</text>
+  <rect x="464" y="532" width="14" height="12" rx="2" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.04"/>
+  <text x="488" y="542" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">FP32 shard / kernels</text>
+  <line x1="632" y1="538" x2="650" y2="538" stroke="#4e4b45" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="656" y="542" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">RAF=True in-place refill</text>
+</svg>
