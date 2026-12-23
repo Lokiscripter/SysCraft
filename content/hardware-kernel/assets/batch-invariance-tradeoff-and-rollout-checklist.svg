@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 560" width="960" height="560"
+         style="min-width: 960px; display: block;"
+         role="img"
+         aria-labelledby="batch-invariance-tradeoff-and-rollout-checklist-title batch-invariance-tradeoff-and-rollout-checklist-desc"
+         xmlns="http://www.w3.org/2000/svg" id="batch-invariance-tradeoff-and-rollout-checklist-root">
+      <title id="batch-invariance-tradeoff-and-rollout-checklist-title">Throughput Overhead vs Consistency Trade-Off and Rollout Checklist</title>
+      <desc id="batch-invariance-tradeoff-and-rollout-checklist-desc">Engineering decision guide comparing default throughput mode, batch-invariant serving, Dual-Kernel/TBIK, and full RL train-inference alignment across workloads.</desc>
+      <defs>
+      <style>#batch-invariance-tradeoff-and-rollout-checklist-root { --paper: #faf9f5;
+      --paper-2: #f2efe7;
+      --ink: #1f1e1c;
+      --muted: #4e4b45;
+      --soft: #6b675e;
+      --rule: rgba(31, 30, 28, 0.12);
+      --rule-solid: #d4cfc4;
+      --accent: #a64b2c;
+      --accent-tint: rgba(166, 75, 44, 0.08);
+      --link: #2b4c7e;
+      --font-serif: 'Instrument Serif', Georgia, serif;
+      --font-sans: 'Geist', system-ui, -apple-system, sans-serif;
+      --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace; }
+      #batch-invariance-tradeoff-and-rollout-checklist-root { color: var(--ink); font-family: var(--font-sans); }
+      #batch-invariance-tradeoff-and-rollout-checklist-root .diagram-wrap { width: 100%;
+      overflow-x: auto; }
+      @keyframes batch-invariance-tradeoff-and-rollout-checklist-root-flowDash { from { stroke-dashoffset: 24; }
+      to { stroke-dashoffset: 0; } }
+      @keyframes batch-invariance-tradeoff-and-rollout-checklist-root-flowDashReverse { from { stroke-dashoffset: 0; }
+      to { stroke-dashoffset: 24; } }
+      @keyframes batch-invariance-tradeoff-and-rollout-checklist-root-pulseFocal { 0%, 100% { stroke-opacity: 1; }
+      50% { stroke-opacity: 0.45; } }
+      #batch-invariance-tradeoff-and-rollout-checklist-root .anim-flow { stroke-dasharray: 6 6;
+      animation: batch-invariance-tradeoff-and-rollout-checklist-root-flowDash 1.8s linear infinite; }
+      #batch-invariance-tradeoff-and-rollout-checklist-root .anim-flow-slow { stroke-dasharray: 5 7;
+      animation: batch-invariance-tradeoff-and-rollout-checklist-root-flowDash 2.6s linear infinite; }
+      #batch-invariance-tradeoff-and-rollout-checklist-root .anim-pulse { animation: batch-invariance-tradeoff-and-rollout-checklist-root-pulseFocal 3.2s ease-in-out infinite; }
+      @media (prefers-reduced-motion: reduce) {
+#batch-invariance-tradeoff-and-rollout-checklist-root .anim-flow, #batch-invariance-tradeoff-and-rollout-checklist-root .anim-flow-slow, #batch-invariance-tradeoff-and-rollout-checklist-root .anim-pulse { animation: none !important; }
+}
+      @media print {
+#batch-invariance-tradeoff-and-rollout-checklist-root .diagram-wrap { overflow-x: visible; }
+      #batch-invariance-tradeoff-and-rollout-checklist-root .anim-flow, #batch-invariance-tradeoff-and-rollout-checklist-root .anim-flow-slow, #batch-invariance-tradeoff-and-rollout-checklist-root .anim-pulse { animation: none !important; }
+}</style>
+        <marker id="batch-invariance-tradeoff-and-rollout-checklist-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+        </marker>
+        <marker id="batch-invariance-tradeoff-and-rollout-checklist-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+        </marker>
+        <marker id="batch-invariance-tradeoff-and-rollout-checklist-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+        </marker>
+      </defs>
+      <rect width="100%" height="100%" rx="8" fill="#faf9f5"/>
+
+      <!-- Header -->
+      <text x="32" y="34" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.16em">ENGINEERING TRADE-OFF &amp; DEPLOYMENT PLAYBOOK</text>
+      <text x="32" y="58" fill="#1f1e1c" font-size="18" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif">Throughput Overhead vs Consistency Guarantees Across Workloads</text>
+
+      <!-- Top Zone: 4-Stage Spectrum (Horizontal Pipeline) -->
+      <rect x="32" y="76" width="896" height="156" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+      <text x="48" y="96" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.14em">CONSISTENCY SPECTRUM (TYPICAL OVERHEAD VS DEFAULT HIGH-THROUGHPUT KERNELS)</text>
+
+      <!-- Connectors between top 4 cards (y=164) -->
+      <line x1="244" y1="164" x2="268" y2="164" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#batch-invariance-tradeoff-and-rollout-checklist-arrow)"/>
+      <line x1="468" y1="164" x2="492" y2="164" stroke="#2b4c7e" stroke-width="1.4" marker-end="url(#batch-invariance-tradeoff-and-rollout-checklist-arrow-link)"/>
+      <line x1="468" y1="164" x2="492" y2="164" stroke="#2b4c7e" stroke-width="1.4" class="anim-flow-slow" aria-hidden="true"/>
+      <line x1="692" y1="164" x2="716" y2="164" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#batch-invariance-tradeoff-and-rollout-checklist-arrow-accent)"/>
+      <line x1="692" y1="164" x2="716" y2="164" stroke="#a64b2c" stroke-width="1.4" class="anim-flow" aria-hidden="true"/>
+
+      <!-- 4 Spectrum Boxes (y=116, h=96, w=196 each: x=48, 272, 496, 720 -> ends at 916) -->
+            <rect x="48" y="116" width="196" height="96" rx="6" fill="#faf9f5"/>
+      <rect x="48" y="116" width="196" height="96" rx="6" fill="#f2efe7" stroke="#6b675e" stroke-width="1"/>
+      <rect x="56" y="122" width="84" height="14" rx="2" fill="none" stroke="rgba(107,103,94,0.35)" stroke-width="0.8"/>
+      <text x="98" y="132" fill="#6b675e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">0% OVERHEAD</text>
+      <text x="146" y="166" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Default Throughput</text>
+      <text x="146" y="182" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Dynamic Split-K/KV</text>
+      <text x="146" y="200" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Batch jitter on temp=0</text>
+
+            <rect x="272" y="116" width="196" height="96" rx="6" fill="#faf9f5"/>
+      <rect x="272" y="116" width="196" height="96" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="280" y="122" width="88" height="14" rx="2" fill="none" stroke="rgba(31,30,28,0.28)" stroke-width="0.8"/>
+      <text x="324" y="132" fill="#4e4b45" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">~20-35% COST</text>
+      <text x="370" y="166" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">vLLM / SGLang BI</text>
+      <text x="370" y="182" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Fixed tiles + Split-size</text>
+      <text x="370" y="200" fill="#4e4b45" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Bitwise batch-invariant</text>
+
+            <rect x="496" y="116" width="196" height="96" rx="6" fill="#faf9f5"/>
+      <rect x="496" y="116" width="196" height="96" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.06"/>
+      <rect x="504" y="122" width="88" height="14" rx="2" fill="none" stroke="rgba(43,76,126,0.40)" stroke-width="0.8"/>
+      <text x="548" y="132" fill="#2b4c7e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">LOW OVERHEAD</text>
+      <text x="594" y="166" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Dual-Kernel / TBIK</text>
+      <text x="594" y="182" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">DSMEM + wgmma tree</text>
+      <text x="594" y="200" fill="#2b4c7e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Closes wave &amp; TP gap</text>
+
+            <rect x="720" y="116" width="196" height="96" rx="6" fill="#faf9f5"/>
+      <rect x="720" y="116" width="196" height="96" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.4" class="anim-pulse" fill-opacity="0.08"/>
+      <rect x="728" y="122" width="76" height="14" rx="2" fill="none" stroke="rgba(166,75,44,0.45)" stroke-width="0.8"/>
+      <text x="766" y="132" fill="#a64b2c" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">ZERO DRIFT</text>
+      <text x="818" y="166" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Full RL Alignment</text>
+      <text x="818" y="182" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">BI + TP/CP + MoE R3</text>
+      <text x="818" y="200" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Train == Rollout bits</text>
+
+      <!-- Bottom Zone: 3 Workload Cards (varied widths per editorial rhythm: 280 / 280 / 304) -->
+      <rect x="32" y="252" width="896" height="236" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+      <text x="48" y="272" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.14em">ROLLOUT DECISION CHECKLIST BY WORKLOAD</text>
+
+      <!-- Card 1: Production Chat (x=48, w=272) -->
+      <rect x="48" y="288" width="272" height="184" rx="6" fill="#faf9f5" stroke="#d4cfc4" stroke-width="1"/>
+      <rect x="60" y="300" width="96" height="14" rx="2" fill="none" stroke="rgba(78,75,69,0.40)" stroke-width="0.8"/>
+      <text x="108" y="310" fill="#4e4b45" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">PRODUCTION CHAT</text>
+      <text x="60" y="336" fill="#1f1e1c" font-size="12.5" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif">Default Mode (BI Off)</text>
+      <text x="60" y="358" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">- Keep dynamic Split-K/KV</text>
+      <text x="60" y="378" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">- Max tokens/s &amp; low TTFT</text>
+      <text x="60" y="398" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">- Enable BI selectively on</text>
+      <text x="60" y="414" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">  canary / audit traffic</text>
+      <text x="60" y="454" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">GATE: throughput &amp; SLA</text>
+
+      <!-- Card 2: Eval & Regression QA (x=336, w=276) -->
+      <rect x="336" y="288" width="276" height="184" rx="6" fill="#ffffff" stroke="#2b4c7e" stroke-width="1"/>
+      <rect x="348" y="300" width="96" height="14" rx="2" fill="none" stroke="rgba(43,76,126,0.45)" stroke-width="0.8"/>
+      <text x="396" y="310" fill="#2b4c7e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">EVAL &amp; QA SUITE</text>
+      <text x="348" y="336" fill="#1f1e1c" font-size="12.5" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif">Batch-Invariant Serving</text>
+      <text x="348" y="358" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">- VLLM_BATCH_INVARIANT=1 or</text>
+      <text x="348" y="374" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">  --enable-deterministic</text>
+      <text x="348" y="394" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">- Pin sampling_seed + FA3</text>
+      <text x="348" y="414" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">- Test B=1 vs B=N &amp; APC hit</text>
+      <text x="348" y="454" fill="#2b4c7e" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">GATE: Unique samples == 1</text>
+
+      <!-- Card 3: On-Policy RL Rollout (x=628, w=284) -->
+      <rect x="628" y="288" width="284" height="184" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.06"/>
+      <rect x="640" y="300" width="108" height="14" rx="2" fill="none" stroke="rgba(166,75,44,0.50)" stroke-width="0.8"/>
+      <text x="694" y="310" fill="#a64b2c" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">ON-POLICY RL LOOP</text>
+      <text x="640" y="336" fill="#1f1e1c" font-size="12.5" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif">Full Train-Infer Alignment</text>
+      <text x="640" y="358" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">- BI kernels on rollout+train</text>
+      <text x="640" y="378" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">- Match TP/CP or use TBIK</text>
+      <text x="640" y="398" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">- FP32 log_softmax + MoE R3</text>
+      <text x="640" y="418" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">- Align CP global KV offsets</text>
+      <text x="640" y="454" fill="#a64b2c" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">GATE: |log_p_roll - log_p_tr| → 0</text>
+
+      <!-- Legend -->
+      <line x1="32" y1="508" x2="928" y2="508" stroke="rgba(31,30,28,0.12)" stroke-width="1"/>
+      <text x="32" y="528" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.14em">LEGEND</text>
+      <rect x="108" y="520" width="14" height="10" rx="2" fill="#f2efe7" stroke="#6b675e" stroke-width="1"/>
+      <text x="128" y="528" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">THROUGHPUT DEFAULT</text>
+      <rect x="280" y="520" width="14" height="10" rx="2" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.06"/>
+      <text x="300" y="528" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">BATCH-INVARIANT SERVING</text>
+      <rect x="488" y="520" width="14" height="10" rx="2" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+      <text x="508" y="528" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">FULL ON-POLICY RL ALIGNMENT</text>
+
+    </svg>

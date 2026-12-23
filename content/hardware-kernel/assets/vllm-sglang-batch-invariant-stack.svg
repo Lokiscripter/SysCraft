@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 608" width="960" height="608"
+         style="min-width: 960px; display: block;"
+         role="img"
+         aria-labelledby="vllm-sglang-batch-invariant-stack-title vllm-sglang-batch-invariant-stack-desc"
+         xmlns="http://www.w3.org/2000/svg" id="vllm-sglang-batch-invariant-stack-root">
+      <title id="vllm-sglang-batch-invariant-stack-title">End-to-End Batch-Invariant Serving Stack in vLLM and SGLang</title>
+      <desc id="vllm-sglang-batch-invariant-stack-desc">Side-by-side serving stack comparison of vLLM VLLM_BATCH_INVARIANT=1 and SGLang --enable-deterministic-inference feeding on-policy RL loops.</desc>
+      <defs>
+      <style>#vllm-sglang-batch-invariant-stack-root { --paper: #faf9f5;
+      --paper-2: #f2efe7;
+      --ink: #1f1e1c;
+      --muted: #4e4b45;
+      --soft: #6b675e;
+      --rule: rgba(31, 30, 28, 0.12);
+      --rule-solid: #d4cfc4;
+      --accent: #a64b2c;
+      --accent-tint: rgba(166, 75, 44, 0.08);
+      --link: #2b4c7e;
+      --font-serif: 'Instrument Serif', Georgia, serif;
+      --font-sans: 'Geist', system-ui, -apple-system, sans-serif;
+      --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace; }
+      #vllm-sglang-batch-invariant-stack-root { color: var(--ink); font-family: var(--font-sans); }
+      #vllm-sglang-batch-invariant-stack-root .diagram-wrap { width: 100%;
+      overflow-x: auto; }
+      @keyframes vllm-sglang-batch-invariant-stack-root-flowDash { from { stroke-dashoffset: 24; }
+      to { stroke-dashoffset: 0; } }
+      @keyframes vllm-sglang-batch-invariant-stack-root-flowDashReverse { from { stroke-dashoffset: 0; }
+      to { stroke-dashoffset: 24; } }
+      @keyframes vllm-sglang-batch-invariant-stack-root-pulseFocal { 0%, 100% { stroke-opacity: 1; }
+      50% { stroke-opacity: 0.45; } }
+      #vllm-sglang-batch-invariant-stack-root .anim-flow { stroke-dasharray: 6 6;
+      animation: vllm-sglang-batch-invariant-stack-root-flowDash 1.8s linear infinite; }
+      #vllm-sglang-batch-invariant-stack-root .anim-flow-slow { stroke-dasharray: 5 7;
+      animation: vllm-sglang-batch-invariant-stack-root-flowDash 2.6s linear infinite; }
+      #vllm-sglang-batch-invariant-stack-root .anim-pulse { animation: vllm-sglang-batch-invariant-stack-root-pulseFocal 3.2s ease-in-out infinite; }
+      @media (prefers-reduced-motion: reduce) {
+#vllm-sglang-batch-invariant-stack-root .anim-flow, #vllm-sglang-batch-invariant-stack-root .anim-flow-slow, #vllm-sglang-batch-invariant-stack-root .anim-pulse { animation: none !important; }
+}
+      @media print {
+#vllm-sglang-batch-invariant-stack-root .diagram-wrap { overflow-x: visible; }
+      #vllm-sglang-batch-invariant-stack-root .anim-flow, #vllm-sglang-batch-invariant-stack-root .anim-flow-slow, #vllm-sglang-batch-invariant-stack-root .anim-pulse { animation: none !important; }
+}</style>
+        <marker id="vllm-sglang-batch-invariant-stack-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+        </marker>
+        <marker id="vllm-sglang-batch-invariant-stack-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+        </marker>
+        <marker id="vllm-sglang-batch-invariant-stack-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+        </marker>
+      </defs>
+      <rect width="100%" height="100%" rx="8" fill="#faf9f5"/>
+
+      <!-- Header -->
+      <text x="32" y="34" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.16em">OPEN-SOURCE SERVING STACKS &amp; ON-POLICY RL INTEGRATION</text>
+      <text x="32" y="58" fill="#1f1e1c" font-size="18" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif">End-to-End Deterministic Pipelines in vLLM and SGLang</text>
+
+      <!-- Left Swimlane: vLLM -->
+      <rect x="32" y="76" width="440" height="352" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+      <text x="48" y="96" fill="#1f1e1c" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.14em">VLLM · VLLM_BATCH_INVARIANT=1</text>
+
+      <!-- Right Swimlane: SGLang -->
+      <rect x="488" y="76" width="440" height="352" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+      <text x="504" y="96" fill="#2b4c7e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.14em">SGLANG · --ENABLE-DETERMINISTIC-INFERENCE</text>
+
+      <!-- Bottom Shared Bus: RL Rollout + Trainer Alignment (centered eyebrow leaves x=252 & x=708 clear!) -->
+      <rect x="32" y="452" width="896" height="84" rx="8" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+      <text x="480" y="470" fill="#a64b2c" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.14em">ON-POLICY RL FEEDBACK LOOP (VERL / SLIME / MILES / TORCHTITAN)</text>
+
+      <!-- Connectors (painted before boxes) -->
+      <!-- Left lane vertical flow (x=252) -->
+      <line x1="252" y1="168" x2="252" y2="188" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#vllm-sglang-batch-invariant-stack-arrow)"/>
+      <line x1="252" y1="252" x2="252" y2="272" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#vllm-sglang-batch-invariant-stack-arrow)"/>
+      <line x1="252" y1="336" x2="252" y2="356" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#vllm-sglang-batch-invariant-stack-arrow)"/>
+      <!-- Left lane out to bottom RL bus -->
+      <line x1="252" y1="412" x2="252" y2="476" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#vllm-sglang-batch-invariant-stack-arrow-accent)"/>
+      <line x1="252" y1="412" x2="252" y2="476" stroke="#a64b2c" stroke-width="1.4" class="anim-flow" aria-hidden="true"/>
+
+      <!-- Right lane vertical flow (x=708) -->
+      <line x1="708" y1="168" x2="708" y2="188" stroke="#2b4c7e" stroke-width="1.2" marker-end="url(#vllm-sglang-batch-invariant-stack-arrow-link)"/>
+      <line x1="708" y1="252" x2="708" y2="272" stroke="#2b4c7e" stroke-width="1.2" marker-end="url(#vllm-sglang-batch-invariant-stack-arrow-link)"/>
+      <line x1="708" y1="336" x2="708" y2="356" stroke="#2b4c7e" stroke-width="1.2" marker-end="url(#vllm-sglang-batch-invariant-stack-arrow-link)"/>
+      <!-- Right lane out to bottom RL bus -->
+      <line x1="708" y1="412" x2="708" y2="476" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#vllm-sglang-batch-invariant-stack-arrow-accent)"/>
+      <line x1="708" y1="412" x2="708" y2="476" stroke="#a64b2c" stroke-width="1.4" class="anim-flow" aria-hidden="true"/>
+
+      <!-- Labels on RL entry arrows (side of vertical segments with 8px gap) -->
+      <rect x="260" y="428" width="100" height="14" rx="2" fill="#faf9f5"/>
+      <text x="310" y="438" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">FP32 LOGPROBS</text>
+      <rect x="716" y="428" width="108" height="14" rx="2" fill="#faf9f5"/>
+      <text x="770" y="438" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">SEEDED ROLLOUT</text>
+
+      <!-- Left Lane Boxes (vLLM) -->
+            <rect x="52" y="112" width="400" height="56" rx="6" fill="#faf9f5"/>
+      <rect x="52" y="112" width="400" height="56" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="60" y="118" width="72" height="14" rx="2" fill="none" stroke="rgba(31,30,28,0.28)" stroke-width="0.8"/>
+      <text x="96" y="128" fill="#4e4b45" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">SCHEDULER</text>
+      <text x="252" y="142" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Chunked Prefill + Prefix Cache + Breakable Graphs</text>
+      <text x="252" y="158" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">VLLM_USE_BREAKABLE_CUDAGRAPH=1</text>
+            <rect x="52" y="192" width="400" height="60" rx="6" fill="#faf9f5"/>
+      <rect x="52" y="192" width="400" height="60" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="60" y="198" width="56" height="14" rx="2" fill="none" stroke="rgba(31,30,28,0.28)" stroke-width="0.8"/>
+      <text x="88" y="208" fill="#4e4b45" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">KERNELS</text>
+      <text x="252" y="224" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Fixed-Tile / Segmented Split-K &amp; Humming Linear</text>
+      <text x="252" y="240" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Triton persistent + FA/Triton + LoRA 8-chunk</text>
+            <rect x="52" y="276" width="400" height="60" rx="6" fill="#faf9f5"/>
+      <rect x="52" y="276" width="400" height="60" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.04"/>
+      <rect x="60" y="282" width="84" height="14" rx="2" fill="none" stroke="rgba(78,75,69,0.35)" stroke-width="0.8"/>
+      <text x="102" y="292" fill="#4e4b45" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">DISTRIBUTED</text>
+      <text x="252" y="308" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Fixed-Order Custom All-Reduce &amp; Reduce-Scatter</text>
+      <text x="252" y="324" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">16B-aligned; disables FlashInfer/AITER AR</text>
+            <rect x="52" y="360" width="400" height="52" rx="6" fill="#faf9f5"/>
+      <rect x="52" y="360" width="400" height="52" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.4" fill-opacity="0.08"/>
+      <rect x="60" y="366" width="60" height="14" rx="2" fill="none" stroke="rgba(166,75,44,0.45)" stroke-width="0.8"/>
+      <text x="90" y="376" fill="#a64b2c" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">SAMPLER</text>
+      <text x="252" y="388" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Contiguous FP32 log_softmax(logits.float())</text>
+      <text x="252" y="404" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Bit-exact prompt, top-k &amp; speculative logprobs</text>
+
+      <!-- Right Lane Boxes (SGLang) -->
+            <rect x="508" y="112" width="400" height="56" rx="6" fill="#faf9f5"/>
+      <rect x="508" y="112" width="400" height="56" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.06"/>
+      <rect x="516" y="118" width="72" height="14" rx="2" fill="none" stroke="rgba(43,76,126,0.40)" stroke-width="0.8"/>
+      <text x="552" y="128" fill="#2b4c7e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">SCHEDULER</text>
+      <text x="708" y="142" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">RadixAttention Cache + Chunked Prefill + Graphs</text>
+      <text x="708" y="158" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Radix deterministic on FA3/FA4/Triton/Ascend</text>
+            <rect x="508" y="192" width="400" height="60" rx="6" fill="#faf9f5"/>
+      <rect x="508" y="192" width="400" height="60" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.06"/>
+      <rect x="516" y="198" width="68" height="14" rx="2" fill="none" stroke="rgba(43,76,126,0.40)" stroke-width="0.8"/>
+      <text x="550" y="208" fill="#2b4c7e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">ATTENTION</text>
+      <text x="708" y="224" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">FA3 / FA4 / Triton / FlashInfer / Ascend Backends</text>
+      <text x="708" y="240" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Fixed split-size KV; gfx950 aiter prefill/decode</text>
+            <rect x="508" y="276" width="400" height="60" rx="6" fill="#faf9f5"/>
+      <rect x="508" y="276" width="400" height="60" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="516" y="282" width="76" height="14" rx="2" fill="none" stroke="rgba(31,30,28,0.28)" stroke-width="0.8"/>
+      <text x="554" y="292" fill="#4e4b45" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">GEMM &amp; MOE</text>
+      <text x="708" y="308" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">FlashInfer BI BF16/MXFP8/MoE &amp; Segmented Triton</text>
+      <text x="708" y="324" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">SM100+ FlashInfer 0.7.4/0.7.7; --rl-on-policy-target</text>
+            <rect x="508" y="360" width="400" height="52" rx="6" fill="#faf9f5"/>
+      <rect x="508" y="360" width="400" height="52" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.06"/>
+      <rect x="516" y="366" width="60" height="14" rx="2" fill="none" stroke="rgba(43,76,126,0.40)" stroke-width="0.8"/>
+      <text x="546" y="376" fill="#2b4c7e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">SAMPLER</text>
+      <text x="708" y="388" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Seeded Non-Greedy Sampling (Temp &gt; 0)</text>
+      <text x="708" y="404" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Per-request sampling_seed (default 42)</text>
+
+      <!-- Bottom RL Bus Content Boxes -->
+            <rect x="52" y="480" width="396" height="44" rx="6" fill="#faf9f5"/>
+      <rect x="52" y="480" width="396" height="44" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <text x="250" y="504" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Rollout Bitwise Reproducibility (Batch Invariant)</text>
+      <text x="250" y="520" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Zero server-load &amp; prefix-cache logprob jitter</text>
+            <rect x="508" y="480" width="400" height="44" rx="6" fill="#faf9f5"/>
+      <rect x="508" y="480" width="400" height="44" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.4" class="anim-pulse" fill-opacity="0.08"/>
+      <text x="708" y="504" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Full Train-Infer Alignment (Trainer + Rollout)</text>
+      <text x="708" y="520" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Requires matched TP/EP/CP + dtype + MoE Routing (R3)</text>
+
+      <!-- Arrow between the two bottom RL boxes -->
+      <line x1="448" y1="502" x2="504" y2="502" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#vllm-sglang-batch-invariant-stack-arrow-accent)"/>
+
+      <!-- Legend -->
+      <line x1="32" y1="556" x2="928" y2="556" stroke="rgba(31,30,28,0.12)" stroke-width="1"/>
+      <text x="32" y="576" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.14em">LEGEND</text>
+      <rect x="108" y="568" width="14" height="10" rx="2" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <text x="128" y="576" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">VLLM DETERMINISTIC PATH</text>
+      <rect x="304" y="568" width="14" height="10" rx="2" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.06"/>
+      <text x="324" y="576" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">SGLANG DETERMINISTIC PATH</text>
+      <rect x="520" y="568" width="14" height="10" rx="2" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+      <text x="540" y="576" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">RL LOGPROB ALIGNMENT BOUNDARY</text>
+
+    </svg>

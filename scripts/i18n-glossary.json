@@ -140,7 +140,9 @@
       "低精度训练": "low-precision training",
       "微缩放": "microscaling",
       "随机舍入": "stochastic rounding",
-      "分组矩阵乘": "grouped GEMM"
+      "分组矩阵乘": "grouped GEMM",
+      "Batch 一致性": "batch invariance",
+      "确定性计算": "deterministic computation"
     },
     "debugging": {
       "排障": "debugging",

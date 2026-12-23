@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 656" width="960" height="656"
+         style="min-width: 960px; display: block;"
+         role="img"
+         aria-labelledby="batch-invariant-attention-fixed-split-title batch-invariant-attention-fixed-split-desc"
+         xmlns="http://www.w3.org/2000/svg" id="batch-invariant-attention-fixed-split-root">
+      <title id="batch-invariant-attention-fixed-split-title">Batch-Invariant Fixed Split-Size Attention and TBIK Reduction</title>
+      <desc id="batch-invariant-attention-fixed-split-desc">Comparison of fixed split-count versus fixed split-size Split-KV attention and TBIK unified hierarchical binary tree reduction across TP sizes.</desc>
+      <defs>
+      <style>#batch-invariant-attention-fixed-split-root { --paper: #faf9f5;
+      --paper-2: #f2efe7;
+      --ink: #1f1e1c;
+      --muted: #4e4b45;
+      --soft: #6b675e;
+      --rule: rgba(31, 30, 28, 0.12);
+      --rule-solid: #d4cfc4;
+      --accent: #a64b2c;
+      --accent-tint: rgba(166, 75, 44, 0.08);
+      --link: #2b4c7e;
+      --font-serif: 'Instrument Serif', Georgia, serif;
+      --font-sans: 'Geist', system-ui, -apple-system, sans-serif;
+      --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace; }
+      #batch-invariant-attention-fixed-split-root { color: var(--ink); font-family: var(--font-sans); }
+      #batch-invariant-attention-fixed-split-root .diagram-wrap { width: 100%;
+      overflow-x: auto; }
+      @keyframes batch-invariant-attention-fixed-split-root-flowDash { from { stroke-dashoffset: 24; }
+      to { stroke-dashoffset: 0; } }
+      @keyframes batch-invariant-attention-fixed-split-root-flowDashReverse { from { stroke-dashoffset: 0; }
+      to { stroke-dashoffset: 24; } }
+      @keyframes batch-invariant-attention-fixed-split-root-pulseFocal { 0%, 100% { stroke-opacity: 1; }
+      50% { stroke-opacity: 0.45; } }
+      #batch-invariant-attention-fixed-split-root .anim-flow { stroke-dasharray: 6 6;
+      animation: batch-invariant-attention-fixed-split-root-flowDash 1.8s linear infinite; }
+      #batch-invariant-attention-fixed-split-root .anim-flow-slow { stroke-dasharray: 5 7;
+      animation: batch-invariant-attention-fixed-split-root-flowDash 2.6s linear infinite; }
+      #batch-invariant-attention-fixed-split-root .anim-pulse { animation: batch-invariant-attention-fixed-split-root-pulseFocal 3.2s ease-in-out infinite; }
+      @media (prefers-reduced-motion: reduce) {
+#batch-invariant-attention-fixed-split-root .anim-flow, #batch-invariant-attention-fixed-split-root .anim-flow-slow, #batch-invariant-attention-fixed-split-root .anim-pulse { animation: none !important; }
+}
+      @media print {
+#batch-invariant-attention-fixed-split-root .diagram-wrap { overflow-x: visible; }
+      #batch-invariant-attention-fixed-split-root .anim-flow, #batch-invariant-attention-fixed-split-root .anim-flow-slow, #batch-invariant-attention-fixed-split-root .anim-pulse { animation: none !important; }
+}</style>
+        <marker id="batch-invariant-attention-fixed-split-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+        </marker>
+        <marker id="batch-invariant-attention-fixed-split-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+        </marker>
+        <marker id="batch-invariant-attention-fixed-split-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+        </marker>
+      
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="batch-invariant-attention-fixed-split-g0" d="M94 250Q94 319 104 381T127 488T164 576T202 643T244 695T277 729T302 750H315H319Q333 750 333 741Q333 738 316 720T275 667T226 581T184 443T167 250T184 58T225 -81T274 -167T316 -220T333 -241Q333 -250 318 -250H315H302L274 -226Q180 -141 137 -14T94 250Z"/>
+          <path id="batch-invariant-attention-fixed-split-g1" d="M287 628Q287 635 230 637Q206 637 199 638T192 648Q192 649 194 659Q200 679 203 681T397 683Q587 682 600 680Q664 669 707 631T751 530Q751 453 685 389Q616 321 507 303Q500 302 402 301H307L277 182Q247 66 247 59Q247 55 248 54T255 50T272 48T305 46H336Q342 37 342 35Q342 19 335 5Q330 0 319 0Q316 0 282 1T182 2Q120 2 87 2T51 1Q33 1 33 11Q33 13 36 25Q40 41 44 43T67 46Q94 46 127 49Q141 52 146 61Q149 65 218 339T287 628ZM645 554Q645 567 643 575T634 597T609 619T560 635Q553 636 480 637Q463 637 445 637T416 636T404 636Q391 635 386 627Q384 621 367 550T332 412T314 344Q314 342 395 342H407H430Q542 342 590 392Q617 419 631 471T645 554Z"/>
+          <path id="batch-invariant-attention-fixed-split-g2" d="M96 585Q152 666 249 666Q297 666 345 640T423 548Q460 465 460 320Q460 165 417 83Q397 41 362 16T301 -15T250 -22Q224 -22 198 -16T137 16T82 83Q39 165 39 320Q39 494 96 585ZM321 597Q291 629 250 629Q208 629 178 597Q153 571 145 525T137 333Q137 175 145 125T181 46Q209 16 250 16Q290 16 318 46Q347 76 354 130T362 333Q362 478 354 524T321 597Z"/>
+          <path id="batch-invariant-attention-fixed-split-g3" d="M56 237T56 250T70 270H369V420L370 570Q380 583 389 583Q402 583 409 568V270H707Q722 262 722 250T707 230H409V-68Q401 -82 391 -82H389H387Q375 -82 369 -68V230H70Q56 237 56 250Z"/>
+          <path id="batch-invariant-attention-fixed-split-g4" d="M213 578L200 573Q186 568 160 563T102 556H83V602H102Q149 604 189 617T245 641T273 663Q275 666 285 666Q294 666 302 660V361L303 61Q310 54 315 52T339 48T401 46H427V0H416Q395 3 257 3Q121 3 100 0H88V46H114Q136 46 152 46T177 47T193 50T201 52T207 57T213 61V578Z"/>
+          <path id="batch-invariant-attention-fixed-split-g5" d="M60 749L64 750Q69 750 74 750H86L114 726Q208 641 251 514T294 250Q294 182 284 119T261 12T224 -76T186 -143T145 -194T113 -227T90 -246Q87 -249 86 -250H74Q66 -250 63 -250T58 -247T55 -238Q56 -237 66 -225Q221 -64 221 250T66 725Q56 737 55 738Q55 746 60 749Z"/>
+          <path id="batch-invariant-attention-fixed-split-g6" d="M109 429Q82 429 66 447T50 491Q50 562 103 614T235 666Q326 666 387 610T449 465Q449 422 429 383T381 315T301 241Q265 210 201 149L142 93L218 92Q375 92 385 97Q392 99 409 186V189H449V186Q448 183 436 95T421 3V0H50V19V31Q50 38 56 46T86 81Q115 113 136 137Q145 147 170 174T204 211T233 244T261 278T284 308T305 340T320 369T333 401T340 431T343 464Q343 527 309 573T212 619Q179 619 154 602T119 569T109 550Q109 549 114 549Q132 549 151 535T170 489Q170 464 154 447T109 429Z"/>
+          <path id="batch-invariant-attention-fixed-split-g7" d="M127 463Q100 463 85 480T69 524Q69 579 117 622T233 665Q268 665 277 664Q351 652 390 611T430 522Q430 470 396 421T302 350L299 348Q299 347 308 345T337 336T375 315Q457 262 457 175Q457 96 395 37T238 -22Q158 -22 100 21T42 130Q42 158 60 175T105 193Q133 193 151 175T169 130Q169 119 166 110T159 94T148 82T136 74T126 70T118 67L114 66Q165 21 238 21Q293 21 321 74Q338 107 338 175V195Q338 290 274 322Q259 328 213 329L171 330L168 332Q166 335 166 348Q166 366 174 366Q202 366 232 371Q266 376 294 413T322 525V533Q322 590 287 612Q265 626 240 626Q208 626 181 615T143 592T132 580H135Q138 579 143 578T153 573T165 566T175 555T183 540T186 520Q186 498 172 481T127 463Z"/>
+        </defs>
+      <rect width="100%" height="100%" rx="8" fill="#faf9f5"/>
+
+      <!-- Header -->
+      <text x="32" y="34" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.16em">ATTENTION SPLIT-KV &amp; CROSS-GPU TP REDUCTION</text>
+      <text x="32" y="58" fill="#1f1e1c" font-size="18" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif">Fixed Split-Size Attention and TBIK Hierarchical Binary Tree Reduction</text>
+
+      <!-- Top Panel: Split-KV Attention -->
+      <rect x="32" y="76" width="896" height="224" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+      <text x="48" y="96" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.14em">A. ATTENTION SPLIT-KV: FIXED SPLIT-COUNT (BROKEN) VS FIXED SPLIT-SIZE (INVARIANT)</text>
+
+      <!-- Bottom Panel: TBIK TP-Invariant Binary Tree -->
+      <rect x="32" y="316" width="896" height="264" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+      <text x="48" y="336" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.14em">B. TBIK UNIFIED BINARY TREE: BITWISE IDENTICAL ACROSS TP=1 (FSDP) AND TP=4 (VLLM)</text>
+
+      <!-- Connectors (painted before boxes) -->
+      <!-- Top panel arrows -->
+      <line x1="444" y1="152" x2="496" y2="152" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#batch-invariant-attention-fixed-split-arrow-accent)"/>
+      <line x1="444" y1="244" x2="496" y2="244" stroke="#2b4c7e" stroke-width="1.4" marker-end="url(#batch-invariant-attention-fixed-split-arrow-link)"/>
+      <line x1="444" y1="244" x2="496" y2="244" stroke="#2b4c7e" stroke-width="1.4" class="anim-flow" aria-hidden="true"/>
+
+      <!-- Bottom panel binary tree connectors: generous vertical entry stems for crisp vertical arrowheads -->
+      <!-- Leaf top=508, Mid bottom=468 (bus at y=488, r=6, 14px vertical stem into Mid!) -->
+      <path d="M 144 508 L 144 494 Q 144 488 150 488 L 206 488 Q 212 488 212 482 L 212 470" fill="none" stroke="#2b4c7e" stroke-width="1.4" marker-end="url(#batch-invariant-attention-fixed-split-arrow-link)"/>
+      <path d="M 144 508 L 144 494 Q 144 488 150 488 L 206 488 Q 212 488 212 482 L 212 470" fill="none" stroke="#2b4c7e" stroke-width="1.4" class="anim-flow-slow" aria-hidden="true"/>
+      <path d="M 344 508 L 344 494 Q 344 488 338 488 L 282 488 Q 276 488 276 482 L 276 470" fill="none" stroke="#2b4c7e" stroke-width="1.4" marker-end="url(#batch-invariant-attention-fixed-split-arrow-link)"/>
+      <path d="M 544 508 L 544 494 Q 544 488 550 488 L 606 488 Q 612 488 612 482 L 612 470" fill="none" stroke="#2b4c7e" stroke-width="1.4" marker-end="url(#batch-invariant-attention-fixed-split-arrow-link)"/>
+      <path d="M 744 508 L 744 494 Q 744 488 738 488 L 682 488 Q 676 488 676 482 L 676 470" fill="none" stroke="#2b4c7e" stroke-width="1.4" marker-end="url(#batch-invariant-attention-fixed-split-arrow-link)"/>
+      <path d="M 744 508 L 744 494 Q 744 488 738 488 L 682 488 Q 676 488 676 482 L 676 470" fill="none" stroke="#2b4c7e" stroke-width="1.4" class="anim-flow-slow" aria-hidden="true"/>
+
+      <!-- Mid top=428, Root bottom=392 (bus at y=410, r=6, 12px vertical stem into Root!) -->
+      <path d="M 244 428 L 244 416 Q 244 410 250 410 L 402 410 Q 408 410 408 404 L 408 394" fill="none" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#batch-invariant-attention-fixed-split-arrow-accent)"/>
+      <path d="M 244 428 L 244 416 Q 244 410 250 410 L 402 410 Q 408 410 408 404 L 408 394" fill="none" stroke="#a64b2c" stroke-width="1.4" class="anim-flow" aria-hidden="true"/>
+      <path d="M 644 428 L 644 416 Q 644 410 638 410 L 486 410 Q 480 410 480 404 L 480 394" fill="none" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#batch-invariant-attention-fixed-split-arrow-accent)"/>
+      <path d="M 644 428 L 644 416 Q 644 410 638 410 L 486 410 Q 480 410 480 404 L 480 394" fill="none" stroke="#a64b2c" stroke-width="1.4" class="anim-flow" aria-hidden="true"/>
+
+      <!-- Top Panel Boxes -->
+            <rect x="48" y="116" width="396" height="72" rx="6" fill="#faf9f5"/>
+      <rect x="48" y="116" width="396" height="72" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.4" class="anim-pulse" fill-opacity="0.08"/>
+      <rect x="56" y="122" width="120" height="14" rx="2" fill="none" stroke="rgba(166,75,44,0.45)" stroke-width="0.8"/>
+      <text x="116" y="132" fill="#a64b2c" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">BROKEN · SPLIT-COUNT</text>
+      <text x="246" y="154" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Fixed Split Count (Standard FlashDecoding)</text>
+      <text x="246" y="170" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Chunk len = ceil(L_KV / S_splits) varies with B</text>
+            <rect x="500" y="116" width="412" height="72" rx="6" fill="#faf9f5"/>
+      <rect x="500" y="116" width="412" height="72" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.04"/>
+      <rect x="508" y="122" width="52" height="14" rx="2" fill="none" stroke="rgba(78,75,69,0.35)" stroke-width="0.8"/>
+      <text x="534" y="132" fill="#4e4b45" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">EFFECT</text>
+      <text x="706" y="154" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Moving Partial LSE Boundaries</text>
+      <text x="706" y="170" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Different Online Softmax merges → bit drift</text>
+
+            <rect x="48" y="208" width="396" height="76" rx="6" fill="#faf9f5"/>
+      <rect x="48" y="208" width="396" height="76" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.06"/>
+      <rect x="56" y="214" width="108" height="14" rx="2" fill="none" stroke="rgba(43,76,126,0.40)" stroke-width="0.8"/>
+      <text x="110" y="224" fill="#2b4c7e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">FIXED SPLIT-SIZE</text>
+      <text x="246" y="248" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Fixed KV Chunk Size (e.g. C_kv = 256)</text>
+      <text x="246" y="264" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Always splits at fixed offsets; optional Dual-Kernel</text>
+            <rect x="500" y="208" width="412" height="76" rx="6" fill="#faf9f5"/>
+      <rect x="500" y="208" width="412" height="76" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="508" y="214" width="108" height="14" rx="2" fill="none" stroke="rgba(31,30,28,0.28)" stroke-width="0.8"/>
+      <text x="562" y="224" fill="#4e4b45" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">INVARIANT RESULT</text>
+      <text x="706" y="248" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Identical Partial Merge Tree at Any B</text>
+      <text x="706" y="264" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Single-SM == Multi-SM DSMEM order (DeepSeek-V4)</text>
+
+      <!-- Bottom Panel Boxes (TBIK Binary Tree) -->
+            <rect x="316" y="344" width="256" height="48" rx="6" fill="#faf9f5"/>
+      <rect x="316" y="344" width="256" height="48" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.4" class="anim-pulse" fill-opacity="0.08"/>
+      <text x="444" y="370" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Root Sum: (P0 + P1) + (P2 + P3)</text>
+      <text x="444" y="386" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Bitwise identical for TP=1, TP=2, TP=4</text>
+            <rect x="144" y="428" width="200" height="40" rx="6" fill="#faf9f5"/>
+      <rect x="144" y="428" width="200" height="40" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <text x="244" y="454" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Node 01: P0 + P1</text>
+            <rect x="544" y="428" width="200" height="40" rx="6" fill="#faf9f5"/>
+      <rect x="544" y="428" width="200" height="40" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <text x="644" y="454" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Node 23: P2 + P3</text>
+            <rect x="56" y="508" width="176" height="56" rx="6" fill="#faf9f5"/>
+      <rect x="56" y="508" width="176" height="56" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.06"/>
+      <rect x="64" y="514" width="60" height="14" rx="2" fill="none" stroke="rgba(43,76,126,0.40)" stroke-width="0.8"/>
+      <text x="94" y="524" fill="#2b4c7e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">K-TILE 0</text>
+      <text x="144" y="538" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Partial P0</text>
+      <text x="144" y="554" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">TP=4: GPU0 | TP=1: GPU0</text>
+            <rect x="256" y="508" width="176" height="56" rx="6" fill="#faf9f5"/>
+      <rect x="256" y="508" width="176" height="56" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.06"/>
+      <rect x="264" y="514" width="60" height="14" rx="2" fill="none" stroke="rgba(43,76,126,0.40)" stroke-width="0.8"/>
+      <text x="294" y="524" fill="#2b4c7e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">K-TILE 1</text>
+      <text x="344" y="538" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Partial P1</text>
+      <text x="344" y="554" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">TP=4: GPU1 | TP=1: GPU0</text>
+            <rect x="456" y="508" width="176" height="56" rx="6" fill="#faf9f5"/>
+      <rect x="456" y="508" width="176" height="56" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.06"/>
+      <rect x="464" y="514" width="60" height="14" rx="2" fill="none" stroke="rgba(43,76,126,0.40)" stroke-width="0.8"/>
+      <text x="494" y="524" fill="#2b4c7e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">K-TILE 2</text>
+      <text x="544" y="538" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Partial P2</text>
+      <text x="544" y="554" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">TP=4: GPU2 | TP=1: GPU0</text>
+            <rect x="656" y="508" width="176" height="56" rx="6" fill="#faf9f5"/>
+      <rect x="656" y="508" width="176" height="56" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.06"/>
+      <rect x="664" y="514" width="60" height="14" rx="2" fill="none" stroke="rgba(43,76,126,0.40)" stroke-width="0.8"/>
+      <text x="694" y="524" fill="#2b4c7e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">K-TILE 3</text>
+      <text x="744" y="538" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Partial P3</text>
+      <text x="744" y="554" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">TP=4: GPU3 | TP=1: GPU0</text>
+
+      <!-- Side note callout top-right of panel B -->
+      <g transform="translate(718.006,371.25) scale(0.013,-0.013)" fill="#a64b2c" stroke="none"><use href="#batch-invariant-attention-fixed-split-g0"/><g transform="translate(389,0)"><use href="#batch-invariant-attention-fixed-split-g1"/><g transform="translate(675,-150) scale(0.707)"><use href="#batch-invariant-attention-fixed-split-g2"/></g></g><g transform="translate(1689.8,0)"><use href="#batch-invariant-attention-fixed-split-g3"/></g><g transform="translate(2690,0)"><use href="#batch-invariant-attention-fixed-split-g1"/><g transform="translate(675,-150) scale(0.707)"><use href="#batch-invariant-attention-fixed-split-g4"/></g></g><g transform="translate(3768.6,0)"><use href="#batch-invariant-attention-fixed-split-g5"/></g><g transform="translate(4379.8,0)"><use href="#batch-invariant-attention-fixed-split-g3"/></g><g transform="translate(5380,0)"><use href="#batch-invariant-attention-fixed-split-g0"/></g><g transform="translate(5769,0)"><use href="#batch-invariant-attention-fixed-split-g1"/><g transform="translate(675,-150) scale(0.707)"><use href="#batch-invariant-attention-fixed-split-g6"/></g></g><g transform="translate(7069.8,0)"><use href="#batch-invariant-attention-fixed-split-g3"/></g><g transform="translate(8070,0)"><use href="#batch-invariant-attention-fixed-split-g1"/><g transform="translate(675,-150) scale(0.707)"><use href="#batch-invariant-attention-fixed-split-g7"/></g></g><g transform="translate(9148.5,0)"><use href="#batch-invariant-attention-fixed-split-g5"/></g></g>
+      <text x="780" y="388" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">FIXED TREE TOPOLOGY</text>
+
+      <!-- Legend -->
+      <line x1="32" y1="604" x2="928" y2="604" stroke="rgba(31,30,28,0.12)" stroke-width="1"/>
+      <text x="32" y="624" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.14em">LEGEND</text>
+      <rect x="108" y="616" width="14" height="10" rx="2" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+      <text x="128" y="624" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">FOCAL FAILURE / TREE ROOT</text>
+      <rect x="316" y="616" width="14" height="10" rx="2" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.06"/>
+      <text x="336" y="624" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">FIXED SPLIT-SIZE &amp; TREE LEAVES</text>
+      <rect x="568" y="616" width="14" height="10" rx="2" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <text x="588" y="624" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">DETERMINISTIC MERGE STAGE</text>
+
+    </svg>

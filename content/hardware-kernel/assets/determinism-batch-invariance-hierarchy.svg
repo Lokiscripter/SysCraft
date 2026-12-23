@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 520" width="960" height="520"
+         style="min-width: 960px; display: block;"
+         role="img"
+         aria-labelledby="determinism-batch-invariance-hierarchy-title determinism-batch-invariance-hierarchy-desc"
+         xmlns="http://www.w3.org/2000/svg" id="determinism-batch-invariance-hierarchy-root">
+      <title id="determinism-batch-invariance-hierarchy-title">Determinism and Batch Invariance 4-Level Hierarchy</title>
+      <desc id="determinism-batch-invariance-hierarchy-desc">Four-tier progression from operator numerical precision and run-to-run determinism to batch invariance and full train-inference bitwise consistency.</desc>
+      <defs>
+      <style>#determinism-batch-invariance-hierarchy-root { --paper: #faf9f5;
+      --paper-2: #f2efe7;
+      --ink: #1f1e1c;
+      --muted: #4e4b45;
+      --soft: #6b675e;
+      --rule: rgba(31, 30, 28, 0.12);
+      --rule-solid: #d4cfc4;
+      --accent: #a64b2c;
+      --accent-tint: rgba(166, 75, 44, 0.08);
+      --link: #2b4c7e;
+      --font-serif: 'Instrument Serif', Georgia, serif;
+      --font-sans: 'Geist', system-ui, -apple-system, sans-serif;
+      --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace; }
+      #determinism-batch-invariance-hierarchy-root { color: var(--ink); font-family: var(--font-sans); }
+      #determinism-batch-invariance-hierarchy-root .diagram-wrap { width: 100%;
+      overflow-x: auto; }
+      @keyframes determinism-batch-invariance-hierarchy-root-flowDash { from { stroke-dashoffset: 24; }
+      to { stroke-dashoffset: 0; } }
+      @keyframes determinism-batch-invariance-hierarchy-root-flowDashReverse { from { stroke-dashoffset: 0; }
+      to { stroke-dashoffset: 24; } }
+      @keyframes determinism-batch-invariance-hierarchy-root-pulseFocal { 0%, 100% { stroke-opacity: 1; }
+      50% { stroke-opacity: 0.45; } }
+      #determinism-batch-invariance-hierarchy-root .anim-flow { stroke-dasharray: 6 6;
+      animation: determinism-batch-invariance-hierarchy-root-flowDash 1.8s linear infinite; }
+      #determinism-batch-invariance-hierarchy-root .anim-flow-slow { stroke-dasharray: 5 7;
+      animation: determinism-batch-invariance-hierarchy-root-flowDash 2.6s linear infinite; }
+      #determinism-batch-invariance-hierarchy-root .anim-pulse { animation: determinism-batch-invariance-hierarchy-root-pulseFocal 3.2s ease-in-out infinite; }
+      @media (prefers-reduced-motion: reduce) {
+#determinism-batch-invariance-hierarchy-root .anim-flow, #determinism-batch-invariance-hierarchy-root .anim-flow-slow, #determinism-batch-invariance-hierarchy-root .anim-pulse { animation: none !important; }
+}
+      @media print {
+#determinism-batch-invariance-hierarchy-root .diagram-wrap { overflow-x: visible; }
+      #determinism-batch-invariance-hierarchy-root .anim-flow, #determinism-batch-invariance-hierarchy-root .anim-flow-slow, #determinism-batch-invariance-hierarchy-root .anim-pulse { animation: none !important; }
+}</style>
+        <marker id="determinism-batch-invariance-hierarchy-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+        </marker>
+        <marker id="determinism-batch-invariance-hierarchy-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+        </marker>
+        <marker id="determinism-batch-invariance-hierarchy-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+        </marker>
+      
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="determinism-batch-invariance-hierarchy-g0" d="M128 622Q121 629 117 631T101 634T58 637H25V683H36Q57 680 180 680Q315 680 324 683H335V637H313Q235 637 233 620Q232 618 232 462L233 307L379 449Q425 494 479 546Q518 584 524 591T531 607V608Q531 630 503 636Q501 636 498 636T493 637H489V683H499Q517 680 630 680Q704 680 716 683H722V637H708Q633 633 589 597Q584 592 495 506T406 419T515 254T631 80Q644 60 662 54T715 46H736V0H728Q719 3 615 3Q493 3 472 0H461V46H469Q515 46 515 72Q515 78 512 84L336 351Q332 348 278 296L232 251V156Q232 62 235 58Q243 47 302 46H335V0H324Q303 3 180 3Q45 3 36 0H25V46H58Q100 47 109 49T128 61V622Z"/>
+          <path id="determinism-batch-invariance-hierarchy-g1" d="M128 622Q121 629 117 631T101 634T58 637H25V683H36Q48 680 182 680Q324 680 348 683H360V637H333Q273 637 258 635T233 622L232 342V129Q232 57 237 52Q243 47 313 47Q384 47 410 53Q470 70 498 110T536 221Q536 226 537 238T540 261T542 272T562 273H582V268Q580 265 568 137T554 5V0H25V46H58Q100 47 109 49T128 61V622Z"/>
+          <path id="determinism-batch-invariance-hierarchy-g2" d="M56 347Q56 360 70 367H707Q722 359 722 347Q722 336 708 328L390 327H72Q56 332 56 347ZM56 153Q56 168 72 173H708Q722 163 722 153Q722 140 707 133H70Q56 140 56 153Z"/>
+          <path id="determinism-batch-invariance-hierarchy-g3" d="M96 585Q152 666 249 666Q297 666 345 640T423 548Q460 465 460 320Q460 165 417 83Q397 41 362 16T301 -15T250 -22Q224 -22 198 -16T137 16T82 83Q39 165 39 320Q39 494 96 585ZM321 597Q291 629 250 629Q208 629 178 597Q153 571 145 525T137 333Q137 175 145 125T181 46Q209 16 250 16Q290 16 318 46Q347 76 354 130T362 333Q362 478 354 524T321 597Z"/>
+          <path id="determinism-batch-invariance-hierarchy-g4" d="M51 0Q46 4 46 7Q46 9 215 357T388 709Q391 716 416 716Q439 716 444 709Q447 705 616 357T786 7Q786 4 781 0H51ZM507 344L384 596L137 92L383 91H630Q630 93 507 344Z"/>
+          <path id="determinism-batch-invariance-hierarchy-g5" d="M231 637Q204 637 199 638T194 649Q194 676 205 682Q206 683 335 683Q594 683 608 681Q671 671 713 636T756 544Q756 480 698 429T565 360L555 357Q619 348 660 311T702 219Q702 146 630 78T453 1Q446 0 242 0Q42 0 39 2Q35 5 35 10Q35 17 37 24Q42 43 47 45Q51 46 62 46H68Q95 46 128 49Q142 52 147 61Q150 65 219 339T288 628Q288 635 231 637ZM649 544Q649 574 634 600T585 634Q578 636 493 637Q473 637 451 637T416 636H403Q388 635 384 626Q382 622 352 506Q352 503 351 500L320 374H401Q482 374 494 376Q554 386 601 434T649 544ZM595 229Q595 273 572 302T512 336Q506 337 429 337Q311 337 310 336Q310 334 293 263T258 122L240 52Q240 48 252 48T333 46Q422 46 429 47Q491 54 543 105T595 229Z"/>
+          <path id="determinism-batch-invariance-hierarchy-g6" d="M307 -11Q234 -11 168 55L158 37Q156 34 153 28T147 17T143 10L138 1L118 0H98V298Q98 599 97 603Q94 622 83 628T38 637H20V660Q20 683 22 683L32 684Q42 685 61 686T98 688Q115 689 135 690T165 693T176 694H179V543Q179 391 180 391L183 394Q186 397 192 401T207 411T228 421T254 431T286 439T323 442Q401 442 461 379T522 216Q522 115 458 52T307 -11ZM182 98Q182 97 187 90T196 79T206 67T218 55T233 44T250 35T271 29T295 26Q330 26 363 46T412 113Q424 148 424 212Q424 287 412 323Q385 405 300 405Q270 405 239 390T188 347L182 339V98Z"/>
+          <path id="determinism-batch-invariance-hierarchy-g7" d="M69 609Q69 637 87 653T131 669Q154 667 171 652T188 609Q188 579 171 564T129 549Q104 549 87 564T69 609ZM247 0Q232 3 143 3Q132 3 106 3T56 1L34 0H26V46H42Q70 46 91 49Q100 53 102 60T104 102V205V293Q104 345 102 359T88 378Q74 385 41 385H30V408Q30 431 32 431L42 432Q52 433 70 434T106 436Q123 437 142 438T171 441T182 442H185V62Q190 52 197 50T232 46H255V0H247Z"/>
+          <path id="determinism-batch-invariance-hierarchy-g8" d="M27 422Q80 426 109 478T141 600V615H181V431H316V385H181V241Q182 116 182 100T189 68Q203 29 238 29Q282 29 292 100Q293 108 293 146V181H333V146V134Q333 57 291 17Q264 -10 221 -10Q187 -10 162 2T124 33T105 68T98 100Q97 107 97 248V385H18V422H27Z"/>
+          <path id="determinism-batch-invariance-hierarchy-g9" d="M139 -249H137Q125 -249 119 -235V251L120 737Q130 750 139 750Q152 750 159 735V-235Q151 -249 141 -249H139Z"/>
+          <path id="determinism-batch-invariance-hierarchy-g10" d="M21 287Q21 301 36 335T84 406T158 442Q199 442 224 419T250 355Q248 336 247 334Q247 331 231 288T198 191T182 105Q182 62 196 45T238 27Q261 27 281 38T312 61T339 94Q339 95 344 114T358 173T377 247Q415 397 419 404Q432 431 462 431Q475 431 483 424T494 412T496 403Q496 390 447 193T391 -23Q363 -106 294 -155T156 -205Q111 -205 77 -183T43 -117Q43 -95 50 -80T69 -58T89 -48T106 -45Q150 -45 150 -87Q150 -107 138 -122T115 -142T102 -147L99 -148Q101 -153 118 -160T152 -167H160Q177 -167 186 -165Q219 -156 247 -127T290 -65T313 -9T321 21L315 17Q309 13 296 6T270 -6Q250 -11 231 -11Q185 -11 150 11T104 82Q103 89 103 113Q103 170 138 262T173 379Q173 380 173 381Q173 390 173 393T169 400T158 404H154Q131 404 112 385T82 344T65 302T57 280Q55 278 41 278H27Q21 284 21 287Z"/>
+          <path id="determinism-batch-invariance-hierarchy-g11" d="M84 237T84 250T98 270H679Q694 262 694 250T679 230H98Q84 237 84 250Z"/>
+          <path id="determinism-batch-invariance-hierarchy-g12" d="M229 286Q216 420 216 436Q216 454 240 464Q241 464 245 464T251 465Q263 464 273 456T283 436Q283 419 277 356T270 286L328 328Q384 369 389 372T399 375Q412 375 423 365T435 338Q435 325 425 315Q420 312 357 282T289 250L355 219L425 184Q434 175 434 161Q434 146 425 136T401 125Q393 125 383 131T328 171L270 213Q283 79 283 63Q283 53 276 44T250 35Q231 35 224 44T216 63Q216 80 222 143T229 213L171 171Q115 130 110 127Q106 124 100 124Q87 124 76 134T64 161Q64 166 64 169T67 175T72 181T81 188T94 195T113 204T138 215T170 230T210 250L74 315Q65 324 65 338Q65 353 74 363T98 374Q106 374 116 368T171 328L229 286Z"/>
+          <path id="determinism-batch-invariance-hierarchy-g13" d="M674 636Q682 636 688 630T694 615T687 601Q686 600 417 472L151 346L399 228Q687 92 691 87Q694 81 694 76Q694 58 676 56H670L382 192Q92 329 90 331Q83 336 83 348Q84 359 96 365Q104 369 382 500T665 634Q669 636 674 636ZM84 -118Q84 -108 99 -98H678Q694 -104 694 -118Q694 -130 679 -138H98Q84 -131 84 -118Z"/>
+          <path id="determinism-batch-invariance-hierarchy-g14" d="M227 -11Q149 -11 95 41T40 174Q40 262 87 322Q121 367 173 396T287 430Q289 431 329 431H367Q382 426 382 411Q382 385 341 385H325H312Q191 385 154 277L150 265H327Q340 256 340 246Q340 228 320 219H138V217Q128 187 128 143Q128 77 160 52T231 26Q258 26 284 36T326 57T343 68Q350 68 354 58T358 39Q358 36 357 35Q354 31 337 21T289 0T227 -11Z"/>
+        </defs>
+      <rect width="100%" height="100%" rx="8" fill="#faf9f5"/>
+
+      <!-- Header -->
+      <text x="32" y="34" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.16em">NUMERICAL CONSISTENCY SPECTRUM</text>
+      <text x="32" y="58" fill="#1f1e1c" font-size="18" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif">Four Progressive Tiers: Precision to Train-Inference Bitwise Equality</text>
+
+      <!-- Left Zone: Scope & Enforcement Boundary -->
+      <rect x="32" y="76" width="588" height="368" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+      <text x="48" y="96" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.14em">INCREASING INVARIANCE GUARANTEES (BOTTOM TO TOP)</text>
+
+      <!-- Right Zone: What Breaks Each Tier -->
+      <rect x="640" y="76" width="288" height="368" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+      <text x="656" y="96" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.14em">PRIMARY ROOT CAUSES TO ELIMINATE</text>
+
+      <!-- Connectors (drawn before boxes) -->
+      <!-- Vertical progression arrows on left side between levels -->
+      <line x1="324" y1="364" x2="324" y2="344" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#determinism-batch-invariance-hierarchy-arrow)"/>
+      <line x1="324" y1="280" x2="324" y2="260" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#determinism-batch-invariance-hierarchy-arrow-accent)"/>
+      <line x1="324" y1="280" x2="324" y2="260" stroke="#a64b2c" stroke-width="1.4" class="anim-flow" aria-hidden="true"/>
+      <line x1="324" y1="196" x2="324" y2="176" stroke="#2b4c7e" stroke-width="1.4" marker-end="url(#determinism-batch-invariance-hierarchy-arrow-link)"/>
+      <line x1="324" y1="196" x2="324" y2="176" stroke="#2b4c7e" stroke-width="1.4" class="anim-flow-slow" aria-hidden="true"/>
+
+      <!-- Horizontal connectors from levels to root causes -->
+      <line x1="600" y1="140" x2="656" y2="140" stroke="#2b4c7e" stroke-width="1.2" marker-end="url(#determinism-batch-invariance-hierarchy-arrow-link)"/>
+      <line x1="600" y1="224" x2="656" y2="224" stroke="#a64b2c" stroke-width="1.4" marker-end="url(#determinism-batch-invariance-hierarchy-arrow-accent)"/>
+      <line x1="600" y1="224" x2="656" y2="224" stroke="#a64b2c" stroke-width="1.4" class="anim-flow" aria-hidden="true"/>
+      <line x1="600" y1="308" x2="656" y2="308" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#determinism-batch-invariance-hierarchy-arrow)"/>
+      <line x1="600" y1="392" x2="656" y2="392" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#determinism-batch-invariance-hierarchy-arrow)"/>
+
+      <!-- Level 3 (Top): Train-Inference Bitwise Consistency -->
+            <rect x="52" y="108" width="548" height="64" rx="6" fill="#faf9f5"/>
+      <rect x="52" y="108" width="548" height="64" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.06"/>
+      <rect x="60" y="114" width="132" height="14" rx="2" fill="none" stroke="rgba(43,76,126,0.40)" stroke-width="0.8"/>
+      <text x="126" y="124" fill="#2b4c7e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">LEVEL 3 · WHOLE-STACK</text>
+      <text x="326" y="142" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Train-Inference Bitwise Consistency</text>
+      <text x="326" y="158" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Rollout log_prob == Trainer log_prob (RL on-policy)</text>
+
+      <!-- Level 2 (Focal): Batch Invariance -->
+            <rect x="52" y="192" width="548" height="64" rx="6" fill="#faf9f5"/>
+      <rect x="52" y="192" width="548" height="64" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.4" class="anim-pulse" fill-opacity="0.08"/>
+      <rect x="60" y="198" width="144" height="14" rx="2" fill="none" stroke="rgba(166,75,44,0.45)" stroke-width="0.8"/>
+      <text x="132" y="208" fill="#a64b2c" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">LEVEL 2 · OPERATOR CORE</text>
+      <text x="326" y="226" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Batch Invariance (Bitwise)</text>
+      <text x="326" y="242" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Invariant to B, sample order, chunked prefill &amp; APC</text>
+
+      <!-- Level 1: Run-to-Run Determinism -->
+            <rect x="52" y="276" width="548" height="64" rx="6" fill="#faf9f5"/>
+      <rect x="52" y="276" width="548" height="64" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="60" y="282" width="132" height="14" rx="2" fill="none" stroke="rgba(31,30,28,0.28)" stroke-width="0.8"/>
+      <text x="126" y="292" fill="#4e4b45" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">LEVEL 1 · SINGLE SHAPE</text>
+      <text x="326" y="310" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Run-to-Run Determinism (Bitwise)</text>
+      <text x="326" y="326" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Identical input + identical batch → identical bits</text>
+
+      <!-- Level 0: Operator Precision -->
+            <rect x="52" y="360" width="548" height="64" rx="6" fill="#faf9f5"/>
+      <rect x="52" y="360" width="548" height="64" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.04"/>
+      <rect x="60" y="366" width="112" height="14" rx="2" fill="none" stroke="rgba(78,75,69,0.35)" stroke-width="0.8"/>
+      <text x="116" y="376" fill="#4e4b45" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">LEVEL 0 · BASELINE</text>
+      <text x="326" y="394" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Numerical Precision vs Golden Reference</text>
+      <text x="326" y="410" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Error within tolerance vs FP32/FP64 reference</text>
+
+      <!-- Right Side Cause Boxes -->
+            <rect x="660" y="108" width="252" height="64" rx="6" fill="#faf9f5"/>
+      <rect x="660" y="108" width="252" height="64" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.06"/>
+      <rect x="668" y="114" width="52" height="14" rx="2" fill="none" stroke="rgba(43,76,126,0.40)" stroke-width="0.8"/>
+      <text x="694" y="124" fill="#2b4c7e" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">SYSTEM</text>
+      <text x="786" y="142" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">TP / EP / CP &amp; Routing Alignment</text>
+      <text x="786" y="158" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Unified kernels + TBIK + R3</text>
+            <rect x="660" y="192" width="252" height="64" rx="6" fill="#faf9f5"/>
+      <rect x="660" y="192" width="252" height="64" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.4" fill-opacity="0.08"/>
+      <rect x="668" y="198" width="52" height="14" rx="2" fill="none" stroke="rgba(166,75,44,0.45)" stroke-width="0.8"/>
+      <text x="694" y="208" fill="#a64b2c" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">KERNEL</text>
+      <text x="786" y="226" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Shape-Adaptive Reduction Trees</text>
+      <text x="786" y="242" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Split-K, Split-KV, block union</text>
+            <rect x="660" y="276" width="252" height="64" rx="6" fill="#faf9f5"/>
+      <rect x="660" y="276" width="252" height="64" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <rect x="668" y="282" width="76" height="14" rx="2" fill="none" stroke="rgba(31,30,28,0.28)" stroke-width="0.8"/>
+      <text x="706" y="292" fill="#4e4b45" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">CONCURRENCY</text>
+      <text x="786" y="310" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Non-Deterministic atomicAdd</text>
+      <text x="786" y="326" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Backward dK/dV &amp; EP combine</text>
+            <rect x="660" y="360" width="252" height="64" rx="6" fill="#faf9f5"/>
+      <rect x="660" y="360" width="252" height="64" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.04"/>
+      <rect x="668" y="366" width="72" height="14" rx="2" fill="none" stroke="rgba(78,75,69,0.35)" stroke-width="0.8"/>
+      <text x="704" y="376" fill="#4e4b45" font-size="7.5" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">ARITHMETIC</text>
+      <text x="786" y="394" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Rounding &amp; Overflow Bounds</text>
+      <text x="786" y="410" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">BF16/FP8 scale &amp; Safe Softmax</text>
+
+      <!-- Inline TeX badges on the right edge of left boxes -->
+      <g transform="translate(538.199,127.306) scale(0.011,-0.011)" fill="#2b4c7e" stroke="none"><g data-mjx-texclass="ORD"><use href="#determinism-batch-invariance-hierarchy-g0"/><use href="#determinism-batch-invariance-hierarchy-g1" transform="translate(778,0)"/></g><g transform="translate(1680.8,0)"><use href="#determinism-batch-invariance-hierarchy-g2"/></g><g transform="translate(2736.6,0)"><use href="#determinism-batch-invariance-hierarchy-g3"/></g></g>
+      <g transform="translate(521.824,211.113) scale(0.011,-0.011)" fill="#a64b2c" stroke="none"><use href="#determinism-batch-invariance-hierarchy-g4"/><g transform="translate(866,-150) scale(0.707)" data-mjx-texclass="ORD"><use href="#determinism-batch-invariance-hierarchy-g5"/></g><g transform="translate(1730.5,0)"><use href="#determinism-batch-invariance-hierarchy-g2"/></g><g transform="translate(2786.2,0)"><use href="#determinism-batch-invariance-hierarchy-g3"/></g><g transform="translate(3286.2,0)"><use href="#MJX-2-TEX-N-A0"/><use href="#determinism-batch-invariance-hierarchy-g6" transform="translate(250,0)"/><use href="#determinism-batch-invariance-hierarchy-g7" transform="translate(806,0)"/><use href="#determinism-batch-invariance-hierarchy-g8" transform="translate(1084,0)"/></g></g>
+      <g transform="translate(520.86,378.75) scale(0.011,-0.011)" fill="#4e4b45" stroke="none"><g transform="translate(0 -0.5)"><use href="#determinism-batch-invariance-hierarchy-g9"/></g><g transform="translate(278,0)"><use href="#determinism-batch-invariance-hierarchy-g10"/></g><g transform="translate(990.2,0)"><use href="#determinism-batch-invariance-hierarchy-g11"/></g><g transform="translate(1990.4,0)"><use href="#determinism-batch-invariance-hierarchy-g10"/><g transform="translate(523,363) scale(0.707)"><use href="#determinism-batch-invariance-hierarchy-g12"/></g></g><g transform="translate(2917,0) translate(0 -0.5)"><use href="#determinism-batch-invariance-hierarchy-g9"/></g><g transform="translate(3472.8,0)"><use href="#determinism-batch-invariance-hierarchy-g13"/></g><g transform="translate(4528.6,0)"><use href="#determinism-batch-invariance-hierarchy-g14"/></g></g>
+
+      <!-- Legend -->
+      <line x1="32" y1="464" x2="928" y2="464" stroke="rgba(31,30,28,0.12)" stroke-width="1"/>
+      <text x="32" y="484" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.14em">LEGEND</text>
+      <rect x="108" y="476" width="14" height="10" rx="2" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+      <text x="128" y="484" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">FOCAL: BATCH INVARIANCE</text>
+      <rect x="308" y="476" width="14" height="10" rx="2" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.06"/>
+      <text x="328" y="484" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">WHOLE-STACK RL ALIGNMENT</text>
+      <rect x="520" y="476" width="14" height="10" rx="2" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+      <text x="540" y="484" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">SINGLE-RUN DETERMINISM</text>
+      <rect x="724" y="476" width="14" height="10" rx="2" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.04"/>
+      <text x="744" y="484" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">PRECISION BASELINE</text>
+
+    </svg>
