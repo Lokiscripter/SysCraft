@@ -6,7 +6,7 @@
 
 - [`AGENTS.md`](../../AGENTS.md)：跨 Agent 统一总纲（Always-On 核心约束与索引）
 - [`.agents/rules/`](../rules/)：必须严格执行的硬性规则（内容规范、前端工程规范）
-- [`.agents/skills/`](../skills/)：可重复调用的端到端工作流技能（如 `syscraft-add-article`、`syscraft-content-audit`）
+- [`.agents/skills/`](../skills/)：可重复调用的端到端工作流技能（如 `syscraft-add-article`、`syscraft-proofread-article`、`syscraft-translate-article`、`syscraft-content-audit`）
 - `.agents/notes/`（本目录）：记录 **Why**（为什么做某个技术选型、曾经踩过什么环境坑）
 
 ---

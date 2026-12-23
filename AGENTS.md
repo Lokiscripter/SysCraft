@@ -20,6 +20,7 @@ SysCraft/
 │   │   └── engineering-standards.md    # 前端开发、双语虚拟模块、性能预算红线与 Windows 兼容约束
 │   ├── skills/
 │   │   ├── syscraft-add-article/       # 端到端「新增/入库技术文章」标准工作流
+│   │   ├── syscraft-proofread-article/ # 入库前/大改后「事实核验、逻辑审查与去套话润色」通用校对流
 │   │   ├── syscraft-translate-article/ # 端到端「中文优先 -> 英文翻译与同步」标准工作流
 │   │   └── syscraft-content-audit/     # 发布前全站中英文文章体检与静态校验工作流
 │   └── notes/                          # 长期架构决策与排障备忘
@@ -74,7 +75,9 @@ SysCraft/
 
 - **新增、整理或修改技术文章（`content/**`）**：
   - 规则：先读 [`.agents/rules/content-authoring.md`](.agents/rules/content-authoring.md)
-  - 工作流技能：按 [`.agents/skills/syscraft-add-article/SKILL.md`](.agents/skills/syscraft-add-article/SKILL.md) 逐步执行
+  - 工作流技能：按 [`.agents/skills/syscraft-add-article/SKILL.md`](.agents/skills/syscraft-add-article/SKILL.md) 逐步执行，并在翻译与入库提交前**必经** [`.agents/skills/syscraft-proofread-article/SKILL.md`](.agents/skills/syscraft-proofread-article/SKILL.md) 完成深度校对
+- **对单篇或批量文章执行事实核验、逻辑审查与去套话润色（入库前必过门禁）**：
+  - 工作流技能：按 [`.agents/skills/syscraft-proofread-article/SKILL.md`](.agents/skills/syscraft-proofread-article/SKILL.md) 执行（一手出处查验、公式/边界复核、图文同步与 `humanizer-zh` 润色）
 - **将中文文章翻译为英文配对版或同步过期英文译文（`content/**/*.en.md`）**：
   - 规则与词表：先读 [`.agents/rules/content-authoring.md`](.agents/rules/content-authoring.md) 与 [`scripts/i18n-glossary.json`](scripts/i18n-glossary.json)
   - 工作流技能：按 [`.agents/skills/syscraft-translate-article/SKILL.md`](.agents/skills/syscraft-translate-article/SKILL.md) 逐步执行
@@ -93,7 +96,7 @@ SysCraft/
 2. **关键词一致性**：写入 `keywords` 前必须先执行 `rg "^keywords:" content/` 复用全站已有标准拼写与大小写，并在 [`scripts/i18n-glossary.json`](scripts/i18n-glossary.json) 维护中英文关键词规范映射；每篇 `3–5` 个，将最核心技术词放在第一位（列表页默认展示 `keywords[0]`）。
 3. **配图就近归档与双语共享（不用 Git LFS）**：文章配图统一存放在 `content/<pillar>/assets/`，使用 ASCII 小写短横线命名，正文以相对路径 `./assets/<file>` 引用；流程图优先 SVG（自带浅色画布背景与显式 `viewBox`/`width`/`height`，新绘 SVG 优先使用简洁英文标签），截图优先 WebP 且控制在 `200 KB` 以内；**中英文文章共享同一份 `./assets/<file>` 图片与 SVG，严禁为翻译复制 SVG**（仅翻译 `alt` 图注）；Mermaid 块在 `.en.md` 中就地翻译，交互式 HTML 支持 `syscraft-lang`。
 4. **双语同源与零跨语种负载**：坚持中文优先，中文 `<slug>.md` 与配对 `<slug>.en.md` 共享同一规范 `slug`（统一 `/post/<slug>`、`/en/post/<slug>`、D1 阅读量与 Giscus `data-term={slug}`），**严禁**孤儿 `.en.md`，英文版须与中文源保持 `##`/`###` 标题数量顺序及图片路径 1:1 对齐；分语言虚拟模块确保零跨语种正文/搜索负载，首页 `index-*.js` 保持 `gzip < 130 KB`、`index-*.css` 保持 `gzip < 10 KB`。
-5. **语调与公开边界**：面向读者的中英文文章与站点文案保持平实、务实、工程导向；**不要**使用浮夸宣传语（如「第一性原理」「彻底讲透」「天花板」等），也不要把项目内部开发规范暴露到 `content/` 文章中。
+5. **校对门禁、语调与公开边界**：所有新文章入库前及存量文章大改后**必须**执行 [`.agents/skills/syscraft-proofread-article/SKILL.md`](.agents/skills/syscraft-proofread-article/SKILL.md) 完成一手出处核验、工程边界审查、图文同步与 `humanizer-zh` 去套话润色；面向读者的中英文文章与站点文案保持平实、务实、工程导向，**不要**使用浮夸宣传语（如「第一性原理」「彻底讲透」「天花板」等），也不要把项目内部开发规范暴露到 `content/` 文章中。
 6. **前端性能与图标约束**：图标统一维护在 `src/components/Icons.tsx`，**严禁**重新引入 `lucide-react`；禁止在滚动监听中做无节流的布局读取；禁止在弹窗/顶栏上使用 `backdrop-filter` 模糊；纯英文模式跳过加载 `Noto Sans SC`。
 7. **Windows 兼容性约束**：作者本地在 Windows 环境下开发。在 Linux/macOS 环境中**严禁修改或重新生成 `package-lock.json`**（防止 `npm/cli#4828` 丢失 Windows 原生绑定）；仓库内**不要提交 POSIX 符号链接（symlink）**。
 

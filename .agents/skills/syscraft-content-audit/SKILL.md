@@ -5,7 +5,7 @@ description: 对 SysCraft 中 content/ 目录下的中英文 Markdown 文章（�
 
 # SysCraft 内容库体检流程
 
-本技能用于对单篇新文、双语译文或整个 `content/` 目录执行系统化体检，规则依据 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md)、[`.agents/skills/syscraft-translate-article/SKILL.md`](../syscraft-translate-article/SKILL.md) 与 [`scripts/i18n-glossary.json`](../../../scripts/i18n-glossary.json)。
+本技能用于对单篇新文、双语译文或整个 `content/` 目录执行系统化**结构与资产体检**，规则依据 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md)、[`.agents/skills/syscraft-translate-article/SKILL.md`](../syscraft-translate-article/SKILL.md) 与 [`scripts/i18n-glossary.json`](../../../scripts/i18n-glossary.json)。文章的一手出处事实核验、逻辑/工程边界复核与 `humanizer-zh` 去套话润色由 [`.agents/skills/syscraft-proofread-article/SKILL.md`](../syscraft-proofread-article/SKILL.md) 负责。
 
 ---
 
