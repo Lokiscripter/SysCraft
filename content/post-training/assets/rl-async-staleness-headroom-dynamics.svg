@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 540" width="960" height="540"
+     style="min-width: 960px; display: block;"
+     role="img"
+     aria-labelledby="rl-async-staleness-headroom-dynamics-title rl-async-staleness-headroom-dynamics-desc"
+     xmlns="http://www.w3.org/2000/svg" id="rl-async-staleness-headroom-dynamics-root">
+  <title id="rl-async-staleness-headroom-dynamics-title">Compounding Dynamics of System Mismatch and Policy Staleness</title>
+  <desc id="rl-async-staleness-headroom-dynamics-desc">Two schematic plots showing how unaligned engines cross IS variance and drop ceilings at tau=1 to 2 while aligned engines sustain wider async staleness.</desc>
+  <defs>
+      <style>#rl-async-staleness-headroom-dynamics-root { --paper: #faf9f5;
+    --paper-2: #f2efe7;
+    --ink: #1f1e1c;
+    --muted: #4e4b45;
+    --soft: #6b675e;
+    --rule: rgba(31, 30, 28, 0.12);
+    --rule-solid: #d4cfc4;
+    --accent: #a64b2c;
+    --accent-tint: rgba(166, 75, 44, 0.08);
+    --link: #2b4c7e;
+    --font-serif: 'Instrument Serif', Georgia, serif;
+    --font-sans: 'Geist', system-ui, -apple-system, sans-serif;
+    --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace; }
+      #rl-async-staleness-headroom-dynamics-root { color: var(--ink); font-family: var(--font-sans); }
+      #rl-async-staleness-headroom-dynamics-root .diagram-wrap { width: 100%;
+    overflow-x: auto; }
+      @keyframes rl-async-staleness-headroom-dynamics-root-flowDash { from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; } }
+      @keyframes rl-async-staleness-headroom-dynamics-root-flowDashSlow { from { stroke-dashoffset: 36; }
+    to { stroke-dashoffset: 0; } }
+      @keyframes rl-async-staleness-headroom-dynamics-root-pulseFocal { 0%, 100% { stroke-opacity: 1; }
+    50% { stroke-opacity: 0.45; } }
+      #rl-async-staleness-headroom-dynamics-root .anim-flow { stroke-dasharray: 6 6;
+    animation: rl-async-staleness-headroom-dynamics-root-flowDash 1.8s linear infinite; }
+      #rl-async-staleness-headroom-dynamics-root .anim-flow-slow { stroke-dasharray: 7 5;
+    animation: rl-async-staleness-headroom-dynamics-root-flowDashSlow 2.6s linear infinite; }
+      #rl-async-staleness-headroom-dynamics-root .anim-pulse { animation: rl-async-staleness-headroom-dynamics-root-pulseFocal 3.2s ease-in-out infinite; }
+      @media (prefers-reduced-motion: reduce) {
+#rl-async-staleness-headroom-dynamics-root .anim-flow, #rl-async-staleness-headroom-dynamics-root .anim-flow-slow, #rl-async-staleness-headroom-dynamics-root .anim-pulse { animation: none !important; }
+}
+      @media print {
+#rl-async-staleness-headroom-dynamics-root .diagram-wrap { overflow-x: visible; }
+      #rl-async-staleness-headroom-dynamics-root .anim-flow, #rl-async-staleness-headroom-dynamics-root .anim-flow-slow, #rl-async-staleness-headroom-dynamics-root .anim-pulse { animation: none !important; }
+}</style>
+    <marker id="rl-async-staleness-headroom-dynamics-rl-async-staleness-headroom-dynamics-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+    </marker>
+    <marker id="rl-async-staleness-headroom-dynamics-rl-async-staleness-headroom-dynamics-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+    </marker>
+    <marker id="rl-async-staleness-headroom-dynamics-rl-async-staleness-headroom-dynamics-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+    </marker>
+    <marker id="rl-async-staleness-headroom-dynamics-rl-async-staleness-headroom-dynamics-arrow-sage" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#4e6b52"/>
+    </marker>
+  
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="rl-async-staleness-headroom-dynamics-g0" d="M58 -216Q25 -216 23 -186Q23 -176 73 26T127 234Q143 289 182 341Q252 427 341 441Q343 441 349 441T359 442Q432 442 471 394T510 276Q510 219 486 165T425 74T345 13T266 -10H255H248Q197 -10 165 35L160 41L133 -71Q108 -168 104 -181T92 -202Q76 -216 58 -216ZM424 322Q424 359 407 382T357 405Q322 405 287 376T231 300Q217 269 193 170L176 102Q193 26 260 26Q298 26 334 62Q367 92 389 158T418 266T424 322Z"/>
+          <path id="rl-async-staleness-headroom-dynamics-g1" d="M27 422Q80 426 109 478T141 600V615H181V431H316V385H181V241Q182 116 182 100T189 68Q203 29 238 29Q282 29 292 100Q293 108 293 146V181H333V146V134Q333 57 291 17Q264 -10 221 -10Q187 -10 162 2T124 33T105 68T98 100Q97 107 97 248V385H18V422H27Z"/>
+          <path id="rl-async-staleness-headroom-dynamics-g2" d="M28 214Q28 309 93 378T250 448Q340 448 405 380T471 215Q471 120 407 55T250 -10Q153 -10 91 57T28 214ZM250 30Q372 30 372 193V225V250Q372 272 371 288T364 326T348 362T317 390T268 410Q263 411 252 411Q222 411 195 399Q152 377 139 338T126 246V226Q126 130 145 91Q177 30 250 30Z"/>
+          <path id="rl-async-staleness-headroom-dynamics-g3" d="M137 305T115 305T78 320T63 359Q63 394 97 421T218 448Q291 448 336 416T396 340Q401 326 401 309T402 194V124Q402 76 407 58T428 40Q443 40 448 56T453 109V145H493V106Q492 66 490 59Q481 29 455 12T400 -6T353 12T329 54V58L327 55Q325 52 322 49T314 40T302 29T287 17T269 6T247 -2T221 -8T190 -11Q130 -11 82 20T34 107Q34 128 41 147T68 188T116 225T194 253T304 268H318V290Q318 324 312 340Q290 411 215 411Q197 411 181 410T156 406T148 403Q170 388 170 359Q170 334 154 320ZM126 106Q126 75 150 51T209 26Q247 26 276 49T315 109Q317 116 318 175Q318 233 317 233Q309 233 296 232T251 223T193 203T147 166T126 106Z"/>
+          <path id="rl-async-staleness-headroom-dynamics-g4" d="M42 46H56Q95 46 103 60V68Q103 77 103 91T103 124T104 167T104 217T104 272T104 329Q104 366 104 407T104 482T104 542T103 586T103 603Q100 622 89 628T44 637H26V660Q26 683 28 683L38 684Q48 685 67 686T104 688Q121 689 141 690T171 693T182 694H185V379Q185 62 186 60Q190 52 198 49Q219 46 247 46H263V0H255L232 1Q209 2 183 2T145 3T107 3T57 1L34 0H26V46H42Z"/>
+          <path id="rl-async-staleness-headroom-dynamics-g5" d="M26 385Q19 392 19 395Q19 399 22 411T27 425Q29 430 36 430T87 431H140L159 511Q162 522 166 540T173 566T179 586T187 603T197 615T211 624T229 626Q247 625 254 615T261 596Q261 589 252 549T232 470L222 433Q222 431 272 431H323Q330 424 330 420Q330 398 317 385H210L174 240Q135 80 135 68Q135 26 162 26Q197 26 230 60T283 144Q285 150 288 151T303 153H307Q322 153 322 145Q322 142 319 133Q314 117 301 95T267 48T216 6T155 -11Q125 -11 98 4T59 56Q57 64 57 83V101L92 241Q127 382 128 383Q128 385 77 385H26Z"/>
+          <path id="rl-async-staleness-headroom-dynamics-g6" d="M56 347Q56 360 70 367H707Q722 359 722 347Q722 336 708 328L390 327H72Q56 332 56 347ZM56 153Q56 168 72 173H708Q722 163 722 153Q722 140 707 133H70Q56 140 56 153Z"/>
+          <path id="rl-async-staleness-headroom-dynamics-g7" d="M295 316Q295 356 268 385T190 414Q154 414 128 401Q98 382 98 349Q97 344 98 336T114 312T157 287Q175 282 201 278T245 269T277 256Q294 248 310 236T342 195T359 133Q359 71 321 31T198 -10H190Q138 -10 94 26L86 19L77 10Q71 4 65 -1L54 -11H46H42Q39 -11 33 -5V74V132Q33 153 35 157T45 162H54Q66 162 70 158T75 146T82 119T101 77Q136 26 198 26Q295 26 295 104Q295 133 277 151Q257 175 194 187T111 210Q75 227 54 256T33 318Q33 357 50 384T93 424T143 442T187 447H198Q238 447 268 432L283 424L292 431Q302 440 314 448H322H326Q329 448 335 442V310L329 304H301Q295 310 295 316Z"/>
+          <path id="rl-async-staleness-headroom-dynamics-g8" d="M69 -66Q91 -66 104 -80T118 -116Q118 -134 109 -145T91 -160Q84 -163 97 -166Q104 -168 111 -168Q131 -168 148 -159T175 -138T197 -106T213 -75T225 -43L242 0L170 183Q150 233 125 297Q101 358 96 368T80 381Q79 382 78 382Q66 385 34 385H19V431H26L46 430Q65 430 88 429T122 428Q129 428 142 428T171 429T200 430T224 430L233 431H241V385H232Q183 385 185 366L286 112Q286 113 332 227L376 341V350Q376 365 366 373T348 383T334 385H331V431H337H344Q351 431 361 431T382 430T405 429T422 429Q477 429 503 431H508V385H497Q441 380 422 345Q420 343 378 235T289 9T227 -131Q180 -204 113 -204Q69 -204 44 -177T19 -116Q19 -89 35 -78T69 -66Z"/>
+          <path id="rl-async-staleness-headroom-dynamics-g9" d="M78 250Q78 274 95 292T138 310Q162 310 180 294T199 251Q199 226 182 208T139 190T96 207T78 250Z"/>
+          <path id="rl-async-staleness-headroom-dynamics-g10" d="M28 218Q28 273 48 318T98 391T163 433T229 448Q282 448 320 430T378 380T406 316T415 245Q415 238 408 231H126V216Q126 68 226 36Q246 30 270 30Q312 30 342 62Q359 79 369 104L379 128Q382 131 395 131H398Q415 131 415 121Q415 117 412 108Q393 53 349 21T250 -11Q155 -11 92 58T28 218ZM333 275Q322 403 238 411H236Q228 411 220 410T195 402T166 381T143 340T127 274V267H333V275Z"/>
+          <path id="rl-async-staleness-headroom-dynamics-g11" d="M94 250Q94 319 104 381T127 488T164 576T202 643T244 695T277 729T302 750H315H319Q333 750 333 741Q333 738 316 720T275 667T226 581T184 443T167 250T184 58T225 -81T274 -167T316 -220T333 -241Q333 -250 318 -250H315H302L274 -226Q180 -141 137 -14T94 250Z"/>
+          <path id="rl-async-staleness-headroom-dynamics-g12" d="M39 284Q18 284 18 294Q18 301 45 338T99 398Q134 425 164 429Q170 431 332 431Q492 431 497 429Q517 424 517 402Q517 388 508 376T485 360Q479 358 389 358T299 356Q298 355 283 274T251 109T233 20Q228 5 215 -4T186 -13Q153 -13 153 20V30L203 192Q214 228 227 272T248 336L254 357Q254 358 208 358Q206 358 197 358T183 359Q105 359 61 295Q56 287 53 286T39 284Z"/>
+          <path id="rl-async-staleness-headroom-dynamics-g13" d="M60 749L64 750Q69 750 74 750H86L114 726Q208 641 251 514T294 250Q294 182 284 119T261 12T224 -76T186 -143T145 -194T113 -227T90 -246Q87 -249 86 -250H74Q66 -250 63 -250T58 -247T55 -238Q56 -237 66 -225Q221 -64 221 250T66 725Q56 737 55 738Q55 746 60 749Z"/>
+          <path id="rl-async-staleness-headroom-dynamics-g14" d="M576 -125Q576 -147 547 -175T487 -204H476Q394 -204 363 -157Q334 -114 293 26L284 59Q283 58 248 19T170 -66T92 -151T53 -191Q49 -194 43 -194Q36 -194 31 -189T25 -177T38 -154T151 -30L272 102L265 131Q189 405 135 405Q104 405 87 358Q86 351 68 351Q48 351 48 361Q48 369 56 386T89 423T148 442Q224 442 258 400Q276 375 297 320T330 222L341 180Q344 180 455 303T573 429Q579 431 582 431Q600 431 600 414Q600 407 587 392T477 270Q356 138 353 134L362 102Q392 -10 428 -89T490 -168Q504 -168 517 -156T536 -126Q539 -116 543 -115T557 -114T571 -115Q576 -118 576 -125Z"/>
+          <path id="rl-async-staleness-headroom-dynamics-g15" d="M109 429Q82 429 66 447T50 491Q50 562 103 614T235 666Q326 666 387 610T449 465Q449 422 429 383T381 315T301 241Q265 210 201 149L142 93L218 92Q375 92 385 97Q392 99 409 186V189H449V186Q448 183 436 95T421 3V0H50V19V31Q50 38 56 46T86 81Q115 113 136 137Q145 147 170 174T204 211T233 244T261 278T284 308T305 340T320 369T333 401T340 431T343 464Q343 527 309 573T212 619Q179 619 154 602T119 569T109 550Q109 549 114 549Q132 549 151 535T170 489Q170 464 154 447T109 429Z"/>
+          <path id="rl-async-staleness-headroom-dynamics-g16" d="M36 46H50Q89 46 97 60V68Q97 77 97 91T97 124T98 167T98 217T98 272T98 329Q98 366 98 407T98 482T98 542T97 586T97 603Q94 622 83 628T38 637H20V660Q20 683 22 683L32 684Q42 685 61 686T98 688Q115 689 135 690T165 693T176 694H179V463L180 233L240 287Q300 341 304 347Q310 356 310 364Q310 383 289 385H284V431H293Q308 428 412 428Q475 428 484 431H489V385H476Q407 380 360 341Q286 278 286 274Q286 273 349 181T420 79Q434 60 451 53T500 46H511V0H505Q496 3 418 3Q322 3 307 0H299V46H306Q330 48 330 65Q330 72 326 79Q323 84 276 153T228 222L176 176V120V84Q176 65 178 59T189 49Q210 46 238 46H254V0H246Q231 3 137 3T28 0H20V46H36Z"/>
+        </defs>
+  <rect x="0" y="0" width="960" height="540" rx="8" fill="#faf9f5"/>
+
+  <!-- Header -->
+  <text x="32" y="32" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.16em">ASYNC COMPOUNDING DYNAMICS</text>
+  <text x="32" y="56" fill="#1f1e1c" font-size="18" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif">How Multiplicative Mismatch Shrinks Safe Async Staleness &amp; Partial Rollout</text>
+
+  <!-- Top Flow Strip -->
+  <rect x="32" y="72" width="896" height="68" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <g transform="translate(112.52,109.317) scale(0.0115,-0.0115)" fill="#1f1e1c" stroke="none"><use href="#rl-async-staleness-headroom-dynamics-g0"/><g transform="translate(550,363) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#rl-async-staleness-headroom-dynamics-g1"/><use href="#rl-async-staleness-headroom-dynamics-g2" transform="translate(389,0)"/><use href="#rl-async-staleness-headroom-dynamics-g1" transform="translate(889,0)"/><use href="#rl-async-staleness-headroom-dynamics-g3" transform="translate(1278,0)"/><use href="#rl-async-staleness-headroom-dynamics-g4" transform="translate(1778,0)"/></g></g><g transform="translate(550,-267.4) scale(0.707)"><use href="#rl-async-staleness-headroom-dynamics-g5"/></g><g transform="translate(2331.6,0)"><use href="#rl-async-staleness-headroom-dynamics-g6"/></g><g transform="translate(3387.4,0)"><use href="#rl-async-staleness-headroom-dynamics-g0"/><g transform="translate(550,497.8) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#rl-async-staleness-headroom-dynamics-g7"/><use href="#rl-async-staleness-headroom-dynamics-g8" transform="translate(394,0)"/><use href="#rl-async-staleness-headroom-dynamics-g7" transform="translate(922,0)"/></g></g><g transform="translate(550,-269) scale(0.707)"><use href="#rl-async-staleness-headroom-dynamics-g5"/></g></g><g transform="translate(5140.1,0)"><use href="#rl-async-staleness-headroom-dynamics-g9"/></g><g transform="translate(5640.4,0)"><use href="#rl-async-staleness-headroom-dynamics-g0"/><g transform="translate(550,363) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#rl-async-staleness-headroom-dynamics-g7"/><use href="#rl-async-staleness-headroom-dynamics-g1" transform="translate(394,0)"/><use href="#rl-async-staleness-headroom-dynamics-g3" transform="translate(783,0)"/><use href="#rl-async-staleness-headroom-dynamics-g4" transform="translate(1283,0)"/><use href="#rl-async-staleness-headroom-dynamics-g10" transform="translate(1561,0)"/></g></g><g transform="translate(550,-267.4) scale(0.707)"><use href="#rl-async-staleness-headroom-dynamics-g5"/></g></g><g transform="translate(7658.1,0)"><use href="#rl-async-staleness-headroom-dynamics-g11"/></g><g transform="translate(8047.1,0)"><use href="#rl-async-staleness-headroom-dynamics-g12"/></g><g transform="translate(8564.1,0)"><use href="#rl-async-staleness-headroom-dynamics-g13"/></g></g>
+  <line x1="284" y1="106" x2="316" y2="106" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#rl-async-staleness-headroom-dynamics-rl-async-staleness-headroom-dynamics-arrow)"/>
+  <rect x="320" y="84" width="184" height="44" rx="5" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
+  <text x="412" y="102" fill="#1f1e1c" font-size="10" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Partial Rollout Spans &gt;= 2</text>
+  <text x="412" y="117" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">colocate_async / separate_async</text>
+  <line x1="504" y1="106" x2="536" y2="106" stroke="#2b4c7e" stroke-width="1.3" marker-end="url(#rl-async-staleness-headroom-dynamics-rl-async-staleness-headroom-dynamics-arrow-link)"/>
+  <rect x="540" y="84" width="176" height="44" rx="5" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1" fill-opacity="0.07"/>
+  <text x="628" y="102" fill="#2b4c7e" font-size="10" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Bypass / PPO-EWMA</text>
+  <text x="628" y="117" fill="#4e4b45" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">avoids Missing Old Logits</text>
+  <line x1="716" y1="106" x2="748" y2="106" stroke="#a64b2c" stroke-width="1.3" marker-end="url(#rl-async-staleness-headroom-dynamics-rl-async-staleness-headroom-dynamics-arrow-accent)"/>
+  <rect x="752" y="84" width="160" height="44" rx="5" fill="#a64b2c" stroke="#a64b2c" stroke-width="1" fill-opacity="0.08"/>
+  <text x="832" y="102" fill="#a64b2c" font-size="10" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">IS / SC &amp; LR Decay</text>
+  <text x="832" y="117" fill="#4e4b45" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">TIS / Geo-RS / KPop / SC</text>
+
+  <!-- LEFT PLOT -->
+  <rect x="32" y="156" width="440" height="316" rx="8" fill="#ffffff" stroke="#d4cfc4" stroke-width="1"/>
+  <text x="48" y="178" fill="#6b675e" font-size="7.5" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.12em">PLOT A · TOKEN IS VARIANCE VS STALENESS</text>
+  <text x="48" y="198" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif">Variance Escalation Under Multiplicative Drift</text>
+
+  <line x1="92" y1="412" x2="444" y2="412" stroke="#1f1e1c" stroke-width="1"/>
+  <line x1="92" y1="220" x2="92" y2="412" stroke="#1f1e1c" stroke-width="1"/>
+  <line x1="92" y1="364" x2="444" y2="364" stroke="#d4cfc4" stroke-width="0.6" stroke-dasharray="3 3"/>
+  <line x1="92" y1="316" x2="444" y2="316" stroke="#a64b2c" stroke-width="1" stroke-dasharray="5 3"/>
+  <line x1="92" y1="268" x2="444" y2="268" stroke="#d4cfc4" stroke-width="0.6" stroke-dasharray="3 3"/>
+
+  <rect x="176" y="316" width="196" height="96" fill="#2b4c7e" fill-opacity="0.07"/>
+  <text x="248" y="340" fill="#2b4c7e" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">EXTRA SAFE ASYNC</text>
+  <text x="248" y="352" fill="#2b4c7e" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">WINDOW (+2-3 steps)</text>
+
+  <rect x="212" y="296" width="148" height="14" rx="2" fill="#ffffff"/>
+  <text x="286" y="306" fill="#a64b2c" font-size="7.5" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">STABILITY CEILING (chi2=1)</text>
+
+  <text x="84" y="416" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="end">0.0</text>
+  <text x="84" y="368" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="end">0.5</text>
+  <text x="84" y="320" fill="#a64b2c" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="end">1.0</text>
+  <text x="84" y="272" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="end">1.5</text>
+  <text x="84" y="224" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="end">2.0</text>
+  <g transform="translate(47.017,318.725) scale(0.0105,-0.0105)" fill="#4e4b45" stroke="none"><use href="#rl-async-staleness-headroom-dynamics-g14"/><g transform="translate(659,363) scale(0.707)"><use href="#rl-async-staleness-headroom-dynamics-g15"/></g><g transform="translate(659,-307.7) scale(0.707)" data-mjx-texclass="ORD"><g data-mjx-texclass="ORD"><use href="#rl-async-staleness-headroom-dynamics-g1"/><use href="#rl-async-staleness-headroom-dynamics-g2" transform="translate(389,0)"/><use href="#rl-async-staleness-headroom-dynamics-g16" transform="translate(889,0)"/></g></g></g>
+
+  <text x="92" y="428" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">0</text>
+  <text x="162" y="428" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">1</text>
+  <text x="232" y="428" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">2</text>
+  <text x="302" y="428" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">3</text>
+  <text x="372" y="428" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">4</text>
+  <text x="442" y="428" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">5</text>
+  <text x="268" y="448" fill="#4e4b45" font-size="9" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Async Policy Staleness Window (tau steps)</text>
+
+  <path d="M 92 356 Q 138 340 176 316 Q 230 280 288 228" fill="none" stroke="#a64b2c" stroke-width="2.2"/>
+  <path d="M 92 356 Q 138 340 176 316 Q 230 280 288 228" fill="none" stroke="#a64b2c" stroke-width="2.2" class="anim-flow" aria-hidden="true"/>
+  <circle cx="176" cy="316" r="4" fill="#a64b2c"/>
+  <rect x="292" y="232" width="144" height="16" rx="2" fill="#ffffff"/>
+  <text x="364" y="243" fill="#a64b2c" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Unaligned (sys &gt; 0)</text>
+
+  <path d="M 92 408 C 212 404, 304 374, 372 316 C 398 294, 420 272, 438 248" fill="none" stroke="#2b4c7e" stroke-width="2.2"/>
+  <circle cx="372" cy="316" r="4" fill="#2b4c7e"/>
+  <rect x="292" y="388" width="144" height="16" rx="2" fill="#ffffff"/>
+  <text x="364" y="399" fill="#2b4c7e" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Aligned (sys ~ 0)</text>
+
+  <!-- RIGHT PLOT -->
+  <rect x="488" y="156" width="440" height="316" rx="8" fill="#ffffff" stroke="#d4cfc4" stroke-width="1"/>
+  <text x="504" y="178" fill="#6b675e" font-size="7.5" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.12em">PLOT B · MASK REJECTION RATE VS STALENESS</text>
+  <text x="504" y="198" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif">Token Drop Rate Under Fixed RS / IcePop / KPop</text>
+
+  <line x1="548" y1="412" x2="900" y2="412" stroke="#1f1e1c" stroke-width="1"/>
+  <line x1="548" y1="220" x2="548" y2="412" stroke="#1f1e1c" stroke-width="1"/>
+  <line x1="548" y1="364" x2="900" y2="364" stroke="#4e6b52" stroke-width="1" stroke-dasharray="5 3"/>
+  <line x1="548" y1="316" x2="900" y2="316" stroke="#d4cfc4" stroke-width="0.6" stroke-dasharray="3 3"/>
+  <line x1="548" y1="268" x2="900" y2="268" stroke="#d4cfc4" stroke-width="0.6" stroke-dasharray="3 3"/>
+
+  <rect x="644" y="344" width="164" height="14" rx="2" fill="#ffffff"/>
+  <text x="726" y="354" fill="#4e6b52" font-size="7.5" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">RETENTION TARGET (~10% DROP)</text>
+
+  <text x="540" y="416" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="end">0%</text>
+  <text x="540" y="368" fill="#4e6b52" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="end">10%</text>
+  <text x="540" y="320" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="end">20%</text>
+  <text x="540" y="272" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="end">30%</text>
+  <text x="540" y="224" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="end">40%</text>
+
+  <text x="548" y="428" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">0</text>
+  <text x="618" y="428" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">1</text>
+  <text x="688" y="428" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">2</text>
+  <text x="758" y="428" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">3</text>
+  <text x="828" y="428" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">4</text>
+  <text x="898" y="428" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">5</text>
+  <text x="724" y="448" fill="#4e4b45" font-size="9" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Async Policy Staleness Window (tau steps)</text>
+
+  <path d="M 548 369 Q 640 340 720 296 T 892 232" fill="none" stroke="#a64b2c" stroke-width="2.2"/>
+  <rect x="572" y="232" width="168" height="16" rx="2" fill="#ffffff"/>
+  <text x="656" y="243" fill="#a64b2c" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Unaligned: high drop &amp; length bias</text>
+
+  <path d="M 548 410 C 668 406, 760 392, 828 364 C 858 352, 880 338, 896 322" fill="none" stroke="#2b4c7e" stroke-width="2.2"/>
+  <path d="M 548 410 C 668 406, 760 392, 828 364 C 858 352, 880 338, 896 322" fill="none" stroke="#2b4c7e" stroke-width="2.2" class="anim-flow-slow" aria-hidden="true"/>
+  <circle cx="828" cy="364" r="4" fill="#2b4c7e"/>
+  <rect x="572" y="384" width="144" height="16" rx="2" fill="#ffffff"/>
+  <text x="644" y="395" fill="#2b4c7e" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">Aligned: &gt;90% retention</text>
+
+  <!-- Bottom Note Strip -->
+  <text x="32" y="500" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">SCHEMATIC: curves vary by model size, MoE sparsity, LR, and quantization; ceilings follow verl / arXiv:2605.12070 (rho_t &gt;= 0.9, chi2 &lt; 1).</text>
+  <text x="32" y="518" fill="#4e4b45" font-size="9" font-family="'Geist', system-ui, -apple-system, sans-serif">Lower baseline chi2 and OOB drop rates allow deeper async windows without discarding long rollout trajectories.</text>
+
+</svg>
