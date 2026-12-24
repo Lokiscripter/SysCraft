@@ -105,6 +105,7 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
    - 适当使用 `> [!NOTE]` / `> [!TIP]` / `> [!IMPORTANT]` / `> [!WARNING]` 突出关键结论，超长日志/脚本用 `<details><summary>` 折叠。
    - 若正文涉及论文、技术报告、官方博客或开源框架，文末统一附加 `## 参考文献`（遵循 `content-authoring.md` 格式并核验编号/链接真实有效）；站内交叉链接统一使用 `/post/<slug>`，避免链接临时测试文章。
    - **公开仓库脱敏与语调审校**：本仓库已公开，入库前排查正文、代码注释、SVG 与 HTML 中不含内部项目代号、私有域名/路径或密钥；语调平实务实，删除夸张宣传语（如「第一性原理」「彻底讲透」）。
+   - **中文专有名词自然化**：遵循 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.1 节，行业通行英文术语（如 `token`、`off-policy`、`Batch Invariance`、`Continuous Batching`、`Chunked Prefill`、`KV Cache`、`staleness` 等）保持自然英文写法，避免生硬中文直译。
 
 ---
 

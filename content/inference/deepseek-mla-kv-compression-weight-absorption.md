@@ -24,7 +24,7 @@ featured: false
 - **浮点运算量（每历史 token）**：$2 \times n_h \times (d_h + d_h) = 2 \times 128 \times 256 = 65{,}536\text{ FLOPs}$。
 - **HBM 读取量（每历史 token）**：$2 \times n_h \times d_h \times 2\text{ B} = 65{,}536\text{ B}$（$64\text{ KiB}$）。
 
-两者相除，标准 MHA 解码阶段的算术强度仅为 **$1.0\text{ FLOP/Byte}$**。以 NVIDIA H800 SXM5（峰值带宽 $3.35\text{ TB/s}$、降频后实测有效算力约 $865\text{ TFLOPS}$，拐点约 $258\text{ FLOPs/Byte}$）为基准，Tensor Core 超过 $99\%$ 的周期都在等待 HBM 把历史 KV 搬进片上 SRAM。更严重的是，61 层累计每 token 占用 $3.90\text{ MiB}$，单条 $128\text{K}$ 上下文请求就需要 $488\text{ GiB}$ 显存，远超单卡甚至单机显存容量，直接压缩了可并发的批大小。
+两者相除，标准 MHA 解码阶段的算术强度仅为 **$1.0\text{ FLOP/Byte}$**。以 NVIDIA H800 SXM5（峰值带宽 $3.35\text{ TB/s}$、降频后实测有效算力约 $865\text{ TFLOPS}$，拐点约 $258\text{ FLOPs/Byte}$）为基准，Tensor Core 超过 $99\%$ 的周期都在等待 HBM 把历史 KV 搬进片上 SRAM。更严重的是，61 层累计每 token 占用 $3.90\text{ MiB}$，单条 $128\text{K}$ 上下文请求就需要 $488\text{ GiB}$ 显存，远超单卡甚至单机显存容量，直接压缩了可并发的 batch size。
 
 ### 1.2 MHA、GQA、MQA 与 MLA 的显存与表达力权衡
 
@@ -247,7 +247,7 @@ $$
 
 1. **非对称超宽头维度（$d_{qk} = 576 \neq d_v = 512$）**：$K$ 向量是 576 维 $[\mathbf{c}_s^{KV};\, \mathbf{k}_s^R]$，而 $V$ 向量直接复用前 512 维 $\mathbf{c}_s^{KV}$（零额外 HBM 搬运，但 $QK^\top$ 与 $PV$ 维度不对称）。$d_v = 512$ 意味着单个 $64 \times 512$ 的 FP32 输出累加块就要占用 $32{,}768$ 个 32 位寄存器——已达 Hopper SM 全部 $65{,}536$ 个寄存器的一半。
 2. **极端 MQA-128 与算力受限调度（Seesaw Scheduling）**：在 DeepSeek 线上推理系统中，Decode 节点对注意力层采用数据并行（DP）而非张量并行（TP），单卡保留完整的 $h_q = 128$ 个查询头共享 1 份 KV，使解码核心由访存受限转为算力受限。由于单 SM 寄存器放不下两份 $64 \times 512$ 输出矩阵，FlashAttention-3 依赖双输出缓冲的 Ping-Pong 调度无法直接套用。FlashMLA（`docs/20250422-new-kernel-deep-dive.md`）提出**跷跷板调度（Seesaw Scheduling）**：把单个 $64 \times 512$ 输出矩阵沿特征维纵切为左半 $O_L$（$64 \times 256$，驻留 Warpgroup 0）和右半 $O_R$（$64 \times 256$，驻留 Warpgroup 1），每轮迭代交错推进两块 KV（$K_0, K_1$）的 WGMMA 矩阵乘与 CUDA Core 在线 Softmax 缩放；同时把单个 $64 \times 576$ 块拆成 9 次细粒度 $64 \times 64$ TMA 拷贝并与 GEMM 流水重叠，配合 `EVICT_FIRST` 缓存提示，在 H800 SXM5 上实现最高 $660\text{ TFLOPS}$（达降频峰值的约 $80\%$）与 $3{,}000\text{ GB/s}$ 有效带宽。
-3. **Split-KV 分块并行与持久化 Tile 调度器**：批大小较小但序列极长时，仅按 `(batch, head_group)` 划分无法填满 GPU 的全部 SM。FlashMLA 在进入各层解码循环前调用一次 `get_mla_metadata` 生成持久化 Tile 调度表（`tile_scheduler_metadata` 与 `num_splits`），将长序列沿 KV 维度均匀切分到所有 SM 并行计算局部输出与 `lse`，随后通过 `combine` 内核归约合并，并利用 Hopper 的 **Programmatic Dependent Launch（PDL）** 重叠 `splitkv_mla` 尾声与 `combine` 启动。
+3. **Split-KV 分块并行与持久化 Tile 调度器**：batch size 较小但序列极长时，仅按 `(batch, head_group)` 划分无法填满 GPU 的全部 SM。FlashMLA 在进入各层解码循环前调用一次 `get_mla_metadata` 生成持久化 Tile 调度表（`tile_scheduler_metadata` 与 `num_splits`），将长序列沿 KV 维度均匀切分到所有 SM 并行计算局部输出与 `lse`，随后通过 `combine` 内核归约合并，并利用 Hopper 的 **Programmatic Dependent Launch（PDL）** 重叠 `splitkv_mla` 尾声与 `combine` 启动。
 4. **Paged KV Cache 与低比特量化布局演进**：FlashMLA 原生对接页式块表（`block_table`，默认页大小 $64$ tokens），避免变长序列碎片化。在缓存精度上，针对 Hopper 架构与 DeepSeek-V3/V3.2 的版本（`ba89a34`）提供了 BF16 稠密解码与 `656 B/token` 的 FP8 稀疏布局（前 $512\text{ B}$ 为 `float8_e4m3` 潜向量，中间 $16\text{ B}$ 为 4 个 FP32 分块缩放因子，末尾 $128\text{ B}$ 保留 BF16 精度的 64 维 RoPE 键以保位置精度）。截至 2026 年 12 月最新主干（`98cea92`），FlashMLA 已转向 NVIDIA Blackwell（SM100/SM103）与 DeepSeek-V4.1 的 `head_dim = 512` 架构，推出全维度量化的 `528 B/token`（FP8 + `ue8m0` scale）与 `288 B/token`（FP4 `e2m1` + `e4m3` scale）布局，并将 Q-RoPE、核心注意力、逆向 O-RoPE 与 FP8 转换融为单一内核。
 
 ### 4.2 SGLang 与 vLLM 的双路径与前缀分块调度

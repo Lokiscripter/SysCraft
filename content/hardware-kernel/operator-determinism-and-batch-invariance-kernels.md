@@ -5,16 +5,16 @@ date: "2026-12-23"
 updated: "2026-12-23"
 category: "hardware-kernel"
 keywords: ["Batch Invariance", "FlashAttention", "vLLM", "SGLang", "训推一致性"]
-summary: "即使将采样温度设为 0，大语言模型推理在动态批处理与前缀缓存下仍会出现输出分叉。本文给出确定性与 Batch 一致性的四层定义与九项内核根因，拆解 RMSNorm、GEMM、Split-KV 和滑窗块并集偏差，对照 Thinking Machines Lab、vLLM、SGLang、DeepSeek-V4 与 TBIK 的内核实现，并讨论 RL 训推逐比特对齐下的 MoE 路由边界与开销权衡。"
+summary: "即使将采样温度设为 0，大语言模型推理在 Continuous Batching 与前缀缓存下仍会出现输出分叉。本文给出确定性与 Batch 一致性的四层定义与九项内核根因，拆解 RMSNorm、GEMM、Split-KV 和滑窗块并集偏差，对照 Thinking Machines Lab、vLLM、SGLang、DeepSeek-V4 与 TBIK 的内核实现，并讨论 RL 训推逐比特对齐下的 MoE 路由边界与开销权衡。"
 featured: false
 ---
 
-把采样温度设为 `temperature = 0`（贪婪解码），把同一条 Prompt 连续发给在线推理服务，返回文本依然可能分叉。很多排障结论会顺手归因给「GPU 并发执行 + 浮点加法不满足结合律」。这个说法漏掉了关键一环：标准 Transformer 前向计算里基本没有竞争写入的 `atomicAdd`，只要两次调用的输入张量与批形状（Batch Shape）完全一致，绝大多数 GPU 算子本身是单次运行可复现的。
+把采样温度设为 `temperature = 0`（贪婪解码），把同一条 Prompt 连续发给在线推理服务，返回文本依然可能分叉。很多排障结论会顺手归因给「GPU 并发执行 + 浮点加法不满足结合律」。这个说法漏掉了关键一环：标准 Transformer 前向计算里基本没有竞争写入的 `atomicAdd`，只要两次调用的输入张量与 batch shape 完全一致，绝大多数 GPU 算子本身是单次运行可复现的。
 
 线上服务里 `temperature = 0` 失效的直接原因，是底层算子缺少 **Batch 一致性（Batch Invariance）**。推理引擎会随并发流量动态拼批、按预算切分 Chunked Prefill，并在命中前缀缓存（Automatic Prefix Caching, APC / RadixAttention）后缩短本次送入算子的 Query 长度。一旦张量形状、切块边界或物理页表顺序改变，追求高吞吐的内核就会切换分核策略、归约分块或累加模板。在 IEEE-754 浮点非结合律下，同一个逻辑 token 走过不同的归约树，在半精度下产生逐比特偏差；只要某一步 `argmax` 附近前两名候选词的 logit 差值小于这点舍入误差，自回归生成就会从此岔开。
 
 > [!NOTE] 本文符号约定与上游核验基线
-> 全文按单请求与批处理视角展开：$B$ 为批大小，$M$ 为当前前向步的活跃 Query token 总数，$K$ 与 $N$ 分别为矩阵乘的归约维与输出维，$L_{\mathrm{kv}}$ 为注意力可见历史键值长度，$B_r, B_c$ 分别为 FlashAttention 的 Query 与 KV 分块大小。
+> 全文按单请求与批处理视角展开：$B$ 为 batch size，$M$ 为当前前向步的活跃 Query token 总数，$K$ 与 $N$ 分别为矩阵乘的归约维与输出维，$L_{\mathrm{kv}}$ 为注意力可见历史键值长度，$B_r, B_c$ 分别为 FlashAttention 的 Query 与 KV 分块大小。
 >
 > 文中引用的框架开关、模块路径与实测数据均核验自公开一手基线：Thinking Machines Lab 博客（2025-09-10）及 [`thinking-machines-lab/batch_invariant_ops`](https://github.com/thinking-machines-lab/batch_invariant_ops)（`main` @ `f22b1fbe`，2025-11-04）；[`vllm-project/vllm`](https://github.com/vllm-project/vllm)（`docs/features/batch_invariance.md` @ `bb010d53`，2026-12-17；`vllm/model_executor/determinism/batch_invariant.py` @ `a795f1ef`，2026-12-18）；[`sgl-project/sglang`](https://github.com/sgl-project/sglang)（`docs/docs/advanced_features/deterministic_inference.mdx` 与 `python/sglang/srt/batch_invariant_ops/` @ `9d16b6be`，2026-12-22）；DeepSeek-V4 技术报告（`arXiv:2606.19348`，2026-04-26）第 3.3 节；TBIK 论文（`arXiv:2511.17826`，ICML 2026）及 [`nanomaoli/llm_reproducibility`](https://github.com/nanomaoli/llm_reproducibility)（`main` @ `09ed20f0`，2026-05-29）。
 
@@ -36,7 +36,7 @@ featured: false
 | :--- | :--- | :--- | :--- | :--- |
 | Level 0 | **算子精度（Precision）** | 指定 dtype、功能分支与输入范围，将算子输出与 FP32/FP64 参考实现对比 | 最大绝对/相对误差或余弦相似度满足阈值 | 低精度缩放溢出、缺少 Safe Softmax |
 | Level 1 | **确定性计算（Run-to-Run Determinism）** | 固定输入张量数值、形状、初始状态与执行环境，对同一路径多次重复执行 | 各次输出**逐比特一致**（0 bit 差异） | 反向传播 `atomicAdd` 竞争、未定序异步归约 |
-| Level 2 | **Batch 一致性（Batch Invariance）** | 保持对应 token 的输入数值、可见前缀、位置与 Mask 语义等价，改变批大小、样本槽位、分段长度或页表排布 | 对应 token 的输出张量**逐比特一致** | 动态 Split-K/Split-KV、按长度切模板、块级窗口并集跳过 |
+| Level 2 | **Batch 一致性（Batch Invariance）** | 保持对应 token 的输入数值、可见前缀、位置与 Mask 语义等价，改变 batch size、样本槽位、分段长度或页表排布 | 对应 token 的输出张量**逐比特一致** | 动态 Split-K/Split-KV、按长度切模板、块级窗口并集跳过 |
 | Level 3 | **训推一致性（Train-Infer Consistency）** | 模型权重与逻辑输入等价，对比推理引擎 Rollout 前向与训练框架前向的对应输出（尤其是 `log_prob`） | 对应 token 的 logits 与 `log_prob` 逐比特一致（$\mathrm{KL} = 0$） | TP/EP/CP 并行拓扑不一致、算子栈或精度差异、未对齐的 MoE 路由/专家核 |
 
 > [!IMPORTANT] 算子边界与整网边界的分工
@@ -48,7 +48,7 @@ featured: false
 
 | 场景类别 | 典型调用变化 | 比对对象与语义等价前提 |
 | :--- | :--- | :--- |
-| **Batch 间拆分与合并** | 批大小 $B=8$ 拆成两次 $B=3$ 与 $B=5$ 调用 | 按样本索引还原对应关系，逐比特比对每个样本的输出 |
+| **Batch 间拆分与合并** | batch size $B=8$ 拆成两次 $B=3$ 与 $B=5$ 调用 | 按样本索引还原对应关系，逐比特比对每个样本的输出 |
 | **Batch 样本位置置换** | 同一批中样本 A 与样本 B 交换槽位顺序 | 比较同一样本、同一逻辑位置的 token 输出 |
 | **Chunked Prefill** | 单条 $7\text{K}$ 序列拆成 $4\text{K}$ 与 $3\text{K}$ 两段调用 | 后一段保留完整历史 KV，且位置编码与因果 Mask 等价 |
 | **前缀缓存增量（APC / Radix）** | 首次全量输入 $384+16$ token；二次命中前 $384$ 缓存，仅输入末尾 $16$ 个 Query token | 比对末尾 $16$ 个对应 token 的输出 |
@@ -65,7 +65,7 @@ featured: false
 
 ---
 
-## 2. 浮点非结合律之外：为什么批大小变化会改写归约树
+## 2. 浮点非结合律之外：为什么 batch size 变化会改写归约树
 
 ### 2.1 IEEE-754 舍入与最小可复现实验
 
@@ -77,7 +77,7 @@ $$
 
 其中 $\oplus$ 表示带舍入的浮点加法。看一个 FP32 算例：取 $a = 10^{7}$、$b = -10^{7}$、$c = 0.25$，先算 $(a \oplus b) \oplus c$ 得到 $0.25$；若先算 $a \oplus c$，指数差距过大导致 $c$ 在对齐尾数时直接被舍掉，$(a \oplus c) \oplus b$ 会变成 $0.0$。
 
-在大模型前向里，把这条性质变成实际输出分叉的，是**归约树随批形状动态切换**。下面这段 PyTorch 脚本把同一行输入分别放进 $M=1$（小批量/矩阵-向量风格）和 $M=2048$（大矩阵乘风格）里调用 `torch.mm`，直接对比第 0 行输出：
+在大模型前向里，把这条性质变成实际输出分叉的，是**归约树随 batch shape 动态切换**。下面这段 PyTorch 脚本把同一行输入分别放进 $M=1$（小批量/矩阵-向量风格）和 $M=2048$（大矩阵乘风格）里调用 `torch.mm`，直接对比第 0 行输出：
 
 ```python title="repro_batch_invariance_mm.py"
 import torch
@@ -101,16 +101,16 @@ def check_mm_batch_invariance(device: str = "cuda", dtype: torch.dtype = torch.b
     return max_abs_diff
 ```
 
-在标准 CUDA / cuBLAS 环境下，`out_single` 和 `out_batched` 算的是同一行点积，却几乎总会打印 `bit_equal=False`，BF16 下的最大绝对误差能到 $10^{-2}$ 量级。这点偏差穿过几十层残差、RMSNorm 和 Softmax 后，足够翻转贪婪解码的最高分词元。
+在标准 CUDA / cuBLAS 环境下，`out_single` 和 `out_batched` 算的是同一行点积，却几乎总会打印 `bit_equal=False`，BF16 下的最大绝对误差能到 $10^{-2}$ 量级。这点偏差穿过几十层残差、RMSNorm 和 Softmax 后，足够翻转贪婪解码的最高分 token。
 
 ### 2.2 三类九项算子根因分类法
 
 单算子层面破坏 Batch 一致性的原因都有同一个机制：**输入形状或物理布局变了，触发不同的切分、模板或访存路径，同一个 token 走过了不同的浮点归约树**。
 
 ```mermaid
-%% caption: 运行时批形状与页表变化如何经由内核调度改写归约树并引发贪婪解码词元翻转
+%% caption: 运行时 batch shape 与页表变化如何经由内核调度改写归约树并引发贪婪解码 token 翻转
 flowchart LR
-    A["动态批大小 / Chunked Prefill / APC / 页表排布"] --> B["内核自适应分派 (Tile / Split-K / Split-KV / 模板阈值)"]
+    A["动态 batch size / Chunked Prefill / APC / 页表排布"] --> B["内核自适应分派 (Tile / Split-K / Split-KV / 模板阈值)"]
     B --> C["同一 token 经历不同的浮点归约树与重缩放次数"]
     C --> D["IEEE-754 尾数舍入路径分叉 (ULP 级偏差)"]
     D --> E["多层残差与 Softmax 放大偏差"]
@@ -125,7 +125,7 @@ flowchart LR
 | **R2** | 切分与边界 | 归约轴分块大小（$B_K$ 或 $B_c$）随形状变化 | 改变分段累加边界，等价于重排加法括号 |
 | **R3** | 切分与边界 | 核间（Inter-SM / Inter-CTA）基本块划分随形状动态调整 | 同一 token 归属的计算单元与调度拓扑变化 |
 | **R4** | 切分与边界 | 核内（Intra-CTA / Warp）归约分段随形状变化 | 线程束内或片上缓冲区的分段归约顺序漂移 |
-| **R5** | 切分与边界 | 跨核切分归约轴（Split-K / Split-KV / Split-Reduction） | 切分数随批大小动态增减，二次归并的输入项数与顺序随之改变 |
+| **R5** | 切分与边界 | 跨核切分归约轴（Split-K / Split-KV / Split-Reduction） | 切分数随 batch size 动态增减，二次归并的输入项数与顺序随之改变 |
 | **R6** | 算法与模板 | Softmax / ReduceSum 按实际调用长度切换归约模板 | 例如尾块长度 `< 512` 与 `>= 512` 落入两套求和算法，累加序不同 |
 | **R7** | 算法与模板 | 逐块重缩放或数值补偿次数随参与块数变化 | 块级窗口并集多扫入一个全 `-inf` KV 块时，触发额外状态更新或补偿 |
 | **R8** | 算法与模板 | 主内核按 $(M, N, K)$ 启发式切换模板 | 不同模板的指令排布、片上累加粒度或 Tensor Core 映射不同 |
@@ -137,13 +137,13 @@ R1–R8 来自**形状驱动的自适应分派**，R9 来自**物理地址驱动
 
 ## 3. 核心算子逐层拆解：RMSNorm、GEMM 与 Attention
 
-Thinking Machines Lab 在 2025 年 9 月指出，标准 LLM 前向里执行跨元素归约的算子主要是三类：**RMSNorm**、**矩阵乘（GEMM / MatMul）**和 **Attention**（开启张量并行时还有 **All-Reduce / Reduce-Scatter**）。只要把这几类算子的归约树固定为批无关结构，整条前向链路就能做到逐比特 Batch 一致。
+Thinking Machines Lab 在 2025 年 9 月指出，标准 LLM 前向里执行跨元素归约的算子主要是三类：**RMSNorm**、**矩阵乘（GEMM / MatMul）**和 **Attention**（开启张量并行时还有 **All-Reduce / Reduce-Scatter**）。只要把这几类算子的归约树固定为 batch-invariant 结构，整条前向链路就能做到逐比特 Batch 一致。
 
 ### 3.1 RMSNorm 与 GEMM：从动态切分到固定归约序
 
 ![RMSNorm 动态切分归约与数据并行行归约对比，以及 GEMM 动态 Split-K 与固定分段顺序累加策略对比](./assets/batch-invariant-rmsnorm-gemm-strategies.svg)
 
-**1. RMSNorm 的批无关策略**
+**1. RMSNorm 的 batch-invariant 策略**
 
 RMSNorm 对每个 token 向量 $\mathbf{x} \in \mathbb{R}^{D}$ 沿隐藏维计算均方根：
 
@@ -151,19 +151,19 @@ $$
 \operatorname{RMS}(\mathbf{x}) = \sqrt{\frac{1}{D} \sum_{i=1}^{D} x_i^2 + \varepsilon}, \qquad \mathbf{y} = \frac{\mathbf{x}}{\operatorname{RMS}(\mathbf{x})} \odot \mathbf{w}
 $$
 
-- **默认吞吐策略（批相关）**：批大小 $B$ 较大（如 $B \ge 256$）时，每个 CTA 负责一行，走数据并行；解码步的 $B$ 远小于 SM 数（如 H100 上 $B = 4$ 对比 132 个 SM）时，部分内核会切到 **Split-Reduction**，把同一行拆到多个 CTA 上并行求平方和再归并。同一行在 $B=4$ 和 $B=256$ 下走了两棵不同的求和树。
-- **批无关策略**：统一采用**数据并行行归属（1 CTA 独占 1 行）**，CTA 内按固定向量宽和固定 Warp 归约树在 FP32 中累加 $\sum x_i^2$，不受 $B$ 影响。RMSNorm 在整网总耗时里占比很低，小批量下让出一点 SM 并行度对端到端延迟几乎没影响。
+- **默认吞吐策略（批相关）**：batch size $B$ 较大（如 $B \ge 256$）时，每个 CTA 负责一行，走数据并行；解码步的 $B$ 远小于 SM 数（如 H100 上 $B = 4$ 对比 132 个 SM）时，部分内核会切到 **Split-Reduction**，把同一行拆到多个 CTA 上并行求平方和再归并。同一行在 $B=4$ 和 $B=256$ 下走了两棵不同的求和树。
+- **batch-invariant 策略**：统一采用**数据并行行归属（1 CTA 独占 1 行）**，CTA 内按固定向量宽和固定 Warp 归约树在 FP32 中累加 $\sum x_i^2$，不受 $B$ 影响。RMSNorm 在整网总耗时里占比很低，小批量下让出一点 SM 并行度对端到端延迟几乎没影响。
 
-**2. GEMM 的批无关策略与分段 Split-K 演进**
+**2. GEMM 的 batch-invariant 策略与分段 Split-K 演进**
 
 矩阵乘 $C_{mn} = \sum_{k=1}^{K} A_{mk} B_{kn}$ 占大模型算力的主体，也是最容易触发批不一致的地方。传统 cuBLAS 会按活跃 token 数 $M$ 动态切换分块 $(B_M, B_N, B_K)$，并在小 $M$ 解码步启用 **Split-K** 或 **Stream-K**，把 $K$ 维拆给多个 SM 并行累加。
 
-目前工程上主要有两条批无关 GEMM 路线：
+目前工程上主要有两条 batch-invariant GEMM 路线：
 
 1. **固定分块、禁用动态 Split-K（基础路线）**：Thinking Machines Lab 的 `batch_invariant_ops` 通过 `torch.Library` 拦截 `torch.mm` / `torch.addmm`，所有形状统一跑一套固定 $B_K$ 与内循环顺序的 Triton Persistent MatMul，内核吞吐比 cuBLAS 低约 20%。DeepSeek-V4 则用自研 **DeepGEMM** 替换 cuBLAS，主路径关闭 Split-K，靠底层调度优化追回性能。
 2. **固定分段数 $S$ 的双路径同序累加（2026 年主流高性能路线）**：解码阶段的 `down_proj`、`o_proj` 属于大 $K$、小 $N$ 瘦矩阵，小 $M$ 时直接禁掉 Split-K 会让大量 SM 闲置。vLLM PR `#75082`（`vllm/model_executor/determinism/batch_invariant.py` @ `a795f1ef`）与 SGLang（`_segmented_matmul_kernel` / `_segment_reduce_kernel`）采用**固定分段数 Split-K**，只针对这类 K-heavy 形状开启（其他形状保持 `split_k = 1` 以免 Prefill 双累加器带来额外寄存器压力）。无论 $M$ 大小，都将 $K$ 维固定划分为 $S$ 个等长段 $\mathcal{K}_0, \dots, \mathcal{K}_{S-1}$：
    - **解码小 $M$ 路径**：两阶段 Split-K，第一阶段每个 CTA 算一段 $\mathcal{K}_s$ 的 FP32 局部和，第二阶段不用原子加，严格按 $s = 0, 1, \dots, S-1$ 顺序求和。
-   - **预填充大 $M$ 路径**：单阶段 Persistent Kernel 内部显式写外层 `for seg in range(S)` 和局部累加器 `seg_acc`，按同样顺序执行 `accumulator += seg_acc` 合并。
+   - **Prefill 大 $M$ 路径**：单阶段 Persistent Kernel 内部显式写外层 `for seg in range(S)` 和局部累加器 `seg_acc`，按同样顺序执行 `accumulator += seg_acc` 合并。
 
 下面这段 Python 骨架展示了两条路径在数值和比特层面为何等价：
 
@@ -200,7 +200,7 @@ def decode_two_pass_split_k(a: torch.Tensor, b: torch.Tensor, segments: int) -> 
     return acc.to(a.dtype)
 ```
 
-`SEGMENTS` 只依赖静态权重形状 $(N, K)$、不看运行时批大小 $M$，解码和预填充因此锁死在同一套加法括号序上：
+`SEGMENTS` 只依赖静态权重形状 $(N, K)$、不看运行时 batch size $M$，Decode 和 Prefill 因此锁死在同一套加法括号序上：
 
 $$
 C_{mn} = \left(\cdots\left(\left(P_0 \oplus P_1\right) \oplus P_2\right) \cdots \oplus P_{S-1}\right), \qquad P_s = \sum_{k \in \mathcal{K}_s} A_{mk} B_{kn}
@@ -214,8 +214,8 @@ Attention 的批不一致比 GEMM 更隐蔽：Online Softmax 既沿 $K, V$ 维�
 
 长上下文解码时，单靠 Batch 和 Head 维填不满上百个 SM，FlashDecoding 这类内核因此引入了 **Split-KV**，把 KV 序列分给多个线程块并行算 Online Softmax，再由合并内核用 Log-Sum-Exp（LSE）汇总：
 
-- **按切分数拆分（动态或固定切分数均会破坏一致性）**：传统 FlashDecoding / FlashInfer 平衡调度会根据当前并发批大小 $B$ 动态选总切分数 $S_{\mathrm{splits}}$（比如 $B=1$ 切 16 份、$B=8$ 切 2 份），每份长度 $\lceil L_{\mathrm{kv}} / S_{\mathrm{splits}} \rceil$ 随 $B$ 改变，LSE 合并边界跟着漂移。即便把切分数 $S_{\mathrm{splits}}$ 硬固定为常量（Fixed Split-Count，比如固定切 4 份），也仍然不够——Thinking Machines Lab 给过一个直观例子：当 $L_{\mathrm{kv}} = 1000$ 时，固定切 4 份会得到 4 个长度 250 的分片，一旦切分总长随 Chunked Prefill 或前缀缓存变化，每片边界依然偏移，无法与按固定 $B_c$ 分块的 Prefill 对齐。
-- **固定切块大小（Fixed Split-Size，批无关）**：Thinking Machines Lab、vLLM 与 SGLang 改为**锁定每片 KV 长度** $C_{\mathrm{kv}}$（例如每 256 token 划一片；长度 1000 永远拆成 `256 + 256 + 256 + 232`）。无论 $B = 1$ 还是 $B = 64$，也不管前缀缓存命中多长，历史 KV 都在相同的绝对偏移处切分，合并内核按固定块序归并部分 LSE 和输出。
+- **按切分数拆分（动态或固定切分数均会破坏一致性）**：传统 FlashDecoding / FlashInfer 平衡调度会根据当前并发 batch size $B$ 动态选总切分数 $S_{\mathrm{splits}}$（比如 $B=1$ 切 16 份、$B=8$ 切 2 份），每份长度 $\lceil L_{\mathrm{kv}} / S_{\mathrm{splits}} \rceil$ 随 $B$ 改变，LSE 合并边界跟着漂移。即便把切分数 $S_{\mathrm{splits}}$ 硬固定为常量（Fixed Split-Count，比如固定切 4 份），也仍然不够——Thinking Machines Lab 给过一个直观例子：当 $L_{\mathrm{kv}} = 1000$ 时，固定切 4 份会得到 4 个长度 250 的分片，一旦切分总长随 Chunked Prefill 或前缀缓存变化，每片边界依然偏移，无法与按固定 $B_c$ 分块的 Prefill 对齐。
+- **固定切块大小（Fixed Split-Size，batch-invariant）**：Thinking Machines Lab、vLLM 与 SGLang 改为**锁定每片 KV 长度** $C_{\mathrm{kv}}$（例如每 256 token 划一片；长度 1000 永远拆成 `256 + 256 + 256 + 232`）。无论 $B = 1$ 还是 $B = 64$，也不管前缀缓存命中多长，历史 KV 都在相同的绝对偏移处切分，合并内核按固定块序归并部分 LSE 和输出。
 - **双内核同序波次填充（DeepSeek-V4）**：完全放弃跨 SM Split-KV 会让解码尾波（Final Partially-Filled Wave）出现明显的波次量化（Wave Quantization）。DeepSeek-V4 技术报告第 3.3 节采用**双内核解码**：满载波次走单 SM 核独立算完整条序列保吞吐；未填满的尾波走多 SM 核，借由 Hopper/Blackwell 线程块簇（Thread Block Cluster）的**分布式共享内存（DSMEM）**交换中间结果，同时让多 SM 核的累加顺序与单 SM 核逐比特一致，压低尾波延迟。
 
 另外，开启 Prefix Caching（APC / RadixAttention）或 Chunked Prefill 时，Attention 需要同时读「缓存页表里的历史 KV」和「当前步新算的 KV」。如果内核把历史缓存与新 KV 拆成两段独立循环，一旦命中缓存长度不是 $B_c$ 的整数倍，拼接处的 KV 块边界就会和全量 Prefill 对不上。通用做法是**先把当前步新算的 $K, V$ 写回 KV Cache 页表，再让 Attention 内核按统一的绝对位置分块读完整 KV**。
@@ -244,21 +244,21 @@ Token 2099 在两次调用里的逻辑掩码完全一样，但 Call A 按整个 
 
 除块级窗口并集外，Attention 落地时还要防住另外三类边界问题：
 
-1. **尾块长度触发 Softmax 归约模板切换（对应 R6）**：部分向量库会按当前块实际长度切模板，比如 KV 块 `< 512` 走通用 ReduceSum、`>= 512` 走向量归约模板。两次调用只差 1 个 token（例如 `kv = 2047` 对比 `kv = 2048`，尾块 511 对比 512），共同前缀就在最后一块落进两套求和算法。批无关模式下应固定内部归约块长（如统一按 $256$ 分块），锁死单一模板。
+1. **尾块长度触发 Softmax 归约模板切换（对应 R6）**：部分向量库会按当前块实际长度切模板，比如 KV 块 `< 512` 走通用 ReduceSum、`>= 512` 走向量归约模板。两次调用只差 1 个 token（例如 `kv = 2047` 对比 `kv = 2048`，尾块 511 对比 512），共同前缀就在最后一块落进两套求和算法。batch-invariant 模式下应固定内部归约块长（如统一按 $256$ 分块），锁死单一模板。
 2. **上下文并行（CP）下的局部 KV 起点偏移（对应 R1/R2）**：训练开 `CP=4` 跑 $16384$ 长度序列时，Rank 1 负责全局 Query $[4096, 8192)$。若滑窗向前看 $2047$ 个 token，省通信的做法往往只拉局部 KV $[2049, 8192)$。算子若从局部下标 `0`（全局 `2049`）起按 $B_c = 512$ 分块，边界（`2049, 2561, ...`）会和 `CP=1`（`2048, 2560, ...`）整体错开 1 个 token。需要模型侧与算子侧配合：把局部 KV 起点向左补齐到全局 $B_c$ 整数倍（本例为 `2048`），多取的 1 个 token 置为 Mask，并传入全局对齐偏移。
-3. **PagedAttention 非升序页表引发的合并搬运倒序（对应 R9）**：为了省 DMA 次数，有些分页 Attention 内核会把相邻两个逻辑 KV 页合并成一次带 `srcStride` 的跨步搬运，取两页中较小的物理地址做起点。硬件指令通常要求 `srcStride >= 0`，一旦 `block_table` 里出现逆序物理页（`addr1 > addr2`），合并搬运会先把后一个逻辑页搬进片上缓存、再搬前一个，反转 KV 累加顺序，造成约 $10^{-3}$ 量级的偶发误差。批无关模式下只要检测到 `addr1 > addr2`，放弃合并、按逻辑顺序分两次搬运即可。
+3. **PagedAttention 非升序页表引发的合并搬运倒序（对应 R9）**：为了省 DMA 次数，有些 PagedAttention 内核会把相邻两个逻辑 KV 页合并成一次带 `srcStride` 的跨步搬运，取两页中较小的物理地址做起点。硬件指令通常要求 `srcStride >= 0`，一旦 `block_table` 里出现逆序物理页（`addr1 > addr2`），合并搬运会先把后一个逻辑页搬进片上缓存、再搬前一个，反转 KV 累加顺序，造成约 $10^{-3}$ 量级的偶发误差。batch-invariant 模式下只要检测到 `addr1 > addr2`，放弃合并、按逻辑顺序分两次搬运即可。
 
 ---
 
 ## 4. 主流框架与内核方案：Thinking Machines Lab、vLLM、SGLang、DeepSeek-V4 与 TBIK
 
-从 2025 年秋季原型落地到 2026 年底，vLLM、SGLang、DeepSeek-V4 与 TBIK 各自按自身硬件和并行约束，落出了各自的批无关内核方案。
+从 2025 年秋季原型落地到 2026 年底，vLLM、SGLang、DeepSeek-V4 与 TBIK 各自按自身硬件和并行约束，落出了各自的 batch-invariant 内核方案。
 
 ### 4.1 Thinking Machines Lab 与 vLLM / SGLang 工程栈对比
 
-![vLLM VLLM_BATCH_INVARIANT=1 与 SGLang --enable-deterministic-inference 端到端批无关推理栈及其向 RL 训练回环的对齐接口](./assets/vllm-sglang-batch-invariant-stack.svg)
+![vLLM VLLM_BATCH_INVARIANT=1 与 SGLang --enable-deterministic-inference 端到端 batch-invariant 推理栈及其向 RL 训练回环的对齐接口](./assets/vllm-sglang-batch-invariant-stack.svg)
 
-Thinking Machines Lab 在 2025 年 9 月开源了 `batch_invariant_ops`（`f22b1fbe`），核心做法是用 `torch.Library` 透明拦截 `torch.mm`、`torch.addmm`、`torch.log_softmax`、`torch.mean` 等算子并换为批无关 Triton 内核。在 vLLM 概念验证中（`Qwen3-235B-A22B-Instruct-2507`，`temperature = 0`，1000 次采样各生成 1000 token），默认内核产生了 **80 种**不同输出（最早在第 103 个 token 分叉），切到批无关内核后全部收敛为 **1 种**。
+Thinking Machines Lab 在 2025 年 9 月开源了 `batch_invariant_ops`（`f22b1fbe`），核心做法是用 `torch.Library` 透明拦截 `torch.mm`、`torch.addmm`、`torch.log_softmax`、`torch.mean` 等算子并换为 batch-invariant Triton 内核。在 vLLM 概念验证中（`Qwen3-235B-A22B-Instruct-2507`，`temperature = 0`，1000 次采样各生成 1000 token），默认内核产生了 **80 种**不同输出（最早在第 103 个 token 分叉），切到 batch-invariant 内核后全部收敛为 **1 种**。
 
 vLLM 与 SGLang 随后把这套思路原生集成进了主干，补齐了 CUDA Graph、量化、MoE、分布式集合通信和多硬件后端：
 
@@ -267,15 +267,15 @@ vLLM 与 SGLang 随后把这套思路原生集成进了主干，补齐了 CUDA G
 | **开启方式** | `with set_batch_invariant_mode():` 上下文管理器 | 环境变量 `VLLM_BATCH_INVARIANT=1`（跟踪议题 `#27433`） | 启动参数 `--enable-deterministic-inference`（跟踪议题 `#10278`） |
 | **硬件支持** | NVIDIA CUDA（原型为主） | NVIDIA CC 8.0+、AMD Instinct（`gfx90a/942/950`）、Intel XPU（`TRITON_ATTN`） | NVIDIA（Hopper/Blackwell 及更早架构）、AMD ROCm（`triton`/`aiter`）、Ascend NPU、Intel XPU |
 | **Attention 后端与前缀缓存** | 固定 Split-Size KV 概念验证 | FlashAttention / Triton 固定切块；视觉编码器在 Hopper FA3 下禁用 Split-KV，B200 回退 FA2 | 支持 `fa3`、`fa4`、`triton`、`flashinfer`、`ascend`、`intel_xpu`；**Radix Cache 确定性支持 `fa3`/`fa4`/`triton`/`ascend`**（`flashinfer` 暂不支持 Radix Cache 确定性） |
-| **GEMM 与 CUDA Graph** | Triton 固定分块 Persistent MatMul | Ada/Hopper/Blackwell 调优表 + **Breakable CUDA Graphs**（`VLLM_USE_BREAKABLE_CUDAGRAPH=0` 可关）+ PR `#75082` 固定分段 Split-K + Humming WNA16 混合精度线性核 | 默认 DeepGEMM / Triton Segmented MatMul；SM100/103/107 + FlashInfer ≥ 0.7.4 启用 `mm_bf16(..., batch_invariant=True)` 与 MXFP8 批无关量化/矩阵乘；完整支持 CUDA Graph |
-| **MoE 与 LoRA 适配** | 未覆盖 | LoRA shrink 固定 8 份 K-chunk 定序求和（无原子操作）；MoE LoRA 拆分 shrink/expand 核 | SM100+ + FlashInfer ≥ 0.7.7 支持批无关 BF16 `MoELayer`；`--rl-on-policy-target` 默认保留 Triton MoE Runner 以便与训练侧对齐 |
+| **GEMM 与 CUDA Graph** | Triton 固定分块 Persistent MatMul | Ada/Hopper/Blackwell 调优表 + **Breakable CUDA Graphs**（`VLLM_USE_BREAKABLE_CUDAGRAPH=0` 可关）+ PR `#75082` 固定分段 Split-K + Humming WNA16 混合精度线性核 | 默认 DeepGEMM / Triton Segmented MatMul；SM100/103/107 + FlashInfer ≥ 0.7.4 启用 `mm_bf16(..., batch_invariant=True)` 与 MXFP8 batch-invariant 量化/矩阵乘；完整支持 CUDA Graph |
+| **MoE 与 LoRA 适配** | 未覆盖 | LoRA shrink 固定 8 份 K-chunk 定序求和（无原子操作）；MoE LoRA 拆分 shrink/expand 核 | SM100+ + FlashInfer ≥ 0.7.7 支持 batch-invariant BF16 `MoELayer`；`--rl-on-policy-target` 默认保留 Triton MoE Runner 以便与训练侧对齐 |
 | **分布式通信（TP）** | 单卡为主 | 强制固定 Rank 累加序的自定义 All-Reduce（禁用 FlashInfer/AITER/QuickReduce AR，要求字节数为 16 的倍数）+ `reduce_scatter_batch_invariant`（All-to-All 后定序 FP32 求和） | 平台定制确定性 All-Reduce（如 AMD `deterministic_all_reduce.hip`）与确定性 Reduce-Scatter |
 | **采样与 RL 对齐** | 演示贪婪解码 | 采样器、投机解码与 Prompt `logprobs` 统一从连续 FP32 logits 计算 `log_softmax(logits.float())`，与 RL 训练器逐比特对齐；配套 `vllm-project/zero-mismatch-rl` | 支持非贪婪采样（`temperature > 0`）确定性，通过请求级 `sampling_seed`（默认 42）服务 GRPO 多样化可复现采样；集成 Slime / Miles |
 
-下面是 vLLM 与 SGLang 启用批无关推理和跑确定性验证的常用命令：
+下面是 vLLM 与 SGLang 启用 batch-invariant 推理和跑确定性验证的常用命令：
 
 ```bash title="launch_and_verify_batch_invariant.sh"
-# 1. vLLM：开启批无关在线服务（可按需设置 VLLM_USE_BREAKABLE_CUDAGRAPH=0 排查图捕获差异）
+# 1. vLLM：开启 batch-invariant 在线服务（可按需设置 VLLM_USE_BREAKABLE_CUDAGRAPH=0 排查图捕获差异）
 VLLM_BATCH_INVARIANT=1 vllm serve Qwen/Qwen3-8B --tensor-parallel-size 1
 
 # 2. SGLang：开启确定性推理并选用同时支持 Radix Cache 与 CUDA Graph 的 FA3 后端
@@ -292,12 +292,12 @@ python3 -m sglang.test.test_deterministic --test-mode radix_cache
 
 ### 4.2 DeepSeek-V4 确定性内核库与反向无原子归约
 
-DeepSeek-V4 技术报告（`arXiv:2606.19348`）第 3.3 节把批无关与确定性内核库做成了预训练、后训练和推理共用的底座，同时处理了**前向批无关开销**和**反向传播并发非确定性**两类问题：
+DeepSeek-V4 技术报告（`arXiv:2606.19348`）第 3.3 节把 batch-invariant 与确定性内核库做成了预训练、后训练和推理共用的底座，同时处理了**前向 Batch Invariance 开销**和**反向传播并发非确定性**两类问题：
 
 ```mermaid
 %% caption: DeepSeek-V4 前向双内核波次调度与反向无原子缓冲区归约路径
 flowchart TD
-    subgraph FWD["前向批无关路径 (Batch Invariance)"]
+    subgraph FWD["前向 Batch Invariance 路径"]
         F1["解码请求波次调度"] --> F2{"是否满载波次?"}
         F2 -->|"满载波次"| F3["单 SM 序列内核 (高吞吐)"]
         F2 -->|"尾波未满"| F4["多 SM 簇协作内核 (Cluster DSMEM)"]
@@ -341,7 +341,7 @@ Zhang 等人在 **TBIK（Tree-Based Invariant Kernels，`arXiv:2511.17826`，ICM
 开启 Batch 一致性能消掉推理侧因并发负载、Chunked Prefill 和前缀缓存（见 [SGLang RadixAttention 缓存机制](/post/sglang-radix-kv-cache)）波动带来的 `log_prob` 抖动，但要真正跑到 **Level 3 训推逐比特一致**，还有四件事要对齐：
 
 1. **并行切分拓扑对齐**：要么让 Rollout 与 Trainer 采用一致的 TP/EP/CP 切分（并把 CP 局部 KV 起点按全局块边界对齐），要么在行并行层上 TBIK，统一卡内与跨卡归约树。
-2. **前向算子栈与数学形式统一**：训练前向与推理 Prefill / Decode 要走等价的 Attention 内核与投影路径（例如避免训练走未吸收多头投影、推理走权重吸收单头投影），否则单边批无关也抹不掉双边算法差异。
+2. **前向算子栈与数学形式统一**：训练前向与推理 Prefill / Decode 要走等价的 Attention 内核与投影路径（例如避免训练走未吸收多头投影、推理走权重吸收单头投影），否则单边 Batch Invariance 也抹不掉双边算法差异。
 3. **Log-Softmax 精度与内存连续性对齐**：如 vLLM 的做法，采样器返回的 `logprobs` 应基于连续 FP32 logits 计算 `log_softmax(logits.float())`，与训练侧损失口径一致。
 4. **MoE Router 与专家内核对齐（以及 Bitwise 与 R3 的边界）**：在 MoE 模型里，Router 门控处 $10^{-4}$ 级的数值偏差就可能翻转 Top-$k$ 选出的专家并放大为 `log_prob` 尖刺，但这里要区分两种工程状态：
    - **已实现端到端 Bitwise 对齐（含 Router 门控 GEMM 与 Top-$k$ / 专家内核对齐）**：同权重下，前序激活与门控 logits 本身已经逐比特一致，训练侧 Router 选出的专家与推理侧基本完全一致，**实际落地时可以不开启 Rollout Routing Replay（R3）**。这能直接省掉推理侧采集/回传整批 `rollout_routed_experts` 与训练侧挂重放钩子的开销，也避开 R3 在部分栈上对前缀缓存或 Partial Rollout 抢占的限制。
@@ -352,22 +352,22 @@ Zhang 等人在 **TBIK（Tree-Based Invariant Kernels，`arXiv:2511.17826`，ICM
 禁用动态 Split-K、固定归约块长、去掉原子并发累加，是用一部分硬件自适应调度空间换确定的归约树。公开可复现的实测数据能直接看出这部分成本的变化：
 
 - **早期通用原型（Thinking Machines Lab, 2025-09）**：固定分块 Triton MatMul 相比 cuBLAS 约有 **~20%** 吞吐损失；在单卡 `Qwen3-8B` vLLM 端到端压测（1000 条序列，输出 90–110 token）中，总耗时从默认 26 s 升至未优化确定性版的 55 s，换用改进 Attention 核后降到 42 s（端到端开销 **61.5%**）。
-- **主流开源服务栈（SGLang LMSYS 官方基准, 2025-09）**：在 `Qwen3-8B`（`TP=1`，H200）上启用 `--enable-deterministic-inference`，对比上述 TML 61.5% 的开销，SGLang 接入优化后的 FlashInfer / FA3 批无关内核与 CUDA Graph（CUDA Graph 相对未开图的确定性模式提速 $\ge 2.79\times$，约 $2.8\times$）后，端到端延迟开销落在 **25%–45%**，平均 **34.35%**。在 Slime / Miles 等分布式 RL 系统里，通常通过独立扩容 Rollout 推理池消化这部分成本。
-- **硬件协同内核优化（2026 年进展）**：vLLM PR `#75082` 的固定分段 Split-K 改善了小批量解码 `down_proj` / `o_proj` 的 TPOT（如单并发 Gemma-4-12B 从 13.83 ms 降至 13.40 ms），SGLang 在 SM100+ 上接入了 FlashInfer 批无关 BF16/MXFP8/MoE 内核，TBIK 的 Hopper `wgmma` 后端相对 Triton 提速 $1.65\times\text{–}2.11\times$，DeepSeek-V4 则用单 SM + 多 SM DSMEM 双内核压低尾波延迟。
+- **主流开源服务栈（SGLang LMSYS 官方基准, 2025-09）**：在 `Qwen3-8B`（`TP=1`，H200）上启用 `--enable-deterministic-inference`，对比上述 TML 61.5% 的开销，SGLang 接入优化后的 FlashInfer / FA3 batch-invariant 内核与 CUDA Graph（CUDA Graph 相对未开图的确定性模式提速 $\ge 2.79\times$，约 $2.8\times$）后，端到端延迟开销落在 **25%–45%**，平均 **34.35%**。在 Slime / Miles 等分布式 RL 系统里，通常通过独立扩容 Rollout 推理池消化这部分成本。
+- **硬件协同内核优化（2026 年进展）**：vLLM PR `#75082` 的固定分段 Split-K 改善了小批量解码 `down_proj` / `o_proj` 的 TPOT（如单并发 Gemma-4-12B 从 13.83 ms 降至 13.40 ms），SGLang 在 SM100+ 上接入了 FlashInfer batch-invariant BF16/MXFP8/MoE 内核，TBIK 的 Hopper `wgmma` 后端相对 Triton 提速 $1.65\times\text{–}2.11\times$，DeepSeek-V4 则用单 SM + 多 SM DSMEM 双内核压低尾波延迟。
 
 ![不同一致性层级的吞吐开销谱系以及面向生产对话、评测回归与 On-Policy RL 三类场景的分级落地决策清单](./assets/batch-invariance-tradeoff-and-rollout-checklist.svg)
 
 不同业务对确定性的敏感度差别很大，按场景分级开启更划算：
 
 1. **生产高并发对话服务（默认关闭 BI）**：保留默认动态调度以换取最高吞吐与最低 TTFT/TPOT；只在灰度排障、审计抽样或特定合规流量上按需开启。
-2. **模型评测、Agentic 基准与框架回归（开启 Level 2 批无关）**：启用 `VLLM_BATCH_INVARIANT=1` 或 `--enable-deterministic-inference`，固定 `sampling_seed` 与支持 Radix Cache 确定性的后端（如 `fa3` / `triton`），把 `Unique samples == 1` 设成 CI 门禁。
-3. **On-Policy 强化学习与训推精度排查（推进 Level 3 全栈对齐）**：Rollout 与 Trainer 同步开启批无关内核，对齐 TP/CP（或引入 TBIK）、统一 FP32 `log_softmax` 并对齐 MoE Router / 专家内核；做到全链路 Bitwise 对齐后即可免开 R3，若存在量化差异或未对齐内核再按需启用 R3 兜底，持续监控 $|\log \pi_{\text{rollout}} - \log \pi_{\text{train}}|$ 与重要性采样比率分布。
+2. **模型评测、Agentic 基准与框架回归（开启 Level 2 Batch Invariance）**：启用 `VLLM_BATCH_INVARIANT=1` 或 `--enable-deterministic-inference`，固定 `sampling_seed` 与支持 Radix Cache 确定性的后端（如 `fa3` / `triton`），把 `Unique samples == 1` 设成 CI 门禁。
+3. **On-Policy 强化学习与训推精度排查（推进 Level 3 全栈对齐）**：Rollout 与 Trainer 同步开启 batch-invariant 内核，对齐 TP/CP（或引入 TBIK）、统一 FP32 `log_softmax` 并对齐 MoE Router / 专家内核；做到全链路 Bitwise 对齐后即可免开 R3，若存在量化差异或未对齐内核再按需启用 R3 兜底，持续监控 $|\log \pi_{\text{rollout}} - \log \pi_{\text{train}}|$ 与重要性采样比率分布。
 
 **新算子设计与存量算子排查的五项验收清单**：
 
-- **精度门禁**：开启与关闭批无关开关时，都满足与参考实现的误差阈值。
+- **精度门禁**：开启与关闭 batch-invariant 开关时，都满足与参考实现的误差阈值。
 - **单次确定性门禁**：固定输入重复跑全部分支（含反向传播），输出逐比特一致。
-- **批形状不变性门禁**：覆盖 Batch 拆分/合并、样本置换、Chunked Prefill、APC 增量命中以及共享前缀不同总长（含尾块阈值如 511 vs 512）。
+- **Batch Shape 不变性门禁**：覆盖 Batch 拆分/合并、样本置换、Chunked Prefill、APC 增量命中以及共享前缀不同总长（含尾块阈值如 511 vs 512）。
 - **拓扑与物理排布门禁**：覆盖 CP 局部 KV 起点偏移、PagedAttention 升序/逆序/乱序 `block_table` 以及不同 TP 尺寸下的归约等价性。
 - **训推前向门禁**：对比训练前向、推理 Prefill 与推理 Decode 三条路径的对应 token 输出与 `log_prob`，确认逐比特一致或偏差落在受控预算内。
 
@@ -377,7 +377,7 @@ Zhang 等人在 **TBIK（Tree-Based Invariant Kernels，`arXiv:2511.17826`，ICM
 
 1. Horace He and Thinking Machines Lab. **[Defeating Nondeterminism in LLM Inference](https://thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference/)**. Thinking Machines Lab Blog, September 10, 2025; companion repository [`thinking-machines-lab/batch_invariant_ops`](https://github.com/thinking-machines-lab/batch_invariant_ops) (`main` @ `f22b1fbe`, 2025-11-04). — 指出 `temperature=0` 非确定性源于算子缺乏 Batch 一致性，给出 RMSNorm、MatMul 与固定 Split-Size Attention 实现及 1000 次采样实测（80 种收敛为 1 种）。
 2. vLLM Contributors. **[Batch Invariance Documentation & Determinism Kernels (`vllm-project/vllm`)](https://github.com/vllm-project/vllm/blob/bb010d53/docs/features/batch_invariance.md)** (`docs/features/batch_invariance.md` @ `bb010d53`, 2026-12-17; `vllm/model_executor/determinism/batch_invariant.py` @ `a795f1ef`, 2026-12-18; tracking issue [#27433](https://github.com/vllm-project/vllm/issues/27433)). — `VLLM_BATCH_INVARIANT=1` 硬件矩阵、Breakable CUDA Graphs、固定分段 Split-K（PR `#75082`）、定序 All-Reduce/Reduce-Scatter 与连续 FP32 `log_softmax` 采样对齐实现。
-3. SGLang Team (LMSYS). **[Towards Deterministic Inference in SGLang and Reproducible RL Training](https://www.lmsys.org/blog/2025-09-22-sglang-deterministic/)**. LMSYS Blog, September 22, 2025; upstream documentation [`docs/docs/advanced_features/deterministic_inference.mdx`](https://github.com/sgl-project/sglang/blob/9d16b6be/docs/docs/advanced_features/deterministic_inference.mdx) & [`python/sglang/srt/batch_invariant_ops/`](https://github.com/sgl-project/sglang/tree/9d16b6be/python/sglang/srt/batch_invariant_ops) (`main` @ `9d16b6be`, 2026-12-22; tracking issue [#10278](https://github.com/sgl-project/sglang/issues/10278)). — `--enable-deterministic-inference` 各 Attention 后端与 Radix Cache 兼容性、FlashInfer 批无关 BF16/MXFP8/MoE 内核、种子化非贪婪采样及吞吐实测。
+3. SGLang Team (LMSYS). **[Towards Deterministic Inference in SGLang and Reproducible RL Training](https://www.lmsys.org/blog/2025-09-22-sglang-deterministic/)**. LMSYS Blog, September 22, 2025; upstream documentation [`docs/docs/advanced_features/deterministic_inference.mdx`](https://github.com/sgl-project/sglang/blob/9d16b6be/docs/docs/advanced_features/deterministic_inference.mdx) & [`python/sglang/srt/batch_invariant_ops/`](https://github.com/sgl-project/sglang/tree/9d16b6be/python/sglang/srt/batch_invariant_ops) (`main` @ `9d16b6be`, 2026-12-22; tracking issue [#10278](https://github.com/sgl-project/sglang/issues/10278)). — `--enable-deterministic-inference` 各 Attention 后端与 Radix Cache 兼容性、FlashInfer batch-invariant BF16/MXFP8/MoE 内核、种子化非贪婪采样及吞吐实测。
 4. DeepSeek-AI. **[DeepSeek-V4: Towards Highly Efficient Million-Token Context Intelligence](https://arxiv.org/abs/2606.19348)**. arXiv:2606.19348, April 2026 (Section 3.3: *High-Performance Batch-Invariant and Deterministic Kernel Libraries*). — 单 SM 与多 SM 线程块簇 DSMEM 双内核同序解码、DeepGEMM 替代 cuBLAS 与反向无原子缓冲区归约设计。
 5. Ziyang Zhang, Xinheng Ding, Jiayi Yuan, Rixin Liu, Huizi Mao, Jiarong Xing, and Zirui Liu. **[Deterministic Inference across Tensor Parallel Sizes That Eliminates Training-Inference Mismatch](https://arxiv.org/abs/2511.17826)**. arXiv:2511.17826, November 2025 (ICML 2026); code repository [`nanomaoli/llm_reproducibility`](https://github.com/nanomaoli/llm_reproducibility) (`main` @ `09ed20f0`, 2026-05-29). — 提出跨 TP 尺寸的树状不变内核 TBIK 及 Hopper `wgmma` Warp-Specialized 后端，消除 vLLM（`TP > 1`）与 FSDP（`TP = 1`）之间的概率偏差。
-6. Jiayi Yuan, Hao Li, Xinheng Ding, Wenya Xie, Yu-Jhe Li, Wentian Zhao, Kun Wan, Jing Shi, Xia Hu, and Zirui Liu. **[Understanding and Mitigating Numerical Sources of Nondeterminism in LLM Inference](https://arxiv.org/abs/2506.09501)** (v1 preprint title: *Give Me FP32 or Give Me Death? Challenges and Solutions for Reproducible Reasoning*). arXiv:2506.09501, June/October 2025 (NeurIPS 2025 Oral). — 实证批大小、卡数与精度格式如何经由浮点舍入序改变推理链与评测结果。
+6. Jiayi Yuan, Hao Li, Xinheng Ding, Wenya Xie, Yu-Jhe Li, Wentian Zhao, Kun Wan, Jing Shi, Xia Hu, and Zirui Liu. **[Understanding and Mitigating Numerical Sources of Nondeterminism in LLM Inference](https://arxiv.org/abs/2506.09501)** (v1 preprint title: *Give Me FP32 or Give Me Death? Challenges and Solutions for Reproducible Reasoning*). arXiv:2506.09501, June/October 2025 (NeurIPS 2025 Oral). — 实证 batch size、卡数与精度格式如何经由浮点舍入序改变推理链与评测结果。

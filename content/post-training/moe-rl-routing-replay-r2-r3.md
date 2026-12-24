@@ -119,7 +119,7 @@ Routing Replay 的核心做法很直接：**在前向与反向计算中覆盖 $\
 | **消除的误差因子** | 无 | 消除**策略滞后**中的路由翻转（令 $e^{\pi}_{t} \equiv e^{\pi}_{\mathrm{old}, t}$） | 同时消除**训推差异**与**策略滞后**中的路由翻转（令 $e^{\pi}_{\mathrm{old}, t} = e^{\pi}_{t} \equiv e^{\mu}_{\mathrm{old}, t}$） |
 | **残余分布差异** | 训推数值 + 训推路由 + 参数滞后 + 路由滞后 | 训推数值 + **训推路由** + 连续参数滞后 | 训推数值（仅连续算子误差）+ 连续参数滞后 |
 | **额外系统复杂度** | 无 | 仅修改训练引擎（无需改动推理引擎与轨迹传输） | 需推理引擎返回 `routed_experts`，并贯穿 Buffer/Packing/CP/SP/PP 对齐 |
-| **引入的优化偏置** | 无（但方差极高） | 仅在多步 off-policy 更新（$\theta \neq \theta_{\mathrm{old}}$）时引入偏置 | Step 0 即锁定推理专家（若存在严重训推偏移或高陈旧度，偏置累积更快） |
+| **引入的优化偏置** | 无（但方差极高） | 仅在多步 off-policy 更新（$\theta \neq \theta_{\mathrm{old}}$）时引入偏置 | Step 0 即锁定推理专家（若存在严重训推偏移或高 staleness，偏置累积更快） |
 
 两者的分工边界可以从上面的分解式一眼看清：
 
@@ -164,7 +164,7 @@ elif self.router_replay_action == RouterReplayAction.REPLAY_FORWARD:
 
 围绕这一偏置上限，2026 年的后续研究沿三个方向推进：
 
-- **选择性过滤替代无条件回放（RDC）**：*Router Drift Control*（`arXiv:2610.21682`）直接量化了 R3 丢失原生训练专家贡献所带来的梯度偏置，转而把「Rollout 与训练侧的路由分歧度」作为离策略陈旧度信号，在序列级别拒绝高漂移轨迹，保留低漂移样本的原生路由与无偏梯度。在异步 RL 中，RDC + TIS 在 AIME 2024/2025 上比单用 R3 提升 4.5 个百分点。
+- **选择性过滤替代无条件回放（RDC）**：*Router Drift Control*（`arXiv:2610.21682`）直接量化了 R3 丢失原生训练专家贡献所带来的梯度偏置，转而把「Rollout 与训练侧的路由分歧度」作为 off-policy staleness 信号，在序列级别拒绝高漂移轨迹，保留低漂移样本的原生路由与无偏梯度。在异步 RL 中，RDC + TIS 在 AIME 2024/2025 上比单用 R3 提升 4.5 个百分点。
 - **预测式路由回放（PR2）**：*PR2: Predictive Routing Replay*（`arXiv:2606.00395`）为每个路由器挂接轻量演化预测器，在 Rollout 阶段按预测后的短期演化分布选路并在训练侧回放，试图在保持训推一致的同时让梯度提前流向即将活跃的新专家。
 - **回放轨迹驱动的动态负载均衡（ReLibra / RoutePack / Rollout-Driven EPLB）**：一旦系统已经为了 R3 捕获了完整的 `[T, L, K]` 路由轨迹，训练引擎在 micro-batch 启动前就已**精确预知**每个专家的 token 负载，不必再靠历史步统计盲猜。*ReLibra*（`arXiv:2605.08639`）、*RoutePack*（`arXiv:2608.12146`）以及 [MiniMax Forge V2.0 §5.4](#/post/minimax-m4-rl-mopd-forge) 的 Rollout-Driven EPLB 都利用这份先验做跨节点专家重排与节点内热点专家动态复制，反过来带来 15%–60% 级别的 MoE 训练吞吐提升。
 
@@ -246,13 +246,13 @@ elif self.router_replay_action == RouterReplayAction.REPLAY_FORWARD:
 
 ## 4. 与 Syscrafts 后训练稳定性方案的协同与选型边界
 
-训推失配与离策略漂移贯穿整个 RL 系统栈，不同方法作用在完全不同的层次。把 Routing Replay 放回 Syscrafts 后训练系列的全景图中，各方案的定位与互补关系一目了然：
+训推失配与 off-policy 漂移贯穿整个 RL 系统栈，不同方法作用在完全不同的层次。把 Routing Replay 放回 Syscrafts 后训练系列的全景图中，各方案的定位与互补关系一目了然：
 
 | 稳定化路线 | 作用层级 | 解决的主要误差源 | 典型代价 / 副作用 | 与 R2 / R3 的组合关系 |
 | :--- | :--- | :--- | :--- | :--- |
 | **比特级训推对齐**（如 [Forge V2.0 §5.4](#/post/minimax-m4-rl-mopd-forge)、Batch-Invariant Kernel、FP16 `arXiv:2510.26788`） | 底层算子与浮点格式 | 根除 Step-0 训推数值差（连带消除 Step-0 路由翻转） | 自研内核维护成本高；端到端吞吐损耗约 4%–15%（FP16 需关注溢出缩放） | 若已实现全链路比特对齐，Step-0 无需 R3；多步 off-policy 仍可按需评估 R2 |
-| **Routing Replay（R2 / R3）** | MoE 路由层 | 消除 MoE 离散 Top-$k$ 专家切换引起的非平滑概率跳变 | 需采集/对齐 `[T-1, L, K]` 元数据；高陈旧度下引入梯度偏置 | **MoE RL 的基础结构对齐层**，可与下游所有损失/梯度修正方法正交叠加 |
-| **序列级 IS 与裁剪**（GSPO、CISPO、TIS、MIS、IcePop） | 策略损失层 | 抑制长尾 IS 比值与极端低概率 token 梯度爆炸 | 截断或掩码破坏零均值条件，或丢弃高价值离策略信号 | `arXiv:2512.01374` 实证：多步 off-policy 下 **Clip + R2/R3** 互补；极高陈旧度可配 RDC 过滤 |
+| **Routing Replay（R2 / R3）** | MoE 路由层 | 消除 MoE 离散 Top-$k$ 专家切换引起的非平滑概率跳变 | 需采集/对齐 `[T-1, L, K]` 元数据；高 staleness 下引入梯度偏置 | **MoE RL 的基础结构对齐层**，可与下游所有损失/梯度修正方法正交叠加 |
+| **序列级 IS 与裁剪**（GSPO、CISPO、TIS、MIS、IcePop） | 策略损失层 | 抑制长尾 IS 比值与极端低概率 token 梯度爆炸 | 截断或掩码破坏零均值条件，或丢弃高价值 off-policy 信号 | `arXiv:2512.01374` 实证：多步 off-policy 下 **Clip + R2/R3** 互补；极高 staleness 可配 RDC 过滤 |
 | **Selective Importance Sampling（[SIS](#/post/selective-importance-sampling-off-policy-rl)）** | 样本权重层 | 通过 Top-$K$ 拒绝采样把包络内 off-policy token 转为精确 on-policy | 需缓存/回传词表 Top-$K$ 概率；依赖提议-目标支撑集接近 | **强互补**：R3 先压低 MoE 路由跳变导致的概率尖峰，直接抬高 SIS 拒绝采样的接受率 |
 | **Score Centering（[SC](#/post/score-centering-off-policy-rl-gradient)）** | 梯度去偏层 | 加性消去残余训推失配与裁剪带来的 Mean-Score Drift | 需在词表维计算采样分布期望 score（或 Top-$K$ 重标定近似） | **正交叠加**：R3 消除离散路由尖峰，SC 清除连续算子误差与异步滞后留下的均值漂移 |
 
@@ -261,7 +261,7 @@ elif self.router_replay_action == RouterReplayAction.REPLAY_FORWARD:
 1. **先打通基础观测与最小对齐**：无论是否开启回放，先在训练日志中持续监控训推 `k3_KL`、`p99 |r - 1|` 与 `router_dtype=fp32`（`verl` 官方 Qwen3-30B-A3B 示例脚本默认强制开启 `moe_router_dtype=fp32`）。若仍采用 BF16 门控，单层路由舍入噪声会显著放大。
 2. **标准同步或轻度 Off-Policy MoE RL（1–4 mini-batch）优先开 R3**：只要推理侧（vLLM / SGLang）与训练侧已就绪，R3 能以不足 0.5% 的 KV 级主机内存开销，同时压低 Step-0 训推路由分歧与步内专家漂移，性价比高于重写全套比特对齐内核。
 3. **仅改训练侧、暂不动推理集群时，用 R2 + 损失侧纠偏兜底**：在老版本推理引擎不支持 `return_routed_experts`、或受限于 PD 分离跨引擎前缀传输成本时，可先启用纯训练侧的 R2 稳定多步更新，同时配合 TIS/MIS、SIS 或 Score Centering 兜底 Step-0 训推差。
-4. **深度异步、高陈旧度（大步数 staleness）下警惕盲目锁死 R3**：一旦异步滞后导致原生路由翻转率居高不下，强制回放陈旧专家会累积明显的梯度偏置。此时应缩短权重同步周期、结合高漂移轨迹过滤（如 RDC 思路）或适度放松回放，同时在损失/梯度侧由 SIS 与 Score Centering 接管残余 off-policy 偏差。
+4. **深度异步、高 staleness 下警惕盲目锁死 R3**：一旦异步滞后导致原生路由翻转率居高不下，强制回放陈旧专家会累积明显的梯度偏置。此时应缩短权重同步周期、结合高漂移轨迹过滤（如 RDC 思路）或适度放松回放，同时在损失/梯度侧由 SIS 与 Score Centering 接管残余 off-policy 偏差。
 
 ## 参考文献
 

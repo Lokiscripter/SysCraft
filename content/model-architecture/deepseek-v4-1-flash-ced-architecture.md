@@ -5,16 +5,16 @@ date: "2026-12-13"
 updated: "2026-12-13"
 category: "model-architecture"
 keywords: ["CED", "KV Cache", "CSA2", "MoE", "前缀缓存"]
-summary: "面向长输入、多轮追加的 Agent 负载，DeepSeek-V4.1-Flash 引入 Causal Encoder-Decoder（CED）架构，将 40 层主干拆分为 20 层因果编码器与 20 层解码器，使预填充激活降至 8B、解码保持 16B。本文结合 arXiv:2609.19969、官方配置与 DeepInfer / vLLM / SGLang 源码，拆解 CED 的因果掩码设计、跨层全局 KV 投影、SWA Bounded Replay 机制、训练与推理系统权衡及最小数值验证实现。"
+summary: "面向长输入、多轮追加的 Agent 负载，DeepSeek-V4.1-Flash 引入 Causal Encoder-Decoder（CED）架构，将 40 层主干拆分为 20 层因果编码器与 20 层解码器，使 Prefill 激活降至 8B、Decode 保持 16B。本文结合 arXiv:2609.19969、官方配置与 DeepInfer / vLLM / SGLang 源码，拆解 CED 的因果掩码设计、跨层全局 KV 投影、SWA Bounded Replay 机制、训练与推理系统权衡及最小数值验证实现。"
 featured: false
 ---
 
 在长周期 Agent 与代码库分析工作流中，模型的推理负载通常表现为「长输入、短输出、多轮工具调用追加」。即使在 [DeepSeek-V4 混合注意力机制拆解](#/post/deepseek-v4-csa-hca-hybrid-attention) 中讨论的共享 `K = V` 底座、CSA/HCA 与稀疏索引已经压低了单步长上下文注意力的二次复杂度，传统 Decoder-only 架构在这类负载下仍面临两处结构性成本：
 
 1. **未命中缓存的 Prefill 仍须跑满全部层数**：工具调用每返回一段代码检索结果或终端日志，传统 Decoder-only 模型都需要把全部新增输入 token 逐层送过所有 Transformer Block（含注意力与 MoE 专家），即便输入侧绝大多数 token 只需要生成供后续解码读取的 KV Cache，并不直接产生输出 logits。
-2. **层间独立的 KV 依赖链阻碍持久化压缩**：只要后半段各层仍依赖自身逐层演化出的隐状态 $H_l$ 来计算全局 KV，系统就无法在推理预填充时提前退出，也难以将持久化缓存进一步压低到极少数共享源层。
+2. **层间独立的 KV 依赖链阻碍持久化压缩**：只要后半段各层仍依赖自身逐层演化出的隐状态 $H_l$ 来计算全局 KV，系统就无法在推理 Prefill 时提前退出，也难以将持久化缓存进一步压低到极少数共享源层。
 
-DeepSeek-V4.1-Flash（arXiv:2609.19969，552B 主干参数 + 196B Engram 参数，支持 1M 上下文与原生多模态输入）在模型主干层面给出了一个直接的结构解法：**Causal Encoder-Decoder（CED）**。它将 40 层主干对半划分为 20 层因果编码器（Causal Encoder）与 20 层解码器（Decoder），令解码器的全局 KV 直接由编码器顶层隐状态投影产生，使模型在预填充阶段每个 token 仅激活约 **8B** 参数，解码阶段激活约 **16B** 参数。
+DeepSeek-V4.1-Flash（arXiv:2609.19969，552B 主干参数 + 196B Engram 参数，支持 1M 上下文与原生多模态输入）在模型主干层面给出了一个直接的结构解法：**Causal Encoder-Decoder（CED）**。它将 40 层主干对半划分为 20 层因果编码器（Causal Encoder）与 20 层解码器（Decoder），令解码器的全局 KV 直接由编码器顶层隐状态投影产生，使模型在 Prefill 阶段每个 token 仅激活约 **8B** 参数，Decode 阶段激活约 **16B** 参数。
 
 前篇 [DeepSeek-V4 混合注意力机制拆解](#/post/deepseek-v4-csa-hca-hybrid-attention) 已经详述了 V4 系列的 Shared K=V 底座、Partial RoPE 与输出逆旋转、Learnable Attention Sink、分组输出投影，以及 V4.1-Flash 的 CSA2 与 FP4 主 KV 基础字节账本（$890\text{ B/token}$）。本文聚焦 **CED 架构本身**，结合 `arXiv:2609.19969` 论文源码、`deepseek-ai/DeepSeek-V4.1-Flash` 官方配置与参考推理代码，以及 `DeepInfer`、`vLLM`、`SGLang` 主干源码，系统拆解 CED 的因果拓扑、非对称算力账本、与 CSA2/HSI/SWA Bounded Replay 的耦合、训练与 EPD 推理系统落地权衡，并给出可验证的最小 NumPy 参考实现。
 
@@ -151,7 +151,7 @@ $$
 
 ### 4.2 论文实证数据与固有边界
 
-核对 `arXiv:2609.19969` Table 1（Base 模型统一内部框架评测）与 Table 3（Max 推理模式评测），V4.1-Flash 在压低预填充激活与持久化缓存的同时，基座指标接近 V4-Pro，并在多项 Agent 评测上超过前代：
+核对 `arXiv:2609.19969` Table 1（Base 模型统一内部框架评测）与 Table 3（Max 推理模式评测），V4.1-Flash 在压低 Prefill 激活与持久化缓存的同时，基座指标接近 V4-Pro，并在多项 Agent 评测上超过前代：
 
 | 评测维度 / 基准 | DeepSeek-V4-Flash | DeepSeek-V4-Pro | DeepSeek-V4.1-Flash |
 | :--- | :---: | :---: | :---: |
@@ -190,7 +190,7 @@ $$
 | **`deepseek-ai/DeepSeek-V4.1-Flash`** (`314113f8`) | `inference/model.py`、`config.json` | 完整参考实现，包含 CSA2 三模式、HSI 16K 候选块、FP4 主 KV、Single-Pass mHC、Engram 与 DSpark；前向直接跑满 40 层，未做 Prefill 尾段截断 |
 | **`deepseek-ai/DeepInfer`** (`main` @ `5393484725`) | `input_metadata/yoco.py`、`models/v4_modules/yoco.py`、`examples/yoco/` | DeepSeek 官方生产引擎；以 `n_prefill_layer < num_hidden_layers` 启用 CED 截断，支持 `mask` 与 `compact` 双模式、默认 `KEEP_TOKENS = 140`（128 窗 + 回溯余量）、CP > 1 下的「先 compact 再 zigzag CP」边界重分布与 L1/L2 等价校验 |
 | **`vllm-project/vllm`** (`main` @ `267e91ff61`) | `vllm/models/deepseek_v41/decoder_replay_layers.py`、`nvidia/pipeline.py`、`transformers_utils/configs/deepseek_v41.py` | 原生支持 V4.1-Flash；`DecoderReplayLayers` 先在全批上执行 `write_batch_kv` 写 Layer `20` 全局 KV，再切换独立 `ReplayBatch`（支持独立 CUDA Graph `decoder_replay_cudagraph.py`）仅对尾窗跑解码层；`PipelineRelay` 处理跨 PP 阶段共享 KV/TopK/候选块中继 |
-| **`sgl-project/sglang`** (`main` @ `4a2dd7dff5`) | `srt/models/deepseek_v4_replay_tail.py`、`deepseek_common/decoder_swa_bounded_replay.py`、`srt/configs/deepseek_v41.py` | 原生支持 V4.1-Flash；通过 `bcg_deepseek_v4_write_tail_source_kv` 在可中断预填充 CUDA Graph 中先写源层全局 KV，再切入 `late_layer_tail` 行桶图执行解码尾窗，并在 DP 注意力下同步跨 rank 尾行数 |
+| **`sgl-project/sglang`** (`main` @ `4a2dd7dff5`) | `srt/models/deepseek_v4_replay_tail.py`、`deepseek_common/decoder_swa_bounded_replay.py`、`srt/configs/deepseek_v41.py` | 原生支持 V4.1-Flash；通过 `bcg_deepseek_v4_write_tail_source_kv` 在可中断 Prefill CUDA Graph 中先写源层全局 KV，再切入 `late_layer_tail` 行桶图执行解码尾窗，并在 DP 注意力下同步跨 rank 尾行数 |
 | **`huggingface/transformers`** (`main` @ `70d0fc7446`) | `src/transformers/models/deepseek_v4/` | 主干目前仅有 `deepseek_v4`（`compress_ratios` 仅接受 `0/4/128`），**尚未合入 `deepseek_v41` / `DeepseekV41ForCausalLM` 原生建模代码**；因此 vLLM 与 SGLang 当前均内置了自定义 `DeepseekV41Config` 扁平化配置适配层 |
 
 ## 6. 与前序跨层 KV 与编解码架构的横向对照
@@ -206,9 +206,9 @@ $$
 | 跨层 KV 共享粒度 | 解码器交叉注意读编码终态；自注意各层独立 | 各层独立 | 相邻 2–3 层局部组共享 | 后半段全部层共享单一全局 KV | 编码器 6 层一组（3 源层）；解码器 20 层全共享 L20 单一源层 |
 | Prefill 提前退出 / 跳过 | 仅跑编码器（输入不进解码器） | 须跑满全部 $L$ 层 | 须跑满全部 $L$ 层（KV 依赖链贯通顶层） | 严格提前退出（后半段无局部状态） | 编码器跑全序列 + L20 写全局 KV + 解码器仅回放尾 128 窗 |
 | 解码器局部状态深度 | 每层独立因果自注意 | 每层独立因果自注意 | 每层独立 Q，组内共享 KV | 后半段无 SWA / 无局部状态 | 后半段保留每层独立 SWA（$n_{\mathrm{win}} = 128$），由 Bounded Replay 近似恢复 |
-| 稀疏检索与长文缩放 | 稠密 $\mathcal{O}(N^2)$ | 稠密 $\mathcal{O}(N^2)$ | 稠密，缩显存不缩预填充算力 | 线性自解码 + 稠密交叉注意 | 编码 CSA2 ($m=2$) + 解码 CSA2 ($m=1$) + HSI 16K 常量候选池 + FP4 主 KV |
+| 稀疏检索与长文缩放 | 稠密 $\mathcal{O}(N^2)$ | 稠密 $\mathcal{O}(N^2)$ | 稠密，缩显存不缩 Prefill 算力 | 线性自解码 + 稠密交叉注意 | 编码 CSA2 ($m=2$) + 解码 CSA2 ($m=1$) + HSI 16K 常量候选池 + FP4 主 KV |
 
-对照表清晰标出了 CED 相对 YOCO 的两步关键演进：第一，编码器不再局限于 $\mathcal{O}(1)$ 状态的线性/纯滑窗结构，而是引入了带稀疏全局检索的 CSA2（$m=2$）与 Engram，提高前半段长程表示能力；第二，解码器保留了逐层独立的局部 SWA 状态以增强生成端建模深度，再用 SWA Bounded Replay 把解码器预填充从理论精确的 $2{,}560$ token 压回常量 $128$ token，在不明显损伤质量的前提下拿回接近一半的 Prefill 算力节省。
+对照表清晰标出了 CED 相对 YOCO 的两步关键演进：第一，编码器不再局限于 $\mathcal{O}(1)$ 状态的线性/纯滑窗结构，而是引入了带稀疏全局检索的 CSA2（$m=2$）与 Engram，提高前半段长程表示能力；第二，解码器保留了逐层独立的局部 SWA 状态以增强生成端建模深度，再用 SWA Bounded Replay 把解码器 Prefill 从理论精确的 $2{,}560$ token 压回常量 $128$ token，在不明显损伤质量的前提下拿回接近一半的 Prefill 算力节省。
 
 ## 7. 最小可验证 NumPy 参考实现与数值不变量
 
@@ -695,7 +695,7 @@ if __name__ == "__main__":
 2. DeepSeek-AI. **[DeepSeek-V4.1-Flash](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash)**（`314113f8`）与 **[DeepSeek-V4.1-Flash-1017](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017)**（`08c8657f`）HuggingFace 官方仓库. 2026. — 核对 `config.json`（40 层主干 + 3 层 DSpark、`kv_source_layer_ids`、`index_source_layer_ids`、`engram_layer_ids`）与官方参考推理代码 `inference/model.py`。
 3. DeepSeek-AI. **[DeepInfer: High-performance, large-scale inference framework for DeepSeek models](https://github.com/deepseek-ai/DeepInfer)**（`main` @ `5393484725`, 2026-12-13）与 **[Inference Deployment Q&A](https://github.com/deepseek-ai/DeepInfer/blob/5393484725695547dbe5e84f28688ea5b11ea762/doc/inference_deployment_qa.md)**. — 核对生产环境 EPD 分离配置、3FS SSD 与主机 DRAM SWA 分级存储策略、`yoco.py` 的 `mask`/`compact` 截断与 `KEEP_TOKENS = 140` 工程细节。
 4. DeepSeek-AI. **[DeepSeek-V4: Towards Highly Efficient Million-Token Context Intelligence](https://arxiv.org/abs/2606.19348)**. arXiv:2606.19348, 2026. — 前代 Shared K=V 底座、CSA/HCA 混合注意力与 Zero SWA Caching 对比基线（详述见站内 [DeepSeek-V4 混合注意力机制拆解](#/post/deepseek-v4-csa-hca-hybrid-attention)）。
-5. Yutao Sun, Li Dong, Yi Zhu, et al. **[You Only Cache Once: Decoder-Decoder Architectures for Language Models](https://arxiv.org/abs/2405.05254)**. NeurIPS 2024 (arXiv:2405.05254). — 提出 Self-Decoder 与 Cross-Decoder 共享单一全局 KV 的早期退出预填充范式，是 CED 设计的直接思想前驱。
+5. Yutao Sun, Li Dong, Yi Zhu, et al. **[You Only Cache Once: Decoder-Decoder Architectures for Language Models](https://arxiv.org/abs/2405.05254)**. NeurIPS 2024 (arXiv:2405.05254). — 提出 Self-Decoder 与 Cross-Decoder 共享单一全局 KV 的早期退出 Prefill 范式，是 CED 设计的直接思想前驱。
 6. William Brandon, Mayank Mishra, Aniruddha Nrusimha, Rameswar Panda, Jonathan Ragan-Kelley. **[Reducing Transformer Key-Value Cache Size with Cross-Layer Attention](https://arxiv.org/abs/2405.12981)**. NeurIPS 2024 (arXiv:2405.12981). — 提出相邻层局部组内共享 KV 的 CLA 架构，对照说明其无法提前退出 Prefill 的结构边界。
 7. Lida Chen, Dong Xu, Chenxin An, et al. **[PowerAttention: Exponentially Scaling of Receptive Fields for Effective Sparse Attention](https://arxiv.org/abs/2503.03588)**. arXiv:2503.03588, 2025. — 揭示多层 SWA 实际有效感受野远小于理论上限的经验依据，支撑 SWA Bounded Replay 的窗口截断假设。
 8. vLLM Contributors. **[DeepSeek-V4.1 Decoder Replay & Pipeline Support (`vllm-project/vllm`)](https://github.com/vllm-project/vllm/tree/267e91ff61835844f255723c0b0d01224fd941df/vllm/models/deepseek_v41)**（`main` @ `267e91ff61`, 2026-12-13）. — 核对 `DecoderReplayLayers` 的 `write_batch_kv` + `ReplayBatch` 独立图回放及 `PipelineRelay` 跨阶段共享缓存中继。

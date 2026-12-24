@@ -11,7 +11,7 @@ featured: false
 
 在大语言模型的强化学习后训练中，生成长思维链或执行多轮工具调用占据了绝大部分步时。为了提升集群吞吐，训练系统普遍采用样本复用（同一批 Rollout 切分为多个 mini-batch 连续更新）与异步 Rollout 流水线。只要生成数据的行为策略滞后于当前正在更新的目标策略，训练样本就处于 off-policy 状态。
 
-常规解法是在策略梯度中引入重要性采样（Importance Sampling，IS）并叠加比率裁剪（Clipping），但这套组合在长序列与高陈旧度（staleness）下容易在方差失控与丢弃学习信号之间顾此失彼。论文 *Turning Off-Policy Tokens On-Policy: A Plug-in Approach for Improving LLM Alignment*（`arXiv:2607.04728`）提出的 **Selective Importance Sampling（SIS）** 改变了处理顺序：先在 token 粒度用拒绝采样把一部分样本转换为等价的 on-policy 样本（权重直接置为 $1$），仅把未能通过检验的剩余 token 交给原有 IS 与裁剪机制。
+常规解法是在策略梯度中引入重要性采样（Importance Sampling，IS）并叠加比率裁剪（Clipping），但这套组合在长序列与高 staleness 下容易在方差失控与丢弃学习信号之间顾此失彼。论文 *Turning Off-Policy Tokens On-Policy: A Plug-in Approach for Improving LLM Alignment*（`arXiv:2607.04728`）提出的 **Selective Importance Sampling（SIS）** 改变了处理顺序：先在 token 粒度用拒绝采样把一部分样本转换为等价的 on-policy 样本（权重直接置为 $1$），仅把未能通过检验的剩余 token 交给原有 IS 与裁剪机制。
 
 本文系统梳理 SIS 的数学推导与理论边界，并结合开源 [`verl-project/verl`](https://github.com/verl-project/verl)（核对主干 commit `24385f9`，2026-12-09）与 vLLM / SGLang 架构，拆解两层 off-policy gap 正交分解、三策略与三类 Top-K 的边界、Decoupled 与 Bypass 双模式落地以及与 ChunkLoss 的协同设计。
 
@@ -124,7 +124,7 @@ $$
 E \le |A(x, y)|\,\big(e^{D} - 1\big)\sum_{t=1}^{T}\|s_t\|
 $$
 
-该不等式的证明思路直接：将权重差分解为 $\prod_{j} w_j - w_t = w_t\big(\prod_{j \neq t} w_j - 1\big)$，并利用初等不等式 $|e^{u} - 1| \le e^{|u|} - 1$ 放缩连乘项。上界对 $D$ 呈指数敏感——在长序列或高异步陈旧度下，即便每个 token 仅偏离一点，求和后的 $D$ 也会迅速膨胀，导致 token 级近似失真。
+该不等式的证明思路直接：将权重差分解为 $\prod_{j} w_j - w_t = w_t\big(\prod_{j \neq t} w_j - 1\big)$，并利用初等不等式 $|e^{u} - 1| \le e^{|u|} - 1$ 放缩连乘项。上界对 $D$ 呈指数敏感——在长序列或高异步 staleness 下，即便每个 token 仅偏离一点，求和后的 $D$ 也会迅速膨胀，导致 token 级近似失真。
 
 **Proposition 3（SIS 严格收紧上界，论文 Eq. 14）**：将代理梯度中的 $w_t(\theta)$ 替换为 SIS 权重 $\widetilde{w}_t(\theta)$ 后，被接受位置满足 $|\log \widetilde{w}_t(\theta)| = |\log 1| = 0$，对应的累计对数偏差降为：
 
@@ -164,7 +164,7 @@ $$
 其余几项对工程选型很有参考价值的公开实证（均见 `arXiv:2607.04728v2` §4 与 Appendix D）：
 
 - **与稳定化技巧横向对比（Table 2，Qwen3-8B-Base 数学）**：在 GRPO 基线（`49.05`）上，无裁剪纯 SIS（`51.81`，相对 `+5.63%`）即可超过 DAPO Clip-Higher（`51.24`），而 DAPO + SIS 达到 `55.14`（相对 GRPO `+12.4%`），高于 GSPO（`52.44`）与 CISPO（`54.44`）。
-- **高陈旧度与 MoE 路由失配（Table 8 & Fig. 4）**：将单批 Rollout 复用步数 $N$ 从 $4$ 提至 $16$ 时，SIS 在各档 staleness 下持续高于基线；在 Qwen3-30B-A3B-Base MoE 训练中，原生 DAPO 出现熵塌缩与梯度尖峰，SIS 与 Rollout Routing Replay（R3）叠加后稳定性与精度同时最优。
+- **高 staleness 与 MoE 路由失配（Table 8 & Fig. 4）**：将单批 Rollout 复用步数 $N$ 从 $4$ 提至 $16$ 时，SIS 在各档 staleness 下持续高于基线；在 Qwen3-30B-A3B-Base MoE 训练中，原生 DAPO 出现熵塌缩与梯度尖峰，SIS 与 Rollout Routing Replay（R3）叠加后稳定性与精度同时最优。
 - **Top-$K$ 敏感度与步时开销（Table 3 & Appendix D.3）**：扫描 $K \in \{10, 50, 100\}$ 时平均分波动不超过约 $1$ 分；在 8×A800-80GB 上，Qwen3-8B-Base（batch 512，每条 8 路响应，长度 4096）的单步 SIS 额外耗时约 `5.2 s`（占 `465–499 s` 步时的约 `1%`），且在 $K=10/50/100$ 之间几乎不变，增大 $K$ 主要增加缓存显存而非计算耗时。
 - **接受率与涌现语义（§4.4 & Appendix D.2）**：数学推理上接受率保持在高位，Agentic Search 因多轮工具调用引入更大分布漂移而相对偏低但仍高于 `0.6`；词频对比显示，被接受的多为数学推理核心 token（如 `frac`），被拒绝的偏向格式残留与异常符号，这种选择性由概率比机制自动涌现，而非人工规则。
 
@@ -213,17 +213,17 @@ $$
 
 **为什么必须额外缓存 Proposal Top-K，而 Target Top-K 不落 Batch？**
 
-常规训练批次中的 `old_log_probs` 与 `rollout_log_probs` 都是标量张量 `[B, T]`，仅记录了被采样的单个 token $y_t$ 的对数概率，事后无法恢复词表级前 $K$ 候选的分布。因此批次中必须新增三个 Proposal 侧字段：
+常规训练批次中的 `old_log_probs` 与 `rollout_log_probs` 都是标量张量 `[B, T]`，仅记录了被采样的单个 token $y_t$ 的 logprob，事后无法恢复词表级前 $K$ 候选的分布。因此批次中必须新增三个 Proposal 侧字段：
 
 - `sis_topk_token_ids`（`[B, T, K]`，`int64`）：每个响应位置的 Proposal Top-$K$ 候选 token ID；
-- `sis_topk_proposal_log_probs`（`[B, T, K]`，`float32`）：Proposal 策略在这些候选 ID 上的对数概率；
+- `sis_topk_proposal_log_probs`（`[B, T, K]`，`float32`）：Proposal 策略在这些候选 ID 上的 logprob；
 - `sis_topk_lengths`（`[B, T]`，`int32`）：每个位置实际有效的 Top-$K$ 长度（用于兼容 EOS、推理返回条目不足或非生成位置补零）。
 
-相反，Target 策略 $\pi_\theta$ 的 Top-$K$ 对数概率**不需要写入批次**：在 Actor 训练前向中，直接拿当前 `logits` 按 `sis_topk_token_ids` 做瞬时 `gather` 并减去 $\log Z_t$，用完即释。
+相反，Target 策略 $\pi_\theta$ 的 Top-$K$ logprob **不需要写入批次**：在 Actor 训练前向中，直接拿当前 `logits` 按 `sis_topk_token_ids` 做瞬时 `gather` 并减去 $\log Z_t$，用完即释。
 
 ### 3.3 Decoupled（三策略）vs Bypass（二策略）模式适配
 
-检视 `verl/trainer/ppo/v1/trainer_base.py`（`_compute_old_log_prob`）与 `verl/trainer/ppo/core_algos.py`（`compute_policy_loss_bypass_mode`），开源 `verl` 将离策略训练清晰划分为两种运行模式，SIS 需要分别对接其数据链路：
+检视 `verl/trainer/ppo/v1/trainer_base.py`（`_compute_old_log_prob`）与 `verl/trainer/ppo/core_algos.py`（`compute_policy_loss_bypass_mode`），开源 `verl` 将 off-policy 训练清晰划分为两种运行模式，SIS 需要分别对接其数据链路：
 
 #### 模式 A：Decoupled（Non-Bypass 三策略模式）
 
@@ -235,7 +235,7 @@ $$
 
 在 `bypass_mode=True` 下，`trainer_base.py` 跳过 `compute_log_prob` 重放，直接将 `data["old_log_probs"] = data.pop("rollout_log_probs")`，系统从三策略退化为二策略（$\pi_{\mathrm{rollout}}$ 与 $\pi_\theta$）。此时 SIS 的 Proposal 自动切换为 $\pi_{\mathrm{rollout}}$，需要处理两处关键差异：
 
-1. **推理引擎带回 Proposal Top-K**：由于不再做旧策略重放，必须由推理后端在解码时直接返回 Top-$K$ 对数概率：
+1. **推理引擎带回 Proposal Top-K**：由于不再做旧策略重放，必须由推理后端在解码时直接返回 Top-$K$ logprob：
    - **vLLM**：在 `SamplingParams(logprobs=k)` 中传入正整数 `k`，输出 `output.logprobs` 为逐位置 `token_id -> Logprob` 字典（按 OpenAI 语义始终包含已采样 token 及最多 `k` 个头部候选）；
    - **SGLang**：在请求体中设置 `"return_logprob": True, "top_logprobs_num": k, "logprob_start_len": -1`，从 `meta_info["output_top_logprobs"]` 解析逐位置 `[logprob, token_id, token_text]` 列表。
    若同时需要支持集对齐掩码，推理接口请求数量取 $\max(K_{\mathrm{sis}}, K_{\mathrm{mask}})$ 共用一次返回，但落入 batch 时两者字段保持语义分离；无掩码场景下优先走紧凑数组序列化而非逐 token Python dict，避免 $O(B \cdot T \cdot K)$ 序列化成为 CPU 瓶颈。
@@ -300,7 +300,7 @@ $$
 
 | 指标名称 | 定义与口径 | 健康参考与异常排查 |
 | :--- | :--- | :--- |
-| `sis/accept_ratio` | 有效响应 token 中 $z_t = 1$ 的占比 | 最核心的健康指标。数学推理常见 `0.85–0.95`，多轮 Agent 常见 `0.55–0.85`；**持续骤降**说明异步陈旧度加剧、MoE 路由漂移扩大，或 `top_k` 过小 |
+| `sis/accept_ratio` | 有效响应 token 中 $z_t = 1$ 的占比 | 最核心的健康指标。数学推理常见 `0.85–0.95`，多轮 Agent 常见 `0.55–0.85`；**持续骤降**说明异步 staleness 加剧、MoE 路由漂移扩大，或 `top_k` 过小 |
 | `sis/in_vk_ratio` | 有效 token 满足 $y_t \in \mathcal{V}_K$ 的占比 | 若明显偏低，说明 Top-$K$ 覆盖不足或序列索引错位；优先排查 padding 对齐，再评估适度增大 `sis.top_k` |
 | `sis/m_hat_mean` | 截断保护后 $\widehat{M}_t$ 在有效 token 上的均值 | 理想值接近 `1`；由于包含逐位置 `max` 再求均值，偶发单步尖刺属重尾正常现象，应看滑动趋势 |
 | `sis/tilde_w_mean` / `max` | 修正后有效权重 $\widetilde{w}_t$ 的均值与批内最大值 | 均值应围绕 `1` 波动；最大值只可能来自拒绝分支，若持续处于高位，需核查外层 `rollout_is_threshold`（TIS / IcePop）或缩小复用步数 |
@@ -308,7 +308,7 @@ $$
 | `actor/sis_adjusted_ppo_kl` vs `actor/ppo_kl` | 修正后仅由拒绝分支贡献的 KL 近似 vs 原始漂移 KL | 联合对照可判断策略本身是否漂移过快，以及 SIS 吸收了多大比例的分布偏移 |
 
 > [!TIP] 与外层 TIS / IcePop / RS 共存时的调参优先级
-> 当同时开启 SIS 与外层 Rollout Correction（如 Token-TIS 或 IcePop + RS）时，需同步关注 `rollout_corr/rollout_rs_masked_fraction` 与 `sis/accept_ratio`。如果外层过滤与内层拒绝叠加导致有效更新样本过少，优先放宽外层 `rollout_is_threshold` / `rollout_rs_threshold` 或降低异步陈旧度，而不是盲目调大 `sis.top_k`。
+> 当同时开启 SIS 与外层 Rollout Correction（如 Token-TIS 或 IcePop + RS）时，需同步关注 `rollout_corr/rollout_rs_masked_fraction` 与 `sis/accept_ratio`。如果外层过滤与内层拒绝叠加导致有效更新样本过少，优先放宽外层 `rollout_is_threshold` / `rollout_rs_threshold` 或降低异步 staleness，而不是盲目调大 `sis.top_k`。
 
 ## 5. 最小可验证 PyTorch 核心实现
 
@@ -525,5 +525,5 @@ def test_sis_invariants() -> None:
 3. Qiying Yu, Zheng Zhang, Ruofei Zhu, et al. **[DAPO: An Open-Source LLM Reinforcement Learning System at Scale](https://arxiv.org/abs/2503.14476)**. arXiv:2503.14476, 2025. — 提出 Clip-Higher、Dynamic Sampling 与 Token-Level Loss，与 SIS 组合可叠加收益。
 4. Chujie Zheng, Shixuan Liu, Mingze Li, et al. (Qwen Team). **[Group Sequence Policy Optimization](https://arxiv.org/abs/2507.18071)**. arXiv:2507.18071, 2025. — 提出序列级几何平均重要性比值（GSPO），对应本文在序列聚合前替换对数比的设计分析。
 5. Guangming Sheng, Chi Zhang, Zilingfeng Ye, et al. **[HybridFlow: A Flexible and Efficient RLHF Framework](https://arxiv.org/abs/2409.19256)** & **[verl-project/verl](https://github.com/verl-project/verl)**. EuroSys 2025 / GitHub（本文源码核对基于主干 commit `24385f9`，2026-12-09）. — 提供 `verl/trainer/ppo/core_algos.py`、`rollout_corr_helper.py`、`v1/trainer_base.py` 与 `workers/utils/losses.py` 的 Decoupled / Bypass 双模式与 Rollout Correction 实现依据。
-6. Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, et al. **[Efficient Memory Management for Large Language Model Serving with PagedAttention](https://arxiv.org/abs/2309.06180)** & **[vLLM Documentation](https://docs.vllm.ai/)**. SOSP 2023. — vLLM `SamplingParams(logprobs=k)` 推理侧 Top-$K$ 对数概率接口规范来源。
-7. Lianmin Zheng, Liangsheng Yin, Zhiqiang Xie, et al. **[SGLang: Efficient Execution of Structured Language Model Programs](https://arxiv.org/abs/2312.07104)** & **[SGLang Documentation](https://docs.sglang.ai/)**. NeurIPS 2024. — SGLang `return_logprob` 与 `top_logprobs_num` 推理侧 Top-$K$ 对数概率接口规范来源。
+6. Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, et al. **[Efficient Memory Management for Large Language Model Serving with PagedAttention](https://arxiv.org/abs/2309.06180)** & **[vLLM Documentation](https://docs.vllm.ai/)**. SOSP 2023. — vLLM `SamplingParams(logprobs=k)` 推理侧 Top-$K$ logprob 接口规范来源。
+7. Lianmin Zheng, Liangsheng Yin, Zhiqiang Xie, et al. **[SGLang: Efficient Execution of Structured Language Model Programs](https://arxiv.org/abs/2312.07104)** & **[SGLang Documentation](https://docs.sglang.ai/)**. NeurIPS 2024. — SGLang `return_logprob` 与 `top_logprobs_num` 推理侧 Top-$K$ logprob 接口规范来源。

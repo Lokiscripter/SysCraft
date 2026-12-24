@@ -33,7 +33,7 @@ $$
 I = \frac{2 \cdot t_{\mathrm{exp}} \cdot d \cdot m}{d \cdot m + t_{\mathrm{exp}} \cdot (d + m)}
 $$
 
-代入上述尺寸求解 $I \ge 1250$，需要单专家批大小满足 $t_{\mathrm{exp}} \ge 1418$ 才能进入计算受限区。小批量解码远低于该阈值，执行时间主要由从 HBM 搬运专家权重决定。对于无偏置 SwiGLU 专家（包含 `gate`、`up`、`down` 三个矩阵），单个活跃专家的权重加载量正比于：
+代入上述尺寸求解 $I \ge 1250$，需要单专家 batch size 满足 $t_{\mathrm{exp}} \ge 1418$ 才能进入计算受限区。小批量解码远低于该阈值，执行时间主要由从 HBM 搬运专家权重决定。对于无偏置 SwiGLU 专家（包含 `gate`、`up`、`down` 三个矩阵），单个活跃专家的权重加载量正比于：
 
 $$
 P_{\mathrm{exp,std}} = 3 \cdot d \cdot m
@@ -43,7 +43,7 @@ $$
 
 ### 1.2 高吞吐大 EP 下的 All-to-All 通信开销
 
-当批大小足够大、专家 GEMM 进入计算受限区后，跨卡专家并行通信会迅速成为端到端主导项。设当前批次在本地卡上有 $T = B \cdot S$ 个 token，每个 token 路由到 $K$ 个专家。标准 MoE 在 `All-to-All` Dispatch 与 Combine 阶段搬运的都是完整 $d$ 维向量，单向传输元素数正比于：
+当 batch size 足够大、专家 GEMM 进入计算受限区后，跨卡专家并行通信会迅速成为端到端主导项。设当前批次在本地卡上有 $T = B \cdot S$ 个 token，每个 token 路由到 $K$ 个专家。标准 MoE 在 `All-to-All` Dispatch 与 Combine 阶段搬运的都是完整 $d$ 维向量，单向传输元素数正比于：
 
 $$
 V_{\mathrm{A2A,std}} \propto B \cdot S \cdot K \cdot d
@@ -120,7 +120,7 @@ $$
 | 单 token 单向 A2A 传输元素数 | $12{,}288$ ($Kd$) | $6{,}144$ ($-50.0\%$) | $9{,}216$ ($-25.0\%$) | $12{,}288$ (持平) |
 | 专家组合空间大小 | $\binom{128}{8}$ | $\binom{256}{8}$ | $\binom{256}{12}$ | $\binom{256}{16} \ge \binom{128}{8}^2$ |
 
-上表中，单 token 前向路由 FLOPs 按矩阵乘 $2 \times \text{MACs}$ 核算：标准 MoE 为 $6 K d m$，Latent MoE 为 $4 d \ell + 6 K' \ell m$（与 Megatron-LM `moe_flops` 的估算公式完全一致）。另外，共享投影 $\mathbf{W}_{\downarrow}, \mathbf{W}_{\uparrow}$ 的 $2 d \ell$ 参数在一个批次的所有 token 间复用，在中等以上批大小下其 HBM 权重加载时间可被充分均摊，因此在 $\ell\text{-MoE}_{\mathrm{acc}}$ 模式下端到端访存带宽依然接近持平。
+上表中，单 token 前向路由 FLOPs 按矩阵乘 $2 \times \text{MACs}$ 核算：标准 MoE 为 $6 K d m$，Latent MoE 为 $4 d \ell + 6 K' \ell m$（与 Megatron-LM `moe_flops` 的估算公式完全一致）。另外，共享投影 $\mathbf{W}_{\downarrow}, \mathbf{W}_{\uparrow}$ 的 $2 d \ell$ 参数在一个批次的所有 token 间复用，在中等以上 batch size 下其 HBM 权重加载时间可被充分均摊，因此在 $\ell\text{-MoE}_{\mathrm{acc}}$ 模式下端到端访存带宽依然接近持平。
 
 > [!NOTE] 结构推演与实测口径边界
 > 上表数值是基于上述示例尺寸（$d=1536, \ell=768, m=768$）的结构推导结果，用于量化维度变化对参数量、FLOPs 与通信元素数的确定性影响，不代表特定集群上的端到端实测吞吐或下游精度结论。实际收益还受负载均衡程度、Grouped GEMM 核效率、NVLink/RDMA 拓扑以及训练超参影响。

@@ -231,7 +231,7 @@ $$
 DeepSeek-V4 论文第 3.3 节与第 4.2 节披露了与混合注意力直接相关的训练与量化配置：
 
 1. **渐进上下文扩展与稀疏切换**：`V4-Flash` 预训练 32T tokens（最大 batch size 75.5M tokens），`V4-Pro` 预训练 33T tokens（最大 batch size 94.4M tokens），序列长度均按 `4K → 16K → 64K → 1M` 分阶段扩展，采用样本级注意力掩码（sample-level attention masking）。以 `V4-Flash` 为例，前 1T tokens 使用稠密注意力预热，切入 64K 长度时引入稀疏注意力：先经一个短阶段热身 CSA 的 Lightning Indexer，随后在整个中后期保持稀疏训练；`V4-Pro` 延续相同的两阶段稀疏引入流程，仅前期稠密阶段更长。
-2. **后训练 FP4 QAT 与确定性算子**：后训练将混合 RL 替换为多教师全词表 On-Policy Distillation（OPD），并引入 MXFP4 QAT——同时覆盖 MoE 路由专家权重和 CSA 索引器 QK 路径。推理与 RL Rollout 直接执行原生 FP4 权重与索引器计算，训练反向则利用 FP8 E4M3 相对 FP4 E2M1 多出的 2 位指数范围实现无损反量化复用 FP8 训练管线。此外，针对稀疏注意力反向传播中 `atomicAdd` 引发的非确定性，训练内核为每个 SM 分配独立梯度累积缓冲再全局确定性归约；解码阶段则采用单 SM 与多 SM 协同的双内核设计保持逐位批不变性（batch invariance）。
+2. **后训练 FP4 QAT 与确定性算子**：后训练将混合 RL 替换为多教师全词表 On-Policy Distillation（OPD），并引入 MXFP4 QAT——同时覆盖 MoE 路由专家权重和 CSA 索引器 QK 路径。推理与 RL Rollout 直接执行原生 FP4 权重与索引器计算，训练反向则利用 FP8 E4M3 相对 FP4 E2M1 多出的 2 位指数范围实现无损反量化复用 FP8 训练管线。此外，针对稀疏注意力反向传播中 `atomicAdd` 引发的非确定性，训练内核为每个 SM 分配独立梯度累积缓冲再全局确定性归约；解码阶段则采用单 SM 与多 SM 协同的双内核设计保持逐比特 Batch Invariance。
 
 ### 5.2 推理侧异构 KV Cache 拆分与磁盘前缀缓存
 
@@ -242,7 +242,7 @@ DeepSeek-V4 推理框架将显存拆为两个异构池管理（论文第 3.5.1 �
 - **State Cache（按请求定长预分配）**：把每层的 SWA 滑动窗口（128 个 token，全模型约 $4.35\text{ MiB}$ / Pro 或 $3.07\text{ MiB}$ / Flash）以及 CSA/HCA 未闭合尾块的 FP32 压缩状态（约 $17.84\text{ MiB}$ / Pro 或 $11.64\text{ MiB}$ / Flash）视为状态空间模型的定长状态，按请求分配，不随 $1\text{M}$ 上下文增长。
 - **Paged KV Cache（按 $\operatorname{lcm}(m, m')$ 逻辑对齐）**：每个分页块覆盖 $\operatorname{lcm}(4, 128) = 128$ 个原始 token（或其整数倍），对应块内存放 $k_1 = 32$ 条 CSA 主 KV 与索引键，以及 $k_2 = 1$ 条 HCA 主 KV。稀疏注意力内核与页布局协同设计，使不同层在同一逻辑块表下兼容不同的物理条目数。
 
-![CSA 重叠压缩因果可见边界与推理侧 State Cache 及分页 KV Cache 异构布局](./assets/deepseek-v4-causal-boundary-and-cache.svg)
+![CSA 重叠压缩因果可见边界与推理侧 State Cache 及 Paged KV Cache 异构布局](./assets/deepseek-v4-causal-boundary-and-cache.svg)
 
 在面向共享前缀复用的磁盘（SSD）持久化缓存上，压缩后的 CSA/HCA KV 体积小，直接全量落盘；命中前缀时读出所有已闭合压缩块，仅对末尾不足一整块的残留 token 重算。存储压力主要来自每层都存在的未压缩 SWA KV，其全量体积约为压缩全局 KV 的 8 倍。论文第 3.5.2 节对比了三种落盘策略：
 
@@ -271,7 +271,7 @@ DeepSeek-V4 论文第 3.4.3 节采用**两阶段 CP 通信**解决这两个约�
 
 ## 6. 演进观察：从 V4（CSA + HCA）到 V4.1-Flash（CSA2）
 
-DeepSeek-V4 发布五个月后，DeepSeek-V4.1-Flash（arXiv:2609.19969，552B 主干参数，预填充激活 8B / 解码激活 16B）在注意力架构上收敛为单一方案：放弃 CSA + HCA 混合路线，全网络改用纯 **CSA2（Compressed Sparse Attention 2）**，并将全局 KV Cache 从 V4-Flash 的 $3{,}514\text{ B/token}$ 进一步压到 $890\text{ B/token}$（压缩 $3.95\times$），磁盘持久化 KV 压至约 $1/8$。
+DeepSeek-V4 发布五个月后，DeepSeek-V4.1-Flash（arXiv:2609.19969，552B 主干参数，Prefill 激活 8B / Decode 激活 16B）在注意力架构上收敛为单一方案：放弃 CSA + HCA 混合路线，全网络改用纯 **CSA2（Compressed Sparse Attention 2）**，并将全局 KV Cache 从 V4-Flash 的 $3{,}514\text{ B/token}$ 进一步压到 $890\text{ B/token}$（压缩 $3.95\times$），磁盘持久化 KV 压至约 $1/8$。
 
 这次调整对应 KV 压缩的三个可乘维度：
 

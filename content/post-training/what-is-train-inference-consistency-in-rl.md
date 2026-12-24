@@ -54,7 +54,7 @@ $$
 从吞吐与稳定性的关系看，这两项的作用不同（见 1.2 节配图）：
 
 - **$\Delta_{\mathrm{sys}}$ 增加方差，但通常不带来并发收益**。除低比特量化推理和 MLA 矩阵吸收这类主动换取解码速度的设计外，retokenize 错位、归约树抖动、MoE 边界翻转和采样掩码缺失只会消耗信任域预算，不会缩短长尾等待时间。
-- **$\Delta_{\mathrm{stale}}(\tau)$ 用受控的策略偏离换取集群吞吐**。将异步陈旧度上界 $\tau_{\max}$ 从 $0$ 放到 $1\text{–}4$ 步，允许长思维链跨权重版本执行 Partial Rollout，或提高单批样本的 mini-batch 复用次数，可以直接减少长尾同步等待。
+- **$\Delta_{\mathrm{stale}}(\tau)$ 用受控的策略偏离换取集群吞吐**。将异步 staleness 上界 $\tau_{\max}$ 从 $0$ 放到 $1\text{–}4$ 步，允许长思维链跨权重版本执行 Partial Rollout，或提高单批样本的 mini-batch 复用次数，可以直接减少长尾同步等待。
 
 RL 训练能容忍的偏离上限是有限的。工程中常用三项指标监控偏离是否接近临界：token 级二阶矩 $\chi^2_{\mathrm{tok}} = \mathbb{E}[(\rho_t^{\mathrm{total}})^2] - 1$（通常控制在 $\chi^2_{\mathrm{tok}} < 1$）、Schulman $k_3$ KL 估计 $\widehat{D}_{\mathrm{KL}}^{(k_3)} = \mathbb{E}[\rho_t - \log \rho_t - 1]$，以及掩码或拒绝采样后的有效 token 保留率 $\rho_{\mathrm{keep}}$（`arXiv:2605.12070` 与 `verl` 实践常以 $\rho_{\mathrm{keep}} \ge 0.9$ 为参考阈值）。
 
@@ -72,7 +72,7 @@ RL 训练能容忍的偏离上限是有限的。工程中常用三项指标监�
 | **L2 · 算子层面一致** | 推理动态合批归约漂移、训推 MatMul/Attention/通信算子与精度差异、MoE 离散路由翻转 | Batch Invariance、训推算子 Bitwise 对齐（GEMM / 注意力路径 / 通信归约树 / FP32 `log_softmax`）、MoE R2/R3 路由重放 | [算子确定性与 Batch 一致性内核](/post/operator-determinism-and-batch-invariance-kernels)、[MoE RL 路由重放 R2/R3](/post/moe-rl-routing-replay-r2-r3)、[DeepSeek MLA 矩阵吸收](/post/deepseek-mla-kv-compression-weight-absorption)、[TorchTitan FP8/MXFP8/NVFP4 低精度实现](/post/torchtitan-low-precision-fp8-mxfp8-nvfp4) |
 | **L3 · 采样空间层** | `top-p` / `top-k` 截断导致行为策略与训练策略动作支持集不一致 | 采样掩码回传（Keep Sampling Mask）、有界支持集重放 | [Score Centering 与截断支持集对齐](/post/score-centering-off-policy-rl-gradient) |
 | **L4 · Off-Policy 算法层** | 残余系统偏移与异步滞后带来的方差放大、Mean-Score Drift 与优化器放大 | TIS/MIS/Geo-RS、IcePop/KPop、SIS、Score Centering、GSPO/CISPO/SAPO/DPPO、LR 衰减 | [GRPO 算法机制](/post/grpo-algorithm-mechanics)、[重要性采样与 GRPO 变体一致性](/post/rl-importance-ratio-grpo-variants-consistency)、[Selective Importance Sampling（SIS）](/post/selective-importance-sampling-off-policy-rl)、[Score Centering](/post/score-centering-off-policy-rl-gradient) |
-| **L5 · 异步调度与排障层** | 多版本 Partial Rollout 锚点失准、高陈旧度样本拥堵与底层首差定位 | 水位反压、Bypass Mode / Revised PPO-EWMA、Rollout 打桩与逐算子二分 | [异步 RL 系统架构演进](/post/async-rl-architecture-evolution-verl-areal-roll-nemo-miles)、[MiniMax-M4 与 Forge V2.0](/post/minimax-m4-rl-mopd-forge)、[大规模 RL 训练精度定位方法论](/post/rl-training-precision-debugging-methodology) |
+| **L5 · 异步调度与排障层** | 多版本 Partial Rollout 锚点失准、高 staleness 样本拥堵与底层首差定位 | 水位反压、Bypass Mode / Revised PPO-EWMA、Rollout 打桩与逐算子二分 | [异步 RL 系统架构演进](/post/async-rl-architecture-evolution-verl-areal-roll-nemo-miles)、[MiniMax-M4 与 Forge V2.0](/post/minimax-m4-rl-mopd-forge)、[大规模 RL 训练精度定位方法论](/post/rl-training-precision-debugging-methodology) |
 
 ---
 
@@ -110,7 +110,7 @@ RL 训练能容忍的偏离上限是有限的。工程中常用三项指标监�
 
 工程实现上需要留意两条细节（源码分析见 [MoE RL 路由重放 R2/R3](/post/moe-rl-routing-replay-r2-r3) 第 2.2–2.3 节）：
 1. **R2 / R3 不冻结 Router 梯度**：Megatron-LM 原生 `RouterReplay` 用回放索引替换 `torch.topk`，随后执行 `probs = scores.gather(1, top_indices)`，`scores` 仍在计算图中，门控权重 $W_{\mathrm{gate}}$ 正常更新；被阻断的是「新策略原本想切换到的未选中专家」的 MLP 权重梯度。
-2. **高陈旧度下 R3 会累积方向偏置**：当异步滞后很大、新旧策略在大量 token 上意图切换专家时，强制回放旧路由会让梯度偏向历史子空间，此时需要缩短权重同步周期，或配合路由漂移过滤（如 RDC）与 off-policy 修正。
+2. **高 staleness 下 R3 会累积方向偏置**：当异步滞后很大、新旧策略在大量 token 上意图切换专家时，强制回放旧路由会让梯度偏向历史子空间，此时需要缩短权重同步周期，或配合路由漂移过滤（如 RDC）与 off-policy 修正。
 
 此外，L1–L2 还有三项基础对齐要求：
 - **Tokenization 重放（TITO）**：多轮 Agentic RL 若把推理生成的 token detokenize 为文本、经外部环境拼接后再在训练侧 retokenize，JSON 键序微调、空格合并或特殊 token 切分变化都会让前缀 token ID 错位。可靠做法是在代理网关维护**在线 TITO（Token-In-Token-Out）追加式前缀森林**（详见 [Harbor 与 Agentic RL 接入生态](/post/harbor-agentic-rl-harness-ecosystem) 与 [Agentic RL 轨迹压缩与分叉](/post/agentic-rl-trajectory-compaction-branching)），直接将推理引擎输出的 `token_ids` 与 `rollout_logprobs` 传入训练端。
@@ -214,13 +214,13 @@ def masked_support_log_probs(
 长思维链推理和容器沙箱多轮 Agent 任务的长尾效应明显：中位轨迹长度通常为 $2\text{K}\text{–}4\text{K}$ token，长尾轨迹可达 $32\text{K}$ token 或数分钟工具超时，同步共卡架构常有超过 $80\%$ 的算力等待最后几条慢样本。主流框架演化出两类异步模式（架构细节与实测数据见 [异步 RL 系统架构演进](/post/async-rl-architecture-evolution-verl-areal-roll-nemo-miles)）：
 
 - **共卡近似 Partial Rollout 异步（如 `verl` V1 `colocate_async`）**：保留统一 GPU 池，通过水位超发（如 `watermark_batches = 2`）与满批截断，把单步等待从批内最大值降到中位数附近，未完成的长尾保留前缀跨权重版本续写；4 节点 Qwen3.5-35B-A3B 实测缩短 $35.4\%$ 耗时，接近分离式异步水平。
-- **全异步分离池 + Partial Rollout（如 `verl` `separate_async`、`AReaL`、`ROLL Flash`、`NeMo-RL`、`Miles`）**：推理池与训练池独立扩缩容并流式重叠，由水位门控限制陈旧度 $\tau \le \tau_{\max}$，通过稀疏 Delta 或 P2P RDMA 在秒级完成权重刷新。
+- **全异步分离池 + Partial Rollout（如 `verl` `separate_async`、`AReaL`、`ROLL Flash`、`NeMo-RL`、`Miles`）**：推理池与训练池独立扩缩容并流式重叠，由水位门控限制 staleness $\tau \le \tau_{\max}$，通过稀疏 Delta 或 P2P RDMA 在秒级完成权重刷新。
 
 开启 Partial Rollout 后，单条长轨迹会由多份历史权重分段拼装（`trajectory_spans >= 2`），引发两个直接问题：
 
-1. **Missing Old Logits 语义串扰（`arXiv:2605.12070`）**：训练器只持有当前权重，无法用单次前向还原历史分段生成时的 $\pi_{\theta_k}^{\mathrm{train}}$。如果沿用同步习惯在训练侧用 $\pi_{\mathrm{async}}$ 重算 `old_log_prob`，原本只应度量同版本引擎差的 $r_d = \pi_{\mathrm{async}} / \mu_{\mathrm{old}}$ 会混入版本滞后，而策略更新比 $r_s = \pi_\theta / \pi_{\mathrm{async}}$ 会低估真实陈旧度。目前有两类主流修法：
+1. **Missing Old Logits 语义串扰（`arXiv:2605.12070`）**：训练器只持有当前权重，无法用单次前向还原历史分段生成时的 $\pi_{\theta_k}^{\mathrm{train}}$。如果沿用同步习惯在训练侧用 $\pi_{\mathrm{async}}$ 重算 `old_log_prob`，原本只应度量同版本引擎差的 $r_d = \pi_{\mathrm{async}} / \mu_{\mathrm{old}}$ 会混入版本滞后，而策略更新比 $r_s = \pi_\theta / \pi_{\mathrm{async}}$ 会低估真实 staleness。目前有两类主流修法：
    - **Bypass 两策略模式（`bypass_mode = True`）**：令 $\pi_{\mathrm{old}} \equiv \mu_{\mathrm{old}}$（直接使用推理侧记录的逐 token `rollout_log_probs`），跳过重算前向与历史权重快照，将总比率 $\rho_t^{\mathrm{total}} = \pi_\theta / \mu_{\mathrm{old}}$ 直接交给下游裁剪与纠偏。
-   - **低开销近似解耦（Revised PPO-EWMA）**：维护随陈旧度自适应衰减的 EWMA 锚点权重 $\theta_{\mathrm{prox}}$（$\beta_{\mathrm{prox}} \approx W_{\mathrm{stale}} / (W_{\mathrm{stale}} + 2)$），并在有效保留率 $\rho_t < 0.9$ 时重置 $\theta_{\mathrm{prox}} \leftarrow \theta$，以较低显存开销恢复双阈值解耦。
+   - **低开销近似解耦（Revised PPO-EWMA）**：维护随 staleness 自适应衰减的 EWMA 锚点权重 $\theta_{\mathrm{prox}}$（$\beta_{\mathrm{prox}} \approx W_{\mathrm{stale}} / (W_{\mathrm{stale}} + 2)$），并在有效保留率 $\rho_t < 0.9$ 时重置 $\theta_{\mathrm{prox}} \leftarrow \theta$，以较低显存开销恢复双阈值解耦。
 2. **乘性方差放大压缩安全异步窗口**：总比率 $\rho_t^{\mathrm{total}} = \rho_t^{\mathrm{sys}} \cdot \rho_t^{\mathrm{stale}}(\tau)$ 的方差和越界拒收率随 $\tau$ 快速上升（见 4.1 节配图）。
 
 ![乘性偏移在异步 RL 中的放大动力学：未对齐引擎在 tau=1..2 达到 chi2=1 与 10% 丢弃率阈值，对齐引擎可多出 2..3 步安全异步窗口](./assets/rl-async-staleness-headroom-dynamics.svg)
@@ -247,7 +247,7 @@ Zhang、Yingru Li 等人在 ***Beyond Precision: Training-Inference Mismatch is 
 
 下表汇总六个主流 RL 系统在 L1–L5 各层的工程配置：
 
-| 框架 / 系统 | L1 输入（TITO） | L2 算子层面一致（BI / 算子 / R3） | L3 采样空间掩码 | L4 Off-Policy 算法组合 | L5 异步与陈旧度控制 |
+| 框架 / 系统 | L1 输入（TITO） | L2 算子层面一致（BI / 算子 / R3） | L3 采样空间掩码 | L4 Off-Policy 算法组合 | L5 异步与 staleness 控制 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **`verl`（V1 主线）** | `AgentLoop` + Uni-Agent Gateway（规划合入核心） | Megatron / VeOmni 原生 R2 / R3；对接 vLLM / SGLang BI | `rollout_support_complete` 支持集对齐（SC 路径） | Rollout Correction（Token/Seq TIS、MIS、Geo-RS、IcePop、KPop）、SIS、Score Centering、DAPO/GSPO/DPPO/CPPO | `colocate_async` + `separate_async` + `TransferQueue` + `Bypass` + `sharded_p2p` / `delta_sharded` |
 | **`AReaL`** | 原生 token 序列流转与可中断前缀保存 | 对接 SGLang / vLLM 确定性后端与 MoE 对齐 | 支持截断参数对齐与按需扩展 | Decoupled PPO（行为/近端解耦）、TIS、KPop（Ring-2.6 生态集成） | `StalenessManager` 容量门控 + Pause-Resume Partial Rollout + `awex` |
@@ -273,7 +273,7 @@ Zhang、Yingru Li 等人在 ***Beyond Precision: Training-Inference Mismatch is 
    - Thinking Machines Lab（2025-09）的 *Defeating Nondeterminism in LLM Inference* 推动了 Batch Invariance 内核落地。随后 vLLM（`VLLM_BATCH_INVARIANT=1`、Breakable CUDA Graphs、PR `#75082` 固定分段 Split-K）与 SGLang（`--enable-deterministic-inference`、`fa3`/`fa4`/`triton` Radix Cache 确定性、`--rl-on-policy-target`、SM100+ FlashInfer Batch Invariant BF16/MXFP8/MoE）将端到端开销从早期原型的 `61.5%` 降到 `25%–45%`（平均约 `34.35%`）。
    - **TBIK**（`arXiv:2511.17826`，ICML 2026）解决了跨张量并行维度归约树不一致问题（`TP=1` vs `TP=4` 偏差 `0.000000%`），其 Hopper `wgmma` 后端相对 Triton 版提速 $1.65\times\text{–}2.11\times$。
 3. **垂直自研底座与开源异步集群的并行发展**
-   - **MiniMax-M4 / Forge V2.0**（`arXiv:2612.11484` §5.4）在垂直一体化栈上实现了推理优先的算子比特级对齐：推理保留 `97.25%` 效率、训练 `87.50%`、端到端损失 `4.36%`，配合半异步快车道与 Rollout-Driven EPLB，将 P99 陈旧度降低 `68%`（详见 [MiniMax-M4 后训练与 RL 体系拆解](/post/minimax-m4-rl-mopd-forge)）。
+   - **MiniMax-M4 / Forge V2.0**（`arXiv:2612.11484` §5.4）在垂直一体化栈上实现了推理优先的算子比特级对齐：推理保留 `97.25%` 效率、训练 `87.50%`、端到端损失 `4.36%`，配合半异步快车道与 Rollout-Driven EPLB，将 P99 staleness 降低 `68%`（详见 [MiniMax-M4 后训练与 RL 体系拆解](/post/minimax-m4-rl-mopd-forge)）。
    - **InclusionAI（Ring-1T IcePop / KPop + AReaL）、ByteDance（`verl`）、RadixArk / Zhipu（`Miles` / `Slime`）、NVIDIA（`NeMo-RL`）、Alibaba（`ROLL`）与 Prime Intellect（`prime-rl`）** 将「TITO + R3 + 有界 Keep Sampling Mask + Bypass / Revised PPO-EWMA + TIS/KPop/SC + 异步 Partial Rollout」做成开源多模型集群的常用配置。
 
 ### 5.2 两类路径的成本边界与场景选型
@@ -287,7 +287,7 @@ Zhang、Yingru Li 等人在 ***Beyond Precision: Training-Inference Mismatch is 
 - **路径 B · 高速 Rollout + 重放与掩码 + Off-Policy 算法 + 异步窗口**
   - **前置条件**：基于开源推理与训练引擎异构部署多架构大模型、高稀疏 MoE、FP8/FP4 量化推理或多轮 Agentic RL（如 `vLLM` / `SGLang` 搭配 `verl` / `Miles` / `AReaL` / `ROLL` / `NeMo-RL`）。
   - **收益**：保留推理引擎全部吞吐优化（CUDA Graph、吸收态注意力、FP8/FP4 量化、任意 TP/EP 解耦部署）；用较低数据面开销（TITO + 约 `0.4%` KV 体积的 `uint8` R3 + 有界 Keep Sampling Mask）消除离散断裂，把残余连续误差与 $\tau = 1\text{–}4$ 的异步滞后交给 Bypass + TIS/KPop/SIS/Score Centering + 动态 LR 处理。
-  - **成本与边界**：需要维护路由索引、采样掩码、候选 `log_prob` 等跨引擎数据契约及对应监控（$\chi^2_{\mathrm{tok}}$、无效 KL 比例、越界率、采样头部质量）；高陈旧度下需防范 R3 偏置累积。
+  - **成本与边界**：需要维护路由索引、采样掩码、候选 `log_prob` 等跨引擎数据契约及对应监控（$\chi^2_{\mathrm{tok}}$、无效 KL 比例、越界率、采样头部质量）；高 staleness 下需防范 R3 偏置累积。
 
 按实际任务形态，可对照下表选择配置：
 
@@ -299,7 +299,7 @@ Zhang、Yingru Li 等人在 ***Beyond Precision: Training-Inference Mismatch is 
 | **长程多轮 Agentic RL（沙箱、工具调用、上下文压缩）** | **路径 B（TITO + Partial Rollout）** | **在线 TITO 前缀森林**（避免 retokenize）+ `Bypass Mode`（避开 Missing Old Logits）+ 会话亲和路由 + Partial Rollout | 配合共卡或分离式异步调度 + 响应长度预警触发 LR 衰减；MoE 同步加开 R3 与支持集掩码 |
 | **全栈自研模型与底层内核团队** | **融合路径（路径 A 底座 + 半异步）** | 推理优先的比特级算子对齐（参考 Forge V2.0 / DeepSeek-V4）+ 统一低精度前向契约 | Step-0 可省去 R3 管道，叠加半异步快车道、Rollout-Driven EPLB 与 CISPO/SAPO |
 
-排查和治理 RL 训推一致时，先在 $\tau = 0$ 下按输入 token、算子层面一致和采样空间三层收紧 $\Delta_{\mathrm{sys}}$，再根据实测的 $\chi^2_{\mathrm{tok}}$ 与有效保留率逐步放开异步陈旧度 $\tau$ 和 Partial Rollout 跨度，能够在稳定性和集群吞吐之间得到可量化的平衡。
+排查和治理 RL 训推一致时，先在 $\tau = 0$ 下按输入 token、算子层面一致和采样空间三层收紧 $\Delta_{\mathrm{sys}}$，再根据实测的 $\chi^2_{\mathrm{tok}}$ 与有效保留率逐步放开异步 staleness $\tau$ 和 Partial Rollout 跨度，能够在稳定性和集群吞吐之间得到可量化的平衡。
 
 ---
 

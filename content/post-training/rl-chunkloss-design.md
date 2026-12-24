@@ -104,7 +104,7 @@ $$
 2. **策略损失家族庞大且迭代频繁**：以开源 `verl/trainer/ppo/core_algos.py` 为例，内置的策略损失注册表已涵盖 `vanilla`（PPO / GRPO clip）、`gspo`、`dppo_tv`、`dppo_kl`、`sapo`、`clip_cov`、`kl_cov`、`geo_mean`、`cispo` 以及 `bypass_mode`（`ppo_clip` / `reinforce` 组合），外加 `kl_penalty` 与 `entropy_loss`。若按预训练思路为每种损失手写分块公式，维护成本极高。
 3. **跨 token 与跨序列全局统计量破坏了可分解性**：预训练交叉熵天然满足逐 token 可加性 $L = \sum_t w_t \cdot \mathrm{ce}_t$，每个 chunk 可独立构造局部标量 $\sum_{t \in \text{chunk}} w_t \cdot \mathrm{ce}_t$ 并立刻反向。而现代 RL 算法普遍依赖全序列乃至全批次统计量，例如：
    - **GSPO（Group Sequence Policy Optimization）**：`verl` 的 `compute_policy_loss_gspo` 先对整条回复计算序列级平均对数比率 $\bar{\delta}_i = \frac{1}{|y_i|}\sum_t (\log \pi_\theta - \log \pi_{\text{old}})$，再经直通估计器构造每个 token 的序列重要性比率。在看完整条回复前，单个 chunk 无法算出 $\bar{\delta}_i$。
-   - **Bypass Mode 离策略校正**：`verl` 的 `compute_policy_loss_bypass_mode` 会在 `torch.no_grad()` 下利用当前策略 `log_probs` 与推理侧 `rollout_log_probs` 计算序列级重要性采样权重、全批次归一化因子（`rollout_is_batch_normalize`）、拒绝采样掩码与 token veto 掩码，再分发给底层损失函数。
+   - **Bypass Mode off-policy 校正**：`verl` 的 `compute_policy_loss_bypass_mode` 会在 `torch.no_grad()` 下利用当前策略 `log_probs` 与推理侧 `rollout_log_probs` 计算序列级重要性采样权重、全批次归一化因子（`rollout_is_batch_normalize`）、拒绝采样掩码与 token veto 掩码，再分发给底层损失函数。
    - **协方差与分位数筛选类损失（如 `clip_cov` / `kl_cov`）**：需要收集整批或整条序列的 `log_probs` 分布后才能决定哪些 token 参与梯度更新。
 
 ### 2.2 四条显存优化路线的定位与边界对比

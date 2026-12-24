@@ -160,7 +160,7 @@ $$
 \text{FLOPs}_{\text{NS}} = 2 T s^2 (2l + s) \le 6 T s^2 l
 $$
 
-同一线性层在全局批量大小为 $B_{\text{tok}}$ 个 token 的单步前向与反向传播中，矩阵乘总算力为 $\text{FLOPs}_{\text{fwd+bwd}} = 6 B_{\text{tok}} s l$。两者之比满足上界：
+同一线性层在全局 batch size 为 $B_{\text{tok}}$ 个 token 的单步前向与反向传播中，矩阵乘总算力为 $\text{FLOPs}_{\text{fwd+bwd}} = 6 B_{\text{tok}} s l$。两者之比满足上界：
 
 $$
 \frac{\text{FLOPs}_{\text{NS}}}{\text{FLOPs}_{\text{fwd+bwd}}} = \frac{2 T s^2 (2l + s)}{6 B_{\text{tok}} s l} \le \frac{T \cdot s}{B_{\text{tok}}}

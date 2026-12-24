@@ -1,17 +1,17 @@
 ---
-title: "Score Centering：消除训推失配与异步 RL 中的均值分数漂移"
+title: "Score Centering：消除训推失配与异步 RL 中的 Mean-Score Drift"
 subtitle: "从 Mean-Score Drift 数学推导、Top-k 尾部重标定与采样器 KL 信任域，到 verl 与 Megatron-Core 工程实现"
 date: "2026-12-14"
 updated: "2026-12-14"
 category: "post-training"
 keywords: ["Score Centering", "Off-Policy", "GRPO", "verl", "策略梯度"]
-summary: "大模型强化学习中，量化、算子差异与异步陈旧性会使采样分布与训练分布发生偏离，导致普通策略梯度在每个中间前缀产生系统性的均值分数漂移。本文梳理 Score Centering 的加性去偏推导、Top-k 尾部重标定与蒙特卡洛近似、与重要性采样及采样器 KL 正则的组合边界，以及基于 verl 与 Megatron-Core 的分布式实现。"
+summary: "大模型强化学习中，量化、算子差异与异步 staleness 会使采样分布与训练分布发生偏离，导致普通策略梯度在每个中间前缀产生系统性的 Mean-Score Drift。本文梳理 Score Centering 的加性去偏推导、Top-k 尾部重标定与蒙特卡洛近似、与重要性采样及采样器 KL 正则的组合边界，以及基于 verl 与 Megatron-Core 的分布式实现。"
 featured: false
 ---
 
 在大语言模型的强化学习后训练中，生成轨迹（Rollout）通常由低精度或异步推理引擎完成，参数更新则由高精度训练框架执行。即使名义上共享同一份权重，低比特量化（FP8 / INT8 / INT4 KV Cache）、注意力和矩阵乘算子的归约差异、稀疏 MoE 路由分歧，以及异步流水线中的权重滞后（staleness），都会让实际采样分布 $q(\cdot \mid h_t)$ 偏离训练策略分布 $p_\theta(\cdot \mid h_t)$。
 
-处理这一分布偏移的常规路径是乘性重要性采样（Importance Sampling，IS）配合比率裁剪或掩码，例如 TIS、MIS（IcePop）、PPO-Clip，以及先通过拒绝采样收紧偏差上界的 [Selective Importance Sampling（SIS）](#/post/selective-importance-sampling-off-policy-rl)。论文 *Score Centering Stabilizes Off-policy Reinforcement Learning*（`arXiv:2609.20807`）指出，这类方案一旦对离群比率执行截断或掩码，就会破坏期望零均值条件，重新引入跨步累积的均值分数漂移（Mean-Score Drift）。为此，作者提出了与之正交的加性修正方法——**Score Centering（SC，得分中心化）**。
+处理这一分布偏移的常规路径是乘性重要性采样（Importance Sampling，IS）配合比率裁剪或掩码，例如 TIS、MIS（IcePop）、PPO-Clip，以及先通过拒绝采样收紧偏差上界的 [Selective Importance Sampling（SIS）](#/post/selective-importance-sampling-off-policy-rl)。论文 *Score Centering Stabilizes Off-policy Reinforcement Learning*（`arXiv:2609.20807`）指出，这类方案一旦对离群比率执行截断或掩码，就会破坏期望零均值条件，重新引入跨步累积的 Mean-Score Drift。为此，作者提出了与之正交的加性修正方法——**Score Centering（SC，得分中心化）**。
 
 阅读下文前，先澄清最容易混淆的概念边界：**Score Centering 不是奖励基线（Reward Baseline），也不是 GRPO 的组内优势去均值（Advantage Centering）**。奖励基线减去的是标量奖励的均值；Score Centering 是在每一个生成前缀 $h_t = (x, y_{<t})$ 上，从策略梯度向量中减去「采样分布 $q$ 下的平均 score 向量」，从而精确消去与 token 质量无关的漂移项。
 
@@ -157,7 +157,7 @@ $$
 - **MIS / IcePop（Masked IS）**：$f_{\mathrm{MIS}}(r) = r \cdot \mathbb{I}[r \in [C_{\min}, C_{\max}]]$（论文默认 $[0.5, 5.0]$）；
 - **PPO-Clip 等价权重**：按优势符号在裁剪区内置 $w = r$，触发裁剪或 dual-clip 区外置 $w = 0$。
 
-一旦 $f(r) \neq r$，加权平均得分 $\sum_v q_v w_v s_v$ 立刻重新偏离零，漂移随之复发。反过来，纯 Score Centering 虽然把漂移归零，但剩余信号仍是采样分布下的协方差 $\operatorname{Cov}_q(A, s_{y_t})$ 而非目标分布下的 $\operatorname{Cov}_{p_\theta}(A, s_{y_t})$——在高度异步陈旧（staleness）下，这种协方差分布偏差会拖慢甚至破坏收敛。
+一旦 $f(r) \neq r$，加权平均得分 $\sum_v q_v w_v s_v$ 立刻重新偏离零，漂移随之复发。反过来，纯 Score Centering 虽然把漂移归零，但剩余信号仍是采样分布下的协方差 $\operatorname{Cov}_q(A, s_{y_t})$ 而非目标分布下的 $\operatorname{Cov}_{p_\theta}(A, s_{y_t})$——在高异步 staleness 下，这种协方差分布偏差会拖慢甚至破坏收敛。
 
 由于 IS 是乘性修正、SC 是加性修正，两者天然正交组合：**先对 score 施加截断/掩码权重 $w_v = f(r_v)$，再减去加权 score 在 $q$ 下的期望**（`arXiv:2609.20807` Eq. 9）：
 
@@ -204,7 +204,7 @@ $$
 > [!WARNING] 区分随优势变号的 SC 项与恒正的无权 KL 正则
 > 上式中的 $-A_t D_{\mathrm{KL}}(q \| p_\theta)$ 带有优势符号：在 $A_t > 0$ 时推离 $q$（抵消正样本向采样器的隐式蒸馏），在 $A_t < 0$ 时拉向 $q$（抵消负样本的反向 KL 排斥）。它负责**零漂移去偏**，并不构成始终把 $p_\theta$ 锚定在 $q$ 附近的信任域。
 
-为了在异步高陈旧度下补回信任域约束，两项后续公开工作都在 SC 之上叠加了**不乘优势 $A_t$、系数恒正的 Sampler–Learner KL 正则**（锚定当前采样器 $q$，无需维护额外的静态参考模型 $\pi_{\mathrm{ref}}$）：
+为了在异步高 staleness 下补回信任域约束，两项后续公开工作都在 SC 之上叠加了**不乘优势 $A_t$、系数恒正的 Sampler–Learner KL 正则**（锚定当前采样器 $q$，无需维护额外的静态参考模型 $\pi_{\mathrm{ref}}$）：
 
 1. **Regularized Score Centering（RSC，`arXiv:2611.21791`）**：在 SC（或 SC + TIS）目标上增加**反向 KL** 惩罚 $\beta D_{\mathrm{KL}}(p_\theta(\cdot \mid h_t) \| q(\cdot \mid h_t))$。论文理论分析指出，在固定 token 对数比半径约束下，无 KL 正则的 SC 为控制长度为 $H$ 的序列概率比，需要半径 $r = O(1/H)$，收敛轮次随序列长度线性增长至 $O(H\log(N/\epsilon))$；加入反向 KL 惩罚后，目标差距直接约束策略距离，从而消除了收敛轮次对序列长度的线性恶化，并在 AppWorld、BabyAI、WebShop 及异步 SWE 等长程智能体基准上取得更高的样本效率。
 2. **Tinker `StableReinforce`（Thinking Machines Lab 官方公开文档）**：Tinker 平台的 `loss_fn="stable_reinforce"` 在采样端通过 `record_stability_info=True` 记录服务端 provenance 信息，并在训练端叠加无权**前向 KL** 项 $\beta \widehat{D}_{\mathrm{KL}}(q \| p_\theta)$（默认 `kl_coeff = 0.01`，无需参考模型），提供两种单样本估计器：
@@ -351,7 +351,7 @@ $$
 | :--- | :--- | :---: | :--- | :--- |
 | **普通 GRPO / PPO** | 乘性比率 + 非对称裁剪 | 否（裁剪与中间前缀破坏零均值） | 无额外 top-$k$ 载荷 | 同步或极轻度 TIM |
 | **TIS / MIS (IcePop)** | 截断或区间掩码乘性 IS | 否（截断/掩码重引漂移） | 无额外 top-$k$ 载荷，方差可控 | 轻中度 TIM；建议与 SC 叠加 |
-| **[SIS](#/post/selective-importance-sampling-off-policy-rl)** | 乘性路径上的逐 token 拒绝采样（收紧累计对数偏差上界 $D_{\mathrm{SIS}} \le D$） | 否（拒绝分支仍走截断 IS） | 需 Proposal Top-$K$（$K \approx 10$） | 多 mini-batch 复用、中高陈旧度，与加性 SC 路线正交 |
+| **[SIS](#/post/selective-importance-sampling-off-policy-rl)** | 乘性路径上的逐 token 拒绝采样（收紧累计对数偏差上界 $D_{\mathrm{SIS}} \le D$） | 否（拒绝分支仍走截断 IS） | 需 Proposal Top-$K$（$K \approx 10$） | 多 mini-batch 复用、中高 staleness，与加性 SC 路线正交 |
 | **纯 Score Centering** | 加性减除 $\mathbb{E}_q[s_v]$（Top-$k$ + Tail 或 MC-$M$） | **是**（精确/近零） | $8k$ B/tok（Top-$k$）或 $4M$ B/tok（MC-$M$） | 强量化（FP4/INT4 KV）、算子差异、轻中度异步 |
 | **SC + TIS / MIS** | 先乘性加权再加性中心化 $\mathbb{E}_q[w_v s_v]$ | **是** | 同上 | **重度异步 staleness** 与量化混合失配的首选基线 |
 | **RSC / StableReinforce** | SC（+ 可选 TIS）+ 无权 Sampler–Learner KL | **是**（且恢复信任域） | 同上（无静态 $\pi_{\mathrm{ref}}$ 显存） | 超长程多轮 Agentic RL 与高滞后异步流水线 |
@@ -361,7 +361,7 @@ $$
 在原始论文 **`arXiv:2609.20807`** 中，为隔离各类修正项的独立作用，所有对比方法共享同一基础目标函数（不带组内标准差除法、不带 PPO 裁剪的 group-centered REINFORCE，每 prompt 采 8 条回复，优化器使用固定学习率 $10^{-2}$ 的 SGD，SC 默认 $k = 128$）。核心公开结果如下：
 
 1. **受控权重扰动（Qwen3-0.6B-Instruct / Countdown，3 seeds，held-out 验证）**：向采样器权重注入固定高斯扰动 $\Delta\theta \sim \mathcal{N}(0, \sigma^2)$（$\sigma \in \{0.01, 0.02, 0.05\}$）。随着 $\sigma$ 增大，基线方法坍塌步数依次提前（例如 DPPO 约在第 160、80、20 步崩溃，TIS 在后两档噪声约第 180、40 步崩溃）；在最大噪声档下，只有 SC 及其与 TIS / MIS 的组合保持稳定。
-2. **量化与高陈旧度（Qwen3-0.6B-Instruct / Countdown，3 seeds，训练采样准确率）**：
+2. **量化与高 staleness（Qwen3-0.6B-Instruct / Countdown，3 seeds，训练采样准确率）**：
    - 仅对采样器做 INT8（权重/激活/KV）量化、训练器保持 BF16：纯 SC、SC + TIS、SC + MIS 均表现最好；
    - 采样器**每 64 个训练步才同步一次**的极端陈旧设置：SC + TIS 与 SC + MIS 显著优于纯 SC 和纯 IS，印证了「高 staleness 下需用 IS 矫正剩余协方差分布，再用 SC 消除截断漂移」。
 3. **30B MoE 递进量化（Qwen3-30B-A3B-Base / INTELLECT-2 数学，最大长度 1024，未开启 MoE Router Replay，平滑训练采样准确率）**：
@@ -600,7 +600,7 @@ class VocabParallelTopKLogProbs(torch.autograd.Function):
 
 下面的独立验证脚本构造了可控失配分布 $q \neq p_\theta$，在无需 PyTorch 或 GPU 的本地环境中直接验证四条核心数学不变量：
 
-1. **常数非负奖励（$A \equiv +1.0$）与常数负奖励（$A \equiv -3.0$）下**：普通策略梯度存在显著均值分数漂移（`> 0.1`），而精确 Score Centering 与 SC + TIS 的期望梯度漂移严格归零（`< 1e-12`）；
+1. **常数非负奖励（$A \equiv +1.0$）与常数负奖励（$A \equiv -3.0$）下**：普通策略梯度存在显著 Mean-Score Drift（`> 0.1`），而精确 Score Centering 与 SC + TIS 的期望梯度漂移严格归零（`< 1e-12`）；
 2. **Top-$k$ + Tail 收敛性**：梯度近似误差随 $k$ 增大单调递减并在 $k = V$ 时精确归零，且在相同 $k$ 下优于丢弃尾部的朴素截断；
 3. **Stop-Gradient 标量损失与解析梯度一致性**：通过中心有限差分与解析反传交叉验证，$\mathcal{L}^{\mathrm{WSC\text{-}top}k}$ 的反向梯度与解析公式 $A\big(w(r_{y_t}) s_{y_t} - \sum_{v \in H}(q_v w_v - \alpha p_v) s_v\big)$ 逐元素一致；
 4. **Vocab-Parallel 分块前反向等价性**：模拟 `TP = 4` 分片下的 3-AR 前向与 0-AR 反向，与单卡全词表结果严格对齐。
@@ -811,4 +811,4 @@ if __name__ == "__main__":
 5. verl Contributors. **[verl-project/verl: Score Centering for Bypass-Mode RL](https://github.com/verl-project/verl/pull/8010)** (PR `#8010` / `verl/trainer/ppo/score_centering.py`, commit `6e278ed7f1`). GitHub, 2026. — 开源分布式实现，涵盖分块 Vocab-Parallel 稀疏 log-prob 算子、vLLM/SGLang 截断采样支持集自动对齐与 TIS / IcePop / PPO-Clip 组合。
 6. THUDM. **[THUDM/slime: Support Score Centering](https://github.com/THUDM/slime/pull/2405)** (PR `#2405`). GitHub, 2026. — 面向 Megatron-LM + SGLang 栈的 Score Centering 集成实现。
 7. Prime Intellect. **[PrimeIntellect-ai/prime-rl: Bounded Sampling Replay with IcePop Score Centering](https://github.com/PrimeIntellect-ai/prime-rl/pull/4176)** (PR `#4176`). GitHub, 2026. — 面向大规模异步 MoE RL 的截断采样掩码重放与 Score Centering 集成实现。
-8. Guangming Sheng, Chi Zhang, Zilingfeng Ye, et al. **[HybridFlow: A Flexible and Efficient RLHF Framework](https://arxiv.org/abs/2409.19256)**. EuroSys 2025 / arXiv:2409.19256, 2024. — `verl` 分布式 RL 架构基线，定义 Bypass 与 Decoupled 离策略修正框架。
+8. Guangming Sheng, Chi Zhang, Zilingfeng Ye, et al. **[HybridFlow: A Flexible and Efficient RLHF Framework](https://arxiv.org/abs/2409.19256)**. EuroSys 2025 / arXiv:2409.19256, 2024. — `verl` 分布式 RL 架构基线，定义 Bypass 与 Decoupled off-policy 修正框架。

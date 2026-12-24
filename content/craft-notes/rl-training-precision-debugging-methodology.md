@@ -83,7 +83,7 @@ RL 精度问题难以归因，主要来自三层叠加效应：
 3. **收口推理引擎随机性与调度抖动**：
    - 在 `verl` 中显式固定 `actor_rollout_ref.rollout.seed`（上游默认 `42`），并确保两侧 `temperature`、`top_p`、`top_k` 完全一致；做单步数值强对齐时可先切为贪婪采样（`temperature=0.0`），彻底剥离多项式采样噪声。
    - 推理引擎的多进程调度会放大批处理拼包顺序的随机性。在 vLLM V1 引擎对齐排查时，可设置 `VLLM_ENABLE_V1_MULTIPROCESSING=0` 退回单进程调度，同时设置 `actor_rollout_ref.rollout.enforce_eager=True` 禁用 CUDA Graph 捕获与 padding，并按需关闭 `enable_prefix_caching=False` 与 `enable_chunked_prefill=False`，逐项排除调度特性对数值的干扰。
-   - 若当前推理内核栈支持批不变算子（Batch-Invariant Kernels），可在 vLLM 中设置 `VLLM_BATCH_INVARIANT=1` 进一步压缩因请求动态拼批带来的误差。
+   - 若当前推理内核栈支持 batch-invariant 算子，可在 vLLM 中设置 `VLLM_BATCH_INVARIANT=1` 进一步压缩因请求动态拼批带来的误差。
 
 ### 2.3 确定性的物理边界：区分合法舍入与真实故障
 
@@ -170,8 +170,8 @@ skip.rollout_tq.action=cache
 
 1. **KV Cache 量化与数据类型**：核对 KV Cache 是否开启 FP8/INT8 量化，以及计算 `dtype` 是否与训练侧一致。
 2. **CUDA Graph 与动态 Padding**：设置 `enforce_eager=True` 关闭 CUDA Graph。Graph 捕获会将小 batch padding 到固定桶大小，不同 batch 尺寸可能触发不同的 GEMM kernel 或归约分块。
-3. **Prefix Caching 与 Chunked Prefill**：排查期设置 `enable_prefix_caching=False` 与 `enable_chunked_prefill=False`。分块预填充会拆分 Attention 的在线 Softmax 归约次序，前缀缓存则会引入跨请求 KV 复用状态。
-4. **Sampler `logprobs_mode` 口径**：在 vLLM V1 采样器中，需区分 `raw_logprobs`（施加温度缩放、重复惩罚与 Top-$p$/Top-$k$ 截断之前的原始 logits 对数概率）与 `processed_logprobs`（变换之后的对数概率），同时确认采样前 logits 是否已转换为 `float32`。如果推理侧上报截断前对数概率而实际按截断后分布采样，CP-3 必然出现系统性偏差。
+3. **Prefix Caching 与 Chunked Prefill**：排查期设置 `enable_prefix_caching=False` 与 `enable_chunked_prefill=False`。Chunked Prefill 会拆分 Attention 的在线 Softmax 归约次序，前缀缓存则会引入跨请求 KV 复用状态。
+4. **Sampler `logprobs_mode` 口径**：在 vLLM V1 采样器中，需区分 `raw_logprobs`（施加温度缩放、重复惩罚与 Top-$p$/Top-$k$ 截断之前的原始 logits logprob）与 `processed_logprobs`（变换之后的 logprob），同时确认采样前 logits 是否已转换为 `float32`。如果推理侧上报截断前 logprob 而实际按截断后分布采样，CP-3 必然出现系统性偏差。
 
 收口引擎选项后，送入同一条短 prompt，在模型 `lm_head` 输出处抓取**首个生成 token 的全词表 FP32 logits**（CP-2），计算目标引擎与参考引擎的余弦相似度：
 
@@ -441,7 +441,7 @@ def find_first_divergence(
 
 - 若 CP-5 发现 `grad_norm` 随 DP 规模异常攀升且反向末尾缺失跨卡大张量通信，参考 [Megatron 非 PP 场景下 Grad Norm 随 DP 增大的根因排查与数学证明](/post/megatron-non-pp-grad-norm-dp-scaling-debug)。
 - 若 CP-3 确认根因属于训推分布偏移（Training-Inference Mismatch）或需要评估 TIS / MIS / IcePop 与逐比特对齐的工程边界，参考 [从 logprob、重要性采样到训推一致：GRPO 变种算法与 Bitwise 对齐拆解](/post/rl-importance-ratio-grpo-variants-consistency)。
-- 若在量化采样或异步陈旧权重下观察到持续的均值分数漂移，参考 [Score Centering：消除训推失配与异步 RL 中的均值分数漂移](/post/score-centering-off-policy-rl-gradient)。
+- 若在量化采样或异步陈旧权重下观察到持续的 Mean-Score Drift，参考 [Score Centering：消除训推失配与异步 RL 中的 Mean-Score Drift](/post/score-centering-off-policy-rl-gradient)。
 - 若在 MoE 模型的 CP-3 探针中发现微小门控扰动触发离散 Top-$k$ 专家翻转并引发梯度发散，参考 [MoE 强化学习中的 Routing Replay（R2 / R3）：数学根因、偏置权衡与训推工程实现](/post/moe-rl-routing-replay-r2-r3)。
 
 ## 参考文献

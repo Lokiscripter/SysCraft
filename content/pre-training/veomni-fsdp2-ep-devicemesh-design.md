@@ -215,7 +215,7 @@ if __name__ == "__main__":
 - `ep_fsdp_groups`（同专家组，8 组，**0/8 跨机**）：
   - Node 0 机内：`[0, 1]`（E0–15）、`[2, 3]`（E16–31）、`[4, 5]`（E32–47）、`[6, 7]`（E48–63）
   - Node 1 机内：`[8, 9]`（E64–79）、`[10, 11]`（E80–95）、`[12, 13]`（E96–111）、`[14, 15]`（E112–127）
-- `ep_groups`（令牌路由组，2 组，**2/2 跨机**）：
+- `ep_groups`（token 路由组，2 组，**2/2 跨机**）：
   - `ep_group 0`：`[0, 2, 4, 6, 8, 10, 12, 14]`
   - `ep_group 1`：`[1, 3, 5, 7, 9, 11, 13, 15]`
 
@@ -223,7 +223,7 @@ if __name__ == "__main__":
 
 **模式 B：`ep_outside=False`**
 
-- `ep_groups`（令牌路由组，2 组，**0/2 跨机**）：
+- `ep_groups`（token 路由组，2 组，**0/2 跨机**）：
   - Node 0 机内：`[0, 1, 2, 3, 4, 5, 6, 7]`（覆盖全部 E0–127 的 `s0` 分片）
   - Node 1 机内：`[8, 9, 10, 11, 12, 13, 14, 15]`（覆盖全部 E0–127 的 `s1` 分片）
 - `ep_fsdp_groups`（同专家组，8 组，**8/8 跨机**）：
@@ -239,7 +239,7 @@ if __name__ == "__main__":
 
 决定把哪种通信放进机内，不能只看单次字节数，还要同时看**通信量随超参的缩放关系**与**能否与计算重叠**。
 
-对单层 MoE 而言，记每卡微批次大小为 $B_{\text{micro}}$、序列长度为 $S$、每个 token 激活专家数为 $K$（Top-$K$）、隐藏维度为 $H$、激活元素字节数为 $b_{\text{act}}$（BF16 下为 2 字节）。假设路由均衡，单卡在前向 dispatch 与 combine 两次 `All-to-All` 中发送的有效字节数合计约为：
+对单层 MoE 而言，记每卡 micro-batch size 为 $B_{\text{micro}}$、序列长度为 $S$、每个 token 激活专家数为 $K$（Top-$K$）、隐藏维度为 $H$、激活元素字节数为 $b_{\text{act}}$（BF16 下为 2 字节）。假设路由均衡，单卡在前向 dispatch 与 combine 两次 `All-to-All` 中发送的有效字节数合计约为：
 
 $$
 V_{\text{EP}}^{\text{fwd}} \approx 2 \cdot B_{\text{micro}} \cdot S \cdot K \cdot H \cdot b_{\text{act}} \cdot \frac{N_{\text{ep}} - 1}{N_{\text{ep}}}
@@ -264,8 +264,8 @@ $$
 
 | 对比维度 | `ep_outside=True`（`ep_fsdp` 在内） | `ep_outside=False`（`ep` 在内） |
 | :--- | :--- | :--- |
-| 机内高带宽域（NVLink/HCCS）承载 | `ep_fsdp` 权重 `All-Gather` / `Reduce-Scatter` | `ep` 令牌 `All-to-All` dispatch / combine |
-| 跨机低带宽域（RDMA）承载 | `ep` 令牌 `All-to-All`（关键路径，难掩盖） | `ep_fsdp` 权重通信（可层间预取重叠） |
+| 机内高带宽域（NVLink/HCCS）承载 | `ep_fsdp` 权重 `All-Gather` / `Reduce-Scatter` | `ep` token `All-to-All` dispatch / combine |
+| 跨机低带宽域（RDMA）承载 | `ep` token `All-to-All`（关键路径，难掩盖） | `ep_fsdp` 权重通信（可层间预取重叠） |
 | 较具优势的负载特征 | 极短序列、低 Top-$K$（如 $K=1,2$）、小 $B_{\text{micro}}$ 且每卡局部专家参数极大（$E / N_{\text{ep}} \cdot P_{\text{exp}}$ 很高，单层计算窗口盖不住跨机权重拉取） | 常规及长序列（$\ge 4\text{K}$）、中高 Top-$K$（$K \ge 4$）、启用层间预取且 $N_{\text{ep}} \le \text{单机卡数}$ |
 | 机内/机间带宽比很大（如 8×–10×）时 | 跨机 `All-to-All` 抖动和尾延迟显著放大 | 把最难掩盖的 `All-to-All` 留在机内，收益最大 |
 | VeOmni 主干（`85623c8`）支持状态 | **已禁用**（`_init_parallel_state` 触发 `assert not para_outside`） | **唯一受支持拓扑**（构造 `(ep_replicate?, ep_fsdp, ep)`） |
@@ -274,7 +274,7 @@ $$
 > 虽然 `AcceleratorConfig`（`veomni/arguments/arguments_types.py:L1023`）仍保留 `ep_outside: bool = False` 以维持配置字段兼容，但自提交 `ffee7e8`（2026-06-29，PR #867）为 EP 引入 HSDP 支持后，VeOmni 移除了原有的 `init_para_mesh_matrix` 转置逻辑，改用 PyTorch 原生 `init_device_mesh` 直接构建 `(ep_replicate?, ep_fsdp, ep)`，并在 `_init_parallel_state` 中强制 `assert not para_outside`。原因集中在三点：
 > 1. **长上下文与高 Top-$K$ 下的通信收益**：现代 MoE 训练普遍使用长上下文与高 Top-$K$，`ep` 放最内层能够把最难重叠的 `All-to-All` 留在机内，跨机 `ep_fsdp` 则可由 FSDP2 预取机制覆盖。
 > 2. **对齐 HSDP 三维网格**：在 3D `(ep_replicate, ep_fsdp, ep)` 拓扑下，将 `ep` 置于最内层可以让每个 HSDP 副本块自然覆盖连续的物理节点，无需维护自定义非标准 rank 映射表。
-> 3. **适配运行时 EP 负载均衡**：VeOmni 的动态专家副本调度（`train.moe_ep_load_balance`，见 `arguments_types.py:L1240`）需要在 `ep_group` 上高频传输热点专家副本与令牌，明确要求 `ep_outside=False` 以保障机内局域性。
+> 3. **适配运行时 EP 负载均衡**：VeOmni 的动态专家副本调度（`train.moe_ep_load_balance`，见 `arguments_types.py:L1240`）需要在 `ep_group` 上高频传输热点专家副本与 token，明确要求 `ep_outside=False` 以保障机内局域性。
 
 ## 4. FSDP2 + DTensor 执行路径：从 `ParallelPlan` 到前反向、优化器与检查点
 
@@ -374,7 +374,7 @@ fully_shard(model, **root_fsdp_kwargs)
 
 1. **外层非专家计算**：`layer_mod` 的 pre-forward hook 在 `fsdp_mesh` 上 `All-Gather` 注意力与 Router 权重，算出隐状态 `hidden_states` 以及每个 token 的目标专家索引 `selected_experts` 与路由权重 `routing_weights`。
 2. **专家权重聚合（`ep_fsdp_mesh`）**：执行进入 `experts_mod` 时，内层 FSDP2 pre-forward hook 在 `ep_fsdp` 维度上执行 `All-Gather`（若有层间预取则已完成），把本地分片 $[E / N_{\text{ep}}, H / N_{\text{ep\_fsdp}}, I]$ 临时还原为 $[E / N_{\text{ep}}, H, I]$。
-3. **EP 令牌分发与专家计算（`ep_group`）**：`veomni/distributed/moe/moe_layer.py` 的 `dispatch_to_ep_class()` 串联四步操作：
+3. **EP token 分发与专家计算（`ep_group`）**：`veomni/distributed/moe/moe_layer.py` 的 `dispatch_to_ep_class()` 串联四步操作：
    - `preprocess()`：在 `ep_group` 上执行 `all_gather_into_tensor`，汇总各 EP rank 发往每个专家的 token 数量，得到本次 `All-to-All` 的 `input_splits` 与 `output_splits`；
    - `token_pre_all2all()`：先按目标专家重排本地 token（`moe_token_permute`），再调用 `_AllToAll.apply(ep_group, ...)` 执行变长 `dist.all_to_all_single`，收到远端 token 后按本地专家编号归组排序（`sort_chunks_by_idxs`）；
    - 本地 `Grouped GEMM`：直接消费步骤 2 还原好的 $[E / N_{\text{ep}}, H, I]$ 本地专家权重完成前向计算；
@@ -425,7 +425,7 @@ VeOmni 在 `veomni/checkpoint/dcp_checkpointer.py:L107-L190, L386-L502` 中用�
 | :--- | :--- | :--- |
 | 绑定的 FSDP2 网格 | `fsdp_mesh`：`dp_shard_sp` 或 `(dp_replicate, dp_shard_sp)` | `ep_fsdp` 子网格：`(ep_fsdp,)` 或 `(ep_replicate, ep_fsdp)` |
 | 运行时常驻张量形状与 placement | $[W_0 / N_{\text{fsdp}}, W_1]$，`Shard(0)` | 默认 $[E / N_{\text{ep}}, H / N_{\text{ep\_fsdp}}, I]$，`Shard(1)`；Muon 零通信模式为 `Shard(0)` |
-| 前反向通信原语与域 | `All-Gather` / `Reduce-Scatter`（`fsdp_mesh`） | 权重 `All-Gather` / `Reduce-Scatter`（`ep_fsdp`）+ 令牌 `All-to-All`（`ep_group`） |
+| 前反向通信原语与域 | `All-Gather` / `Reduce-Scatter`（`fsdp_mesh`） | 权重 `All-Gather` / `Reduce-Scatter`（`ep_fsdp`）+ token `All-to-All`（`ep_group`） |
 | 梯度除法因子 | 默认 `fsdp_mesh` 大小 | 显式 `set_gradient_divide_factor(W)` + `SUM` 后本地除 |
 | 优化器归属 | `MultiOptimizer["non_extra_parallel"]` | `MultiOptimizer["ep"]`（Muon 下分列 `muon_ep` / `ep`） |
 | 全局梯度裁剪归约域 | `fsdp_group`（HSDP 下仅分片轴） | 先 `ep_fsdp_group`，再 `ep_group` |

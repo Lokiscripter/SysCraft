@@ -57,7 +57,7 @@ $$
 
 图中有两点在实现时容易踩坑：
 
-1. **行为对数概率 `old_logprobs` 的口径对齐**：多步更新所需的 $\log \pi_{\theta_{\text{old}}}$ 可直接保存 Rollout 引擎输出的采样对数概率，也可在训练侧用旧权重对轨迹做一次前向重算。若采用训练侧重算，前提是与 Rollout 权重版本、采样温度及 top-p/top-k 截断分布保持一致，并把训推数值偏差压在可控范围内（类似 veRL 等框架在异步或存在训推差异时，还会区分 rollout logprobs、proximal old logprobs 与 current logprobs）。
+1. **行为策略 `old_logprobs` 的口径对齐**：多步更新所需的 $\log \pi_{\theta_{\text{old}}}$ 可直接保存 Rollout 引擎输出的采样 logprob，也可在训练侧用旧权重对轨迹做一次前向重算。若采用训练侧重算，前提是与 Rollout 权重版本、采样温度及 top-p/top-k 截断分布保持一致，并把训推数值偏差压在可控范围内（类似 veRL 等框架在异步或存在训推差异时，还会区分 rollout logprobs、proximal old logprobs 与 current logprobs）。
 2. **掩码与归约粒度**：$\mathcal{J}_{\text{clip}}$ 与 $\widehat{D}_{\text{KL}}(k_3)$ 均在 `[B, G, T]` 网格上逐 token 计算，最后必须在 `response_mask` 上过滤掉 Prompt 与 Padding 位置，再按原始 GRPO 的单条回复长度 $\frac{1}{|o_i|}$ 做逐响应平均（或按 DAPO 改为全局有效 token 平均）。
 
 ## 3. 组内相对优势：为什么不能直接用 Reward，以及统计边界
@@ -109,7 +109,7 @@ $$
 
 在自回归序列里，完整轨迹概率比是所有生成步的连乘 $\prod_{t=1}^{|o_i|} \frac{\pi_\theta(o_{i,t} \mid q, o_{i,<t})}{\pi_{\theta_{\text{old}}}(o_{i,t} \mid q, o_{i,<t})}$，在长轨迹上连乘方差可能呈指数级增长。PPO 与 GRPO 转而在旧前缀分布上采用**逐 token 代理比** $r_{i,t}(\theta) = \frac{\pi_\theta(o_{i,t} \mid q, o_{i,<t})}{\pi_{\theta_{\text{old}}}(o_{i,t} \mid q, o_{i,<t})}$：在固定优势、未裁剪的局部代理目标下，它于 $\theta = \theta_{\text{old}}$ 处的一阶梯度与该代理目标的 on-policy 形式一致，同时避免了长序列连乘方差爆炸（后续 **GSPO** 则进一步探索了序列级几何平均比作为替代代理，以缓解 MoE 等场景下的 token 级方差问题）。
 
-### 4.2 比值方向与离策略失效
+### 4.2 比值方向与 off-policy 失效
 
 按定义 $r_{i,t}(\theta) = \frac{\pi_\theta(o_{i,t} \mid q, o_{i,<t})}{\pi_{\theta_{\text{old}}}(o_{i,t} \mid q, o_{i,<t})}$：
 
@@ -134,7 +134,7 @@ GRPO 沿用 PPO 的悲观下界代理目标 $\tilde{J}_{i,t} = \min\big(r_{i,t}\
 
 必须明确 Clip **不保证什么**：它只截断沿优势方向继续扩大偏移的激励，**并不对梯度步长提供硬上限**——例如当 $\hat{A}_i < 0$ 且 $r_{i,t} > 1+\varepsilon$ 时，未裁剪分支生效，$\frac{\partial \tilde{J}_{i,t}}{\partial \log \pi_\theta} = r_{i,t}\hat{A}_i$ 仍可能很大；同时 Clip 既不约束未采样动作的概率变化，也不等价于全局 KL 上界。
 
-因此在多步更新中，一旦新旧策略偏移过大，大量 token 会进入零梯度裁剪区或出现离群大梯度。除了限制 `ppo_epochs` 和异步陈旧度，工程上还可以监测**当前策略与行为策略 $\pi_{\theta_{\text{old}}}$ 之间的近似 KL 或 $r_{i,t}$ 尾部分位数**，超阈值时提前终止本轮 mini-epoch（Early Stopping）——这与下文相对 $\pi_{\text{ref}}$ 的长期正则化分工明确，互不替代。
+因此在多步更新中，一旦新旧策略偏移过大，大量 token 会进入零梯度裁剪区或出现离群大梯度。除了限制 `ppo_epochs` 和异步 staleness，工程上还可以监测**当前策略与行为策略 $\pi_{\theta_{\text{old}}}$ 之间的近似 KL 或 $r_{i,t}$ 尾部分位数**，超阈值时提前终止本轮 mini-epoch（Early Stopping）——这与下文相对 $\pi_{\text{ref}}$ 的长期正则化分工明确，互不替代。
 
 ## 5. Schulman k3 KL 估计量：值、梯度与分子分母约定
 
@@ -160,14 +160,14 @@ $$
    $$
    \mathbb{E}_{o_{i,t} \sim \pi_\theta}\!\left[\nabla_\theta \widehat{D}_{i,t}\right] = -\mathbb{E}_{o_{i,t} \sim \pi_\theta}\!\left[\frac{\pi_{\text{ref}}}{\pi_\theta}\nabla_\theta \log \pi_\theta\right] = -\mathbb{E}_{o_{i,t} \sim \pi_{\text{ref}}}\!\left[\nabla_\theta \log \pi_\theta\right] = \nabla_\theta D_{\text{KL}}\big(\pi_{\text{ref}} \| \pi_\theta\big)
    $$
-   也就是说，**k3 的期望值是 $D_{\text{KL}}(\pi_\theta \| \pi_{\text{ref}})$，但固定样本直接反传的期望梯度实际对应的是 $\nabla_\theta D_{\text{KL}}(\pi_{\text{ref}} \| \pi_\theta)$**（省略了对采样分布 $\pi_\theta$ 求导产生的 score-function 项；在实际序列级目标中，还会进一步受序列长度加权与多步离策略采样影响）。
+   也就是说，**k3 的期望值是 $D_{\text{KL}}(\pi_\theta \| \pi_{\text{ref}})$，但固定样本直接反传的期望梯度实际对应的是 $\nabla_\theta D_{\text{KL}}(\pi_{\text{ref}} \| \pi_\theta)$**（省略了对采样分布 $\pi_\theta$ 求导产生的 score-function 项；在实际序列级目标中，还会进一步受序列长度加权与多步 off-policy 采样影响）。
 
 > [!WARNING] 分子分母写反的真实后果与数值实现要点
 > 不少笔记会把 k3 误写成 $v - \log v - 1$，其中 $v = \frac{\pi_\theta}{\pi_{\text{ref}}}$。若仅看单点导数 $\nabla_\theta (v - \log v - 1) = (v - 1)\nabla_\theta \log \pi_\theta$，它与 $(1 - u)\nabla_\theta \log \pi_\theta$ 在 $\pi_\theta > \pi_{\text{ref}}$ 或 $\pi_\theta < \pi_{\text{ref}}$ 时其实**同号**，并非逐点方向翻转；真正的错误在于**期望目标和梯度权重完全失真**——样本来自 $\pi_\theta$ 时，其期望不再等于 $D_{\text{KL}}(\pi_\theta \| \pi_{\text{ref}})$，且当 $\pi_\theta \gg \pi_{\text{ref}}$ 时惩罚权重按 $\pi_\theta/\pi_{\text{ref}}$ 线性暴涨，反之被压缩。
 >
 > 代码实现中务必写成 `log_u = ref_logprobs - cur_logprobs`，并在 **FP32** 下使用 `torch.expm1(log_u) - log_u` 减轻近零精度消减；对极端长尾 token 需设置上溢保护阈值（注意 `exp(20)` 在 FP16 中已溢出为 `inf`，所以 KL 与比值计算不应停留在 FP16）。
 
-另外在超参实践上，$\beta$ 的取值高度依赖任务与奖励形态：例如 **DeepSeek-R1-Zero** 在纯可验证推理训练中使用了很小的 $\beta = 0.001$，而 **DAPO** 进一步将 $\beta$ 设为 `0` 以避免长思维链探索受限于初始 SFT 分布。在多 mini-batch 的离策略更新中，由于样本采自 $\pi_{\theta_{\text{old}}} \ne \pi_\theta$，未修正的 k3 存在离策略偏差，即使叠加截断后的重要性权重也不能保证严格无偏。
+另外在超参实践上，$\beta$ 的取值高度依赖任务与奖励形态：例如 **DeepSeek-R1-Zero** 在纯可验证推理训练中使用了很小的 $\beta = 0.001$，而 **DAPO** 进一步将 $\beta$ 设为 `0` 以避免长思维链探索受限于初始 SFT 分布。在多 mini-batch 的 off-policy 更新中，由于样本采自 $\pi_{\theta_{\text{old}}} \ne \pi_\theta$，未修正的 k3 存在 off-policy 偏差，即使叠加截断后的重要性权重也不能保证严格无偏。
 
 ## 6. 数值安全的 PyTorch 实现与原始 GRPO 的已知偏差
 
@@ -289,7 +289,7 @@ def compute_grpo_loss(
 | **难度加权偏差（Difficulty Bias）** | 除以组内 $\sigma_q$ 会改变不同难度题目的相对梯度权重（对固定 $G$ 的二值奖励，最小非零总体标准差为 $\frac{\sqrt{G-1}}{G}$，几乎全对或全错的异质组被放大；整体难度权重还取决于异质组的出现概率） | **Dr. GRPO** 去掉标准差除法，直接使用 $\hat{A}_i = R_i - \bar{R}_q$ |
 | **低概率探索受限** | 对称裁剪上限 $1+\varepsilon$ 给每个 token 留出的绝对概率增长空间是 $\varepsilon \pi_{\theta_{\text{old}}}$，对原本概率很低的探索性 token 绝对上升幅度非常小，在 DAPO 实验中容易伴随策略熵快速下降 | **DAPO** 采用非对称 **Clip-Higher**（如 $\varepsilon_{\text{low}}=0.2, \varepsilon_{\text{high}}=0.28$），经验上有助于维持策略熵与探索能力 |
 
-实际排障与调优 GRPO 时，建议把这几类机制指标拆开监控：用 `zero_std_frac` 看题目难度分布是否失衡，用 `clip_frac` 与当前/旧策略的近似 KL 监控单批离策略漂移，用 `kl_ref_mean` 跟踪相对参考模型的长期偏离，再结合正负样本平均响应长度检查长度归约是否诱发了刷长度行为。
+实际排障与调优 GRPO 时，建议把这几类机制指标拆开监控：用 `zero_std_frac` 看题目难度分布是否失衡，用 `clip_frac` 与当前/旧策略的近似 KL 监控单批 off-policy 漂移，用 `kl_ref_mean` 跟踪相对参考模型的长期偏离，再结合正负样本平均响应长度检查长度归约是否诱发了刷长度行为。
 
 ## 参考文献
 

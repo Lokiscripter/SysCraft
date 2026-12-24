@@ -55,7 +55,7 @@ RL 框架直接在 `logprob` 而非原始概率 $p$ 上计算，原因有三点�
 
 ### 1.3 LLM RL 维护的四类 `logprob` 与两种锚定模式
 
-分布式 RL 框架（如 `verl`）在一次迭代中最多维护四组逐 token 对数概率张量，形状均为 `[B, R]`，仅在有效回复区间参与损失计算：
+分布式 RL 框架（如 `verl`）在一次迭代中最多维护四组逐 token logprob 张量，形状均为 `[B, R]`，仅在有效回复区间参与损失计算：
 
 | 变量名 | 数学记号 | 计算来源与权重版本 | 用途 |
 | :--- | :--- | :--- | :--- |
@@ -357,14 +357,14 @@ $$
 | :--- | :--- | :--- | :--- |
 | **乘性加权 / 滤波** | TIS / MIS / RS / IcePop / KPop（本文第 4 节） | 对 $\rho_t$ 封顶、按比率窗或对称二元 KL 硬过滤 | 改动最小、零额外前向，通用开源基线 |
 | **分布对齐重采样** | [Selective Importance Sampling（SIS）](/post/selective-importance-sampling-off-policy-rl) | 基于 Top-$K$ 局部包络做逐 token 拒绝采样，将通过检验的 token 转为权重 $1$ 的 on-policy 样本，其余交下游 IS / 裁剪 | 不丢弃样本、兼顾高权重滞后与低偏差，可叠加 DPPO / CPPO |
-| **加性梯度去偏** | [Score Centering（SC）](/post/score-centering-off-policy-rl-gradient) | 在每个中间前缀 $h_t$ 从得分向量减去采样分布平均得分 $\bar{s}_q(h_t)$，消除均值分数漂移 | 与乘性 IS 正交，修补截断或掩码后残留的跨步反馈漂移 |
+| **加性梯度去偏** | [Score Centering（SC）](/post/score-centering-off-policy-rl-gradient) | 在每个中间前缀 $h_t$ 从得分向量减去采样分布平均得分 $\bar{s}_q(h_t)$，消除 Mean-Score Drift | 与乘性 IS 正交，修补截断或掩码后残留的跨步反馈漂移 |
 | **稀疏结构锁定** | [MoE Routing Replay（R2 / R3）](/post/moe-rl-routing-replay-r2-r3) | 记录推理或旧策略的离散 Top-$k$ 专家 ID，在训练前反向强制回放 | 针对深层高稀疏 MoE 的离散路由翻转，直接切断级联误差 |
 
 ---
 
 ## 5. 训推 Bitwise 对齐：现状、工程意义与边界
 
-算法侧矫正是在允许引擎失配的前提下修补梯度。2025 年下半年至 2026 年，另一条系统路线逐步落地：**通过批不变确定性算子与训推共享内核，让推理引擎与训练框架在同权重下产出逐比特一致（Bitwise Identical）的对数概率**。
+算法侧矫正是在允许引擎失配的前提下修补梯度。2025 年下半年至 2026 年，另一条系统路线逐步落地：**通过 batch-invariant 确定性算子与训推共享内核，让推理引擎与训练框架在同权重下产出逐比特一致（Bitwise Identical）的 logprob**。
 
 ### 5.1 三个递进概念与非确定性的根因
 
@@ -372,7 +372,7 @@ $$
 
 1. **单算子确定性（Determinism）**：完全相同的输入张量与形状，在同一硬件平台上重复执行，输出逐比特一致。
 2. **Batch 一致性（Batch Invariance）**：即使 **batch size 变化**、**请求在 batch 中的顺序变化**，或 **序列长度因 Chunked Prefill 与自动前缀缓存（APC）命中而变化**，只要某个 token 的前置上下文相同，输出仍逐比特一致。例如，同一条 Prompt 首次完整 Prefill 与二次命中前缀缓存只算尾部增量 token，两条路径对尾部相同 token 的输出必须二进制相同。
-3. **整网训推 Bitwise 对齐**：跨越推理引擎（连续批处理、Paged/Radix KV Cache、解码图）与训练框架（序列打包、激活重计算、分布式并行切分），整网前向在同权重下满足 `train-infer KL == 0` 且逐 token 最大概率差为 `0`。
+3. **整网训推 Bitwise 对齐**：跨越推理引擎（Continuous Batching、Paged/Radix KV Cache、解码图）与训练框架（序列打包、激活重计算、分布式并行切分），整网前向在同权重下满足 `train-infer KL == 0` 且逐 token 最大概率差为 `0`。
 
 Thinking Machines Lab（Horace He 等，2025 年 9 月）在 *Defeating Nondeterminism in LLM Inference* 中指出，现代 LLM 前向算子大多不使用非确定性原子加，固定输入形状下本身可复现；破坏一致性的直接原因是**算子随运行时形状动态切换切分与归约顺序**。
 
@@ -381,14 +381,14 @@ Thinking Machines Lab（Horace He 等，2025 年 9 月）在 *Defeating Nondeter
 - **矩阵乘动态 Split-K / Stream-K 切分**：batch 大小变化会触发 GEMM 选择不同的 $K$ 轴切分块或核间归约划分。
 - **归一化与 Softmax 长度阈值切换**：不同序列长度落入不同 kernel 模板，导致分段归约块大小或精度补偿步数变化。
 - **注意力 Split-KV 与 KV Cache 布局差异**：Prefill、Chunked Prefill 与 Decode 阶段对 KV 块采用不同的分块归约边界。
-- **运行时地址依赖优化**：部分稀疏或分页注意力内核按物理显存页地址顺序搬运 KV 块，使归约顺序随内存分配状态漂移。
+- **运行时地址依赖优化**：部分稀疏或 PagedAttention 内核按物理显存页地址顺序搬运 KV 块，使归约顺序随内存分配状态漂移。
 
 ### 5.2 开源生态与旗舰工程实践
 
-批不变算子与逐比特对齐已从实验原型进入主流推理库和大规模训练栈：
+Batch-invariant 算子与逐比特对齐已从实验原型进入主流推理库和大规模训练栈：
 
-- **开源批不变算子与推理引擎**：Thinking Machines Lab 开源了 `batch_invariant_ops`，改造了三类归约算子：RMSNorm（单核单行数据并行归约）、Matmul（固定分块、禁用动态 Split-K / Stream-K）与 Attention（固定 Split-KV 块长与确定性 KV 写入顺序）。在温度为 $0$ 时，该实现跑满 1000 次无分歧，算子耗时增加约 `~20%`。随后 **vLLM**、**SGLang** 与 **FlashInfer** 陆续合入确定性注意力与批不变执行模式，供开源 RL 栈按需开启。
-- **DeepSeek-V4（`arXiv:2606.19348`）**：面向百万上下文与稀疏 MoE，团队在 RL Rollout 中直接采用原生 FP4 量化权重与定制批不变算子库（覆盖混合注意力 CSA/HCA 与 MoE 路由块），实现前向 `train-infer KL = 0`。为保住训练吞吐，方案只强制前向逐比特一致，反向沿用高效代理算子，不追求逐比特量化导数。
+- **开源 batch-invariant 算子与推理引擎**：Thinking Machines Lab 开源了 `batch_invariant_ops`，改造了三类归约算子：RMSNorm（单核单行数据并行归约）、Matmul（固定分块、禁用动态 Split-K / Stream-K）与 Attention（固定 Split-KV 块长与确定性 KV 写入顺序）。在温度为 $0$ 时，该实现跑满 1000 次无分歧，算子耗时增加约 `~20%`。随后 **vLLM**、**SGLang** 与 **FlashInfer** 陆续合入确定性注意力与 batch-invariant 执行模式，供开源 RL 栈按需开启。
+- **DeepSeek-V4（`arXiv:2606.19348`）**：面向百万上下文与稀疏 MoE，团队在 RL Rollout 中直接采用原生 FP4 量化权重与定制 batch-invariant 算子库（覆盖混合注意力 CSA/HCA 与 MoE 路由块），实现前向 `train-infer KL = 0`。为保住训练吞吐，方案只强制前向逐比特一致，反向沿用高效代理算子，不追求逐比特量化导数。
 - **MiniMax-M4 / Forge V2.0（`arXiv:2612.11484` §5.4）**：团队将逐比特训推对齐设为 2.74T 模型默认配置，采用「保推理优先」原则。对占壁钟主体的重算子（如 `MegaMoE`），训练侧直接调用推理内核。对推理占比极低的轻量算子（如 `RMSNorm`），推理侧镜像训练实现，同时锁定 `split-k=1` GEMM 与固定归约树 TP All-Reduce。实测数据（详见 [MiniMax-M4 后训练与 RL 体系拆解](/post/minimax-m4-rl-mopd-forge) 第 5.4 节）显示，推理效率为 `97.25%`，训练效率为 `87.50%`，端到端仅损失 `4.36%` 吞吐即清零同权重数值失配。
 
 ### 5.3 Bitwise 对齐能解决什么，解决不了什么
@@ -447,6 +447,6 @@ Thinking Machines Lab（Horace He 等，2025 年 9 月）在 *Defeating Nondeter
 11. verl Contributors. **[Rollout Correction in verl](https://verl.readthedocs.io/en/latest/algo/rollout_corr.html)**. verl Official Documentation, 2025–2026. — 定义 Decoupled 与 Bypass 双模式及正交的 `rollout_is` / `rollout_rs` / Token Veto 流水线，对应第 1.3 节与第 4.1 节。
 12. Ling Team (inclusionAI / Ant Group). **[Every Step Evolves: Scaling Reinforcement Learning for Trillion-Scale Thinking Model](https://arxiv.org/abs/2510.18855)**. arXiv:2510.18855, 2025. — 在万亿参数 MoE 模型 Ring-1T 中提出双侧跨引擎比率掩码 IcePop，对应第 4.2 节。
 13. Jia Guo, Yan Sun, Zhenyu Huang, Zihao Wang, Zujie Wen, Zhiqiang Zhang, Jun Zhou, and Stanley Kok (Ant Group & NUS). **[KPop: Taming Training–Inference Mismatch in Reinforcement Learning with Adaptive Masking Regions](https://ringtech.notion.site/kpop)**. Technical Report, 2026. — 提出基于对称二元 KL 散度的自适应滤波方法 KPop（应用于 Ring-2.6-1T），对应第 4.2 节。
-14. Horace He and Thinking Machines Lab. **[Defeating Nondeterminism in LLM Inference](https://thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference/)**. Thinking Machines Lab Blog, 2025. — 定位动态批大小改变浮点归约序的根因，并提出 RMSNorm / Matmul / Attention 批不变算子方案，对应第 5.1–5.2 节。
-15. DeepSeek-AI. **[DeepSeek-V4: Towards Highly Efficient Million-Token Context Intelligence](https://arxiv.org/abs/2606.19348)**. arXiv:2606.19348, 2026. — 披露原生 FP4 推理对齐、批不变定制算子库及「前向逐比特确定 + 反向代理梯度」取舍，对应第 5.2 节。
+14. Horace He and Thinking Machines Lab. **[Defeating Nondeterminism in LLM Inference](https://thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference/)**. Thinking Machines Lab Blog, 2025. — 定位动态 batch size 改变浮点归约序的根因，并提出 RMSNorm / Matmul / Attention 的 batch-invariant 算子方案，对应第 5.1–5.2 节。
+15. DeepSeek-AI. **[DeepSeek-V4: Towards Highly Efficient Million-Token Context Intelligence](https://arxiv.org/abs/2606.19348)**. arXiv:2606.19348, 2026. — 披露原生 FP4 推理对齐、batch-invariant 定制算子库及「前向逐比特确定 + 反向代理梯度」取舍，对应第 5.2 节。
 16. MiniMax Team. **[MiniMax-M4 Technical Report](https://arxiv.org/abs/2612.11484)**. arXiv:2612.11484, 2026. — 披露 2.74T 模型中 CISPO、端到端 FP4 QAT 与 Forge V2.0 保推理优先逐比特对齐（`95.64%` 端到端效率）的生产实践，对应第 3.4 节与第 5.2 节。

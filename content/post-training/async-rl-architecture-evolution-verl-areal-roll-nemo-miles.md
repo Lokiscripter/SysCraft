@@ -11,7 +11,7 @@ featured: false
 
 在大语言模型强化学习（RLHF / RLVR / Agentic RL）中，推理采样（Rollout）耗时通常占单步总时长的 $70\%$ 到 $90\%$ 以上。当输出长度从几百 token 扩展到数万 token 的长思维链，或进入包含工具调用与容器沙箱的多轮 Agent 交互时，传统同步共卡（Synchronous Colocated）架构会迅速撞上长尾空泡与集群扩展壁垒。
 
-近一年多来，开源社区围绕异步 RL 演进出五条代表性工程路线：`verl`、`AReaL`、`ROLL`、`NeMo-RL` 以及承袭 `Slime` 架构的 `Miles`。本文先拆解长尾空泡、共卡异步的近似 Partial Rollout 本质、流控陈旧度以及多版本轨迹下的 Bypass Mode 与 Missing Old Logits 修正，再结合最新开源主线源码逐一剖析五大框架的异步执行流，最后给出横向对照与选型清单。
+近一年多来，开源社区围绕异步 RL 演进出五条代表性工程路线：`verl`、`AReaL`、`ROLL`、`NeMo-RL` 以及承袭 `Slime` 架构的 `Miles`。本文先拆解长尾空泡、共卡异步的近似 Partial Rollout 本质、流控 staleness 以及多版本轨迹下的 Bypass Mode 与 Missing Old Logits 修正，再结合最新开源主线源码逐一剖析五大框架的异步执行流，最后给出横向对照与选型清单。
 
 ## 1. 为什么同步共卡 RL 会在长尾场景下失速
 
@@ -48,7 +48,7 @@ $$
 
 为了消化上述空泡，工业界异步 RL 架构沿着四类递进形态演进：
 
-1. **同步共卡基线**：整池串行执行 Rollout → Reshard → Train，零陈旧度（$\tau = 0$），但完整承受长尾空泡与权重切换开销。
+1. **同步共卡基线**：整池串行执行 Rollout → Reshard → Train，零 staleness（$\tau = 0$），但完整承受长尾空泡与权重切换开销。
 2. **共卡异步（近似 Partial Rollout 异步，如 `verl` `colocate_async`）**：不拆分物理 GPU 池，依然保持「Rollout 阶段 → 切换 → Train 阶段」的分时交替，但推理池在途维持多倍水位（如 `watermark_batches = 2`），一旦凑够一个训练 Batch 就立刻中断其余未完成长尾请求，保留已生成前缀与 `rollout_log_probs` 转入训练，等权重更新后再用新权重续写。
 3. **One-Step Off-Policy 分离**：将 GPU 拆为 Rollout 池与 Trainer 池，让第 $k+1$ 步推理与第 $k$ 步训练重叠。这种改动侵入性最小，能把 $T_{\text{train}}$ 隐藏在 Rollout 后面，但批次级长尾等待依然存在，且强制固定 1 步滞后。
 4. **全异步流式分离 + Partial Rollout**：推理池持续逐样本或逐组向数据平面投递已完成轨迹，训练池按 mini-batch 消费并定期同步权重；遇到跨权重更新的长尾轨迹时，直接中断并保留已生成前缀，权重刷新后通过 KV Prefill 续写，同时消除批次尾部屏障与训推串行等待。
@@ -85,9 +85,9 @@ flowchart LR
 
 ## 2. 异步 RL 系统的四个核心设计维度
 
-尽管五大开源框架在模块命名与通信栈上各有侧重，它们的异步设计都围绕四个共同问题展开：流控与陈旧度界限、Partial Rollout 拼接、权重同步传输，以及 Off-Policy 与多版本轨迹下的 `old_log_prob` 数值修正。
+尽管五大开源框架在模块命名与通信栈上各有侧重，它们的异步设计都围绕四个共同问题展开：流控与 staleness 界限、Partial Rollout 拼接、权重同步传输，以及 Off-Policy 与多版本轨迹下的 `old_log_prob` 数值修正。
 
-### 2.1 解耦、流控与陈旧度界限
+### 2.1 解耦、流控与 staleness 界限
 
 解耦推理与训练后，系统会立即面临一对相反的失效模式：
 
@@ -97,7 +97,7 @@ flowchart LR
 工程上通常把**样本级消费窗口**与**版本级反压闸门**组合使用：
 
 - **可扩张的水位滑动窗口（Watermark Sliding Window）**：为每个派发的 prompt group 分配全局单调递增的水位编号，维护最大连续已消费游标 $\text{cursor}$ 与稀疏已消费集合。正常情况下，训练端在窗口 $[\text{cursor}+1,\; \text{cursor}+1+\alpha G)$（$G$ 为单步组数，系数 $\alpha \approx 1.2$）内按顺序挑选就绪样本；当窗口内未消费组数少于 $G$（结构性饥饿）时，窗口向右动态扩张并限制不超过已派发上限，从而绕过慢样本且不产生来回震荡，直到慢样本完成后游标前进再重置窗口。
-- **陈旧度双上界门控（Staleness Backpressure）**：定义轨迹陈旧度 $\tau = v_{\text{train}} - v_{\text{rollout}}$，其中 $v_{\text{train}}$ 是当前训练器参数版本，$v_{\text{rollout}}$ 是样本采样时所用的策略版本。无论采用类似 Timely Dataflow 的多上游进度前沿约束 $\text{frontier} = \min(\text{source}, \text{capability}, \text{training})$，还是采用 `AReaL` / `verl` 的在途会话水位与 `max_off_policy_threshold`，目标都是保证所有进入梯度的轨迹满足 $\tau \le \tau_{\max}$，并在超界时明确选择**丢弃重试（drop/retry）**还是**阻塞等待（wait）**。
+- **Staleness 双上界门控（Staleness Backpressure）**：定义轨迹 staleness $\tau = v_{\text{train}} - v_{\text{rollout}}$，其中 $v_{\text{train}}$ 是当前训练器参数版本，$v_{\text{rollout}}$ 是样本采样时所用的策略版本。无论采用类似 Timely Dataflow 的多上游进度前沿约束 $\text{frontier} = \min(\text{source}, \text{capability}, \text{training})$，还是采用 `AReaL` / `verl` 的在途会话水位与 `max_off_policy_threshold`，目标都是保证所有进入梯度的轨迹满足 $\tau \le \tau_{\max}$，并在超界时明确选择**丢弃重试（drop/retry）**还是**阻塞等待（wait）**。
 
 ### 2.2 Partial Rollout 与多版本轨迹拼接
 
@@ -106,7 +106,7 @@ flowchart LR
 **Partial Rollout（可中断续写）** 打破了这个两难：
 
 1. 触发权重同步（或共卡异步凑够训练批）时，控制面向推理引擎发出 `abort` 或 `pause_generation` 信号。
-2. 推理引擎保留每条未完成轨迹**已生成的 token 序列与逐 token 采样对数概率** $\log \mu_{\text{rollout}}^{(v_k)}(a_t \mid s_t)$，释放显存中的旧 KV Cache。
+2. 推理引擎保留每条未完成轨迹**已生成的 token 序列与逐 token 采样 logprob** $\log \mu_{\text{rollout}}^{(v_k)}(a_t \mid s_t)$，释放显存中的旧 KV Cache。
 3. 训练器完成更新并将新权重 $v_{k+1}$ 同步到推理引擎。
 4. 推理引擎把保留前缀重新送入 Prefill 重建 KV Cache，用新权重 $v_{k+1}$ 续写剩余 token，并记录新段的 $\log \mu_{\text{rollout}}^{(v_{k+1})}(a_t \mid s_t)$。
 
@@ -158,10 +158,10 @@ $$
 %% caption: 多版本 Partial Rollout 触发 Missing Old Logits 的失效链路与三类工程修复路线
 flowchart TD
     T["多版本 Partial Rollout 轨迹<br/>段 1: μ(v_k) 已记录 rollout_logp + 段 2: μ(v_k+1)"] --> Q{"如何构造 old_log_prob ?"}
-    Q -- "传统做法：训练侧用 π_async 重算" --> F["Missing Old Logits 语义串扰<br/>r_d 混入版本滞后、r_s 低估陈旧度<br/>多付一遍前向 + CPU 权重拷贝"]
+    Q -- "传统做法：训练侧用 π_async 重算" --> F["Missing Old Logits 语义串扰<br/>r_d 混入版本滞后、r_s 低估 staleness<br/>多付一遍前向 + CPU 权重拷贝"]
     Q -- "工程主流：Bypass Mode" --> B["令 π_old ≡ μ_old (rollout_log_probs)<br/>跳过失真的训练侧 old_logp 前向<br/>直接对 r = π_θ / μ_old 做 Clip / TIS / CISPO"]
     Q -- "精确解耦 (arXiv:2605.12070)" --> E["恢复真实历史 π_old<br/>1) 历史权重 Snapshot 切换<br/>2) 独立 Old-Logit Model 重叠<br/>3) 同步前中断抢占算完再更新"]
-    Q -- "低开销近似解耦 (arXiv:2605.12070)" --> W["Revised PPO-EWMA<br/>陈旧度自适应衰减 β_prox ≈ W/(W+2)<br/>掩码有效率 ρ_t 低于 τ 时自动重置 θ_prox ← θ"]
+    Q -- "低开销近似解耦 (arXiv:2605.12070)" --> W["Revised PPO-EWMA<br/>staleness 自适应衰减 β_prox ≈ W/(W+2)<br/>掩码有效率 ρ_t 低于 τ 时自动重置 θ_prox ← θ"]
 ```
 
 看清这个机理，就能完全理解**为什么在共卡异步（`colocate_async`）与多版本 Partial Rollout 场景下，工程上高度推荐启用 Bypass Mode**：
@@ -187,7 +187,7 @@ flowchart TD
 | :--- | :--- | :--- | :--- | :--- |
 | **训练侧重算 $\pi_{\text{async}}$（伪 Decoupled）** | 用当前/窗口初训练权重重算 `old_logp` | **失真**（Missing Old Logits 引发 $r_d$/$r_s$ 串扰） | 高（多一遍无梯度前向 + CPU 权重来回拷贝） | 仅适合严格同步 $\tau=0$；**异步 Partial Rollout 下应避免** |
 | **Bypass Mode（两策略锚定）** | $\pi_{\text{old}} \equiv \mu_{\text{old}}$（直用 `rollout_log_probs`） | **行为概率严格准确**；但 $r_d$ 与 $r_s$ 合用单比率约束 | **最低（零额外前向、零快照拷贝）** | **共卡异步 `colocate_async`、高吞吐分离全异步的默认首选** |
-| **Revised PPO-EWMA（近似解耦）** | EWMA 权重 $\theta_{\text{prox}}$（$\beta \approx \frac{W}{W+2}$ + 掩码重置） | 近似居中锚定版本窗，保留双约束解耦收益 | 中低（1 份轻量代理权重，无多版本频繁切换） | 大陈旧度 Agentic RL、MoE 训推失配显著且需双阈值独立调控 |
+| **Revised PPO-EWMA（近似解耦）** | EWMA 权重 $\theta_{\text{prox}}$（$\beta \approx \frac{W}{W+2}$ + 掩码重置） | 近似居中锚定版本窗，保留双约束解耦收益 | 中低（1 份轻量代理权重，无多版本频繁切换） | 高 staleness Agentic RL、MoE 训推失配显著且需双阈值独立调控 |
 | **精确 Old-Logit 恢复（Snapshot / 独立模型 / 中断同步）** | 按分段真实历史权重 $v_k$ 还原精确 $\pi_{\text{old}}$ | **严格精确**（完全恢复理想双因子分解） | 极高（大量 CPU 快照内存 / 独立卡池 / 同步停顿） | 算法基准对照实验、对偏差极度敏感的小规模精确消融 |
 
 在 **Decoupled 三策略模式**（如精确 $\pi_{\text{old}}$ 或 PPO-EWMA $\pi_{\text{prox}}$）下，结合截断重要性采样（TIS）与拒绝采样掩码 $M_t \in \{0, 1\}$ 的通用策略梯度目标为：
@@ -291,7 +291,7 @@ algorithm:
     bypass_mode: true               # anchor pi_old = pi_rollout (skip old_logp fwd)
 ```
 
-### 3.2 AReaL：陈旧度感知控制器、可中断 Partial Rollout 与解耦 PPO
+### 3.2 AReaL：Staleness 感知控制器、可中断 Partial Rollout 与解耦 PPO
 
 `AReaL`（`inclusionAI/AReaL`，论文 `arXiv:2505.24298`）是最早把「全异步分离 + 可中断多版本 Partial Rollout + 解耦 PPO 目标」系统化落地并在大规模长思维链推理上验证吞吐收益的开源系统。
 
@@ -299,13 +299,13 @@ algorithm:
 
 在 `AReaL` 的最新代码结构（`areal/infra/controller/rollout_controller.py`、`areal/infra/staleness_manager.py`、`areal/engine/sglang_remote.py`）中，整条异步数据流围绕三个核心设计展开：
 
-- **显式双约束容量门控（`StalenessManager`）**：`RolloutController` 不会盲目向推理集群塞满请求，而是每次派发前向 `StalenessManager.get_capacity()` 申请配额，同时受最大并发度 $C_{\max}$ 与最大允许陈旧度 $\eta$（`max_staleness`）约束：
+- **显式双约束容量门控（`StalenessManager`）**：`RolloutController` 不会盲目向推理集群塞满请求，而是每次派发前向 `StalenessManager.get_capacity()` 申请配额，同时受最大并发度 $C_{\max}$ 与最大允许 staleness $\eta$（`max_staleness`）约束：
 
 $$
 C = \min\!\Big(C_{\max} - N_{\text{run}},\;\; (\eta + v + 1) B - (N_{\text{acc}} + N_{\text{run}})\Big)
 $$
 
-  其中 $v$ 是推理引擎当前权重版本，$B$ 是训练端单步消费批量 `consumer_batch_size`，$N_{\text{run}}$ 和 $N_{\text{acc}}$ 分别是正在执行与已被接收的轨迹总数。这个公式保证了只要按配额派发，样本在被训练器消费时的滞后步数天然受 $\eta$ 上界约束。此外，源码中专门实现了 `on_version_recovered(version)`：断点续训时权重版本直接从 $0$ 跳到恢复版本号 $v$，如果不把 $N_{\text{acc}}$ 同步校准为 $v \cdot B$，容量公式会瞬间放大 $v \cdot B$ 个名额引发洪峰式超发与陈旧度失控。
+  其中 $v$ 是推理引擎当前权重版本，$B$ 是训练端单步消费批量 `consumer_batch_size`，$N_{\text{run}}$ 和 $N_{\text{acc}}$ 分别是正在执行与已被接收的轨迹总数。这个公式保证了只要按配额派发，样本在被训练器消费时的滞后步数天然受 $\eta$ 上界约束。此外，源码中专门实现了 `on_version_recovered(version)`：断点续训时权重版本直接从 $0$ 跳到恢复版本号 $v$，如果不把 $N_{\text{acc}}$ 同步校准为 $v \cdot B$，容量公式会瞬间放大 $v \cdot B$ 个名额引发洪峰式超发与 staleness 失控。
 - **可中断的 Pause-Resume 推理引擎（`RemoteInfEngine`）**：当 `TrainController` 完成一步参数更新并通过分布式通信（NCCL / `awex`）准备广播新权重时，推理端调用 `pause_generation()` / `abort_all_requests()` 暂停在途解码，保留所有未完成样本已产出的 token 与逐 token `log_probs`；权重更新完毕后，对保留前缀重新 Prefill 并继续生成。一条超长推理轨迹可以无缝跨越 $v_k, v_{k+1}, \dots$ 多个权重版本完成，既消除长尾空泡，也不丢失长序列训练信号。
 - **Replay Buffer 与解耦 PPO（Decoupled PPO）**：已完成的轨迹与奖励进入本地/分布式 Replay Buffer，由 `TrainController` 异步拉取。为了应对多版本轨迹带来的高 off-policy 漂移，`AReaL` 在训练端将行为策略 $\pi_{\text{behav}}$（Rollout 记录的真实概率）与近端策略 $\pi_{\text{prox}}$（训练窗口快照）解耦，用截断重要性权重校正 $\pi_{\text{prox}} / \pi_{\text{behav}}$，同时保留标准 PPO 信任域裁剪约束 $\pi_\theta / \pi_{\text{prox}}$。
 
@@ -377,13 +377,13 @@ actor_infer:
 
 NVIDIA 的 `NeMo-RL`（`NVIDIA-NeMo/RL`）在 2026 年完成了从早期 `async_grpo` 到 **`SingleControllerActor` + `TransferQueue (TQ)` 数据平面** 的彻底重构。它的架构哲学非常鲜明：**控制流极简集中，数据流完全分布式直连**。
 
-![NeMo-RL SingleControllerActor 架构：TransferQueue 数据面、TQReplayBuffer 与五种可插拔陈旧度采样器流程](./assets/async-rl-nemo-rl-flow.svg)
+![NeMo-RL SingleControllerActor 架构：TransferQueue 数据面、TQReplayBuffer 与五种可插拔 staleness 采样器流程](./assets/async-rl-nemo-rl-flow.svg)
 
 查阅 `nemo_rl/data_plane/README.md`、`nemo_rl/algorithms/single_controller.py` 与 `nemo_rl/algorithms/async_utils/staleness_sampler.py`，可以看到四个工程亮点：
 
 - **控制面与数据面严格分层（`DataPlaneClient`）**：`SingleControllerActor` 内并发运行 Rollout Pump 与 Train Pump，但**从不经手大体积张量**。推理侧（异步分离式 vLLM，可选 PD 分离）经 `RolloutReassembler` 将变长（jagged）轨迹按 `(sample_key, field)` 写入 `TransferQueue`（支持 `simple` 内存、`mooncake_cpu` RDMA + GDR 与 `nixl` 后端，并可选本地 NVMe SSD 溢出）；控制器仅持有轻量的 `KVBatchMeta`（键列表、真实非填充长度 `sequence_lengths`、过滤标签 `tags`）。
 - **免 I/O 长度均衡预分片与跨 Rank 序列对齐**：控制器仅凭 `KVBatchMeta.sequence_lengths` 调用 `preshard.shard_meta_for_dp()` 完成各 DP Rank 的序列打包均衡，同时在 `extra_info` 中盖章全局对齐长度 `global_forward_pad_seqlen`（防止各 DP Rank 局部填充长度不一导致 MoE All-to-All 或 Context Parallel 集合通信卡死）。随后每个 DP 副本组的 leader 直接从 TQ 拉取自己的列并向同组 TP/CP/PP 广播，实现零中心热点。
-- **五种可插拔 `PromptGroupSampler` 陈旧度契约**：NeMo-RL 没有把准入控制（admission）、挑选策略（selection）和过期淘汰（eviction）散落到不同循环里，而是封装进统一的 `PromptGroupSampler` 协议（并支持 `module:ClassName` 外部扩展），将全站所有异步调度行为收敛为五种语义清晰的内建采样器：
+- **五种可插拔 `PromptGroupSampler` staleness 契约**：NeMo-RL 没有把准入控制（admission）、挑选策略（selection）和过期淘汰（eviction）散落到不同循环里，而是封装进统一的 `PromptGroupSampler` 协议（并支持 `module:ClassName` 外部扩展），将全站所有异步调度行为收敛为五种语义清晰的内建采样器：
 
 | 采样器类 | 准入控制（Rollout Pump） | 消费挑选（Train Pump） | 过期与长尾处理 | 适用场景 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -434,7 +434,7 @@ async_rl:
   - **入队（`put`）时**：直接裁决结果已确定的样本（被中止的 `ABORTED` 组、缺失奖励组、以及未通过 `--dynamic-sampling-filter-path` 的组）；
   - **出队（`get`）时**：结合训练器此刻的 `weight_version` 校验 `--max-weight-staleness`，对超期或被中止的组按 `--async-unused-samples-handler` 决定丢弃（`drop`）还是放回 `_retry_buffer` 回收重试（`retry`）。多策略训练场景则通过 `DefaultMultiDataBuffer` 为每个策略维护独立缓冲。
 - **SGLang 粘性路由与无感容错（`MilesRouter`）**：在多轮 Agent 与容器沙箱场景下（参见站内 [Harbor 与 Agentic RL 接入生态](/post/harbor-agentic-rl-harness-ecosystem) 与 [Agentic RL 中的轨迹压缩与分叉](/post/agentic-rl-trajectory-compaction-branching)），路由层兼顾 RadixAttention 前缀缓存亲和性与负载均衡；后台健康探针连续检测失败后会立即隔离故障引擎（`dead_workers`），并由控制器原地拉起替换实例，无需中断整场训练。
-- **TITO 与 MoE R3 数值对齐**：全链路采用 Token-in-Token-out（TITO）杜绝多轮对话反复分词/反分词造成的 token ID 漂移；在推理侧直接采集 MoE 专家路由索引（`rollout_routed_experts`）供训练侧 Rollout Routing Replay（R3）回放，并支持 MXFP8 / NVFP4 低精度训练与 Score Centering。
+- **TITO 与 MoE R3 数值对齐**：全链路采用 Token-in-Token-out（TITO）杜绝多轮对话反复 tokenize/detokenize 造成的 token ID 漂移；在推理侧直接采集 MoE 专家路由索引（`rollout_routed_experts`）供训练侧 Rollout Routing Replay（R3）回放，并支持 MXFP8 / NVFP4 低精度训练与 Score Centering。
 - **万亿参数级 P2P RDMA 权重同步**：除了承袭自 Slime 的共卡 CUDA IPC / 张量直拷与分布式 NCCL 广播外，Miles 为分离式大规模集群打造了 P2P RDMA 权重传输路径，可将万亿参数模型（如 Kimi / DeepSeek 级别 MoE）的跨集群权重刷新压缩到数秒内完成，并在加载新权重后调用 `flush_cache()` 清理旧前缀缓存。
 
 ## 4. 五大框架横向对比与工程选型指南
@@ -446,7 +446,7 @@ async_rl:
 | **控制面拓扑** | `V1 Async Trainer` + CPU Actor `StreamingDataloaderAsync` | `RolloutController` + `StalenessManager` + `TrainController` | `GenerateScheduler` / `TrajEnvManager`（无跨环境屏障） | `SingleControllerActor` 驱动并发 Rollout/Train 双泵 | `train_async` + 持久化 `FullyAsyncRolloutFn` 协程 |
 | **数据平面 / 队列** | `TransferQueue`（`Simple` / `Mooncake` / `RayRDT`）替代 V0 `MessageQueue` | 内存 / 分布式 Replay Buffer | 事务型 `ReplayBuffer`（`ItemsGroup`）+ TQ `RemoteBatch` | `DataPlaneClient` + `TransferQueue`（`Simple` / `Mooncake` / `NIXL` + SSD） | `DefaultDataBuffer` / `DefaultMultiDataBuffer`（支持自定义） |
 | **Partial Rollout** | 内建 `FullyAsyncLLMServerClient` 中断保留前缀 + KV 重建续写（共卡/分离统一） | 原生 `pause_generation()` / `abort` 跨权重续写（代表范式） | 环境级独立流转 + 动态样本级过采样与淘汰 | `RolloutReassembler` 断行裁剪与恢复 + 异步流式重组 | 支持中止/取消重入与样本级回填（`retry` / `drop`） |
-| **陈旧度控制** | `watermark_batches` + `max_outstanding_batches` + `max_off_policy_threshold`（`drop`/`wait`） | 精确容量公式 $(\eta+v+1)B - (N_{\text{acc}}+N_{\text{run}})$ | `async_generation_ratio` + `advance_step` Epoch GC | 5 种可插拔 `PromptGroupSampler`（`InOrder` / `WeightFifo` / `ReadyFirst` / `Windowed` / `QueueRecycle`） | `--max-weight-staleness` 出队校验 + 容量因子 + `retry`/`drop` |
+| **Staleness 控制** | `watermark_batches` + `max_outstanding_batches` + `max_off_policy_threshold`（`drop`/`wait`） | 精确容量公式 $(\eta+v+1)B - (N_{\text{acc}}+N_{\text{run}})$ | `async_generation_ratio` + `advance_step` Epoch GC | 5 种可插拔 `PromptGroupSampler`（`InOrder` / `WeightFifo` / `ReadyFirst` / `Windowed` / `QueueRecycle`） | `--max-weight-staleness` 出队校验 + 容量因子 + `retry`/`drop` |
 | **权重同步传输** | `CheckpointEngine`：`NCCL`、`delta_sharded`（稀疏）、`sharded_p2p`（NIXL/HIXL） | 分布式 NCCL / `awex` 异步权重交换 | 分布式 NCCL / 共卡原地更新 | `nccl-reshard-refit` 分片重排同步 | P2P RDMA（万亿参数秒级）、NCCL、共卡 CUDA IPC |
 | **训推后端生态** | 训：FSDP / Megatron；推：vLLM / SGLang | 训：FSDP / Megatron；推：SGLang / vLLM | 训：Megatron / FSDP / DeepSpeed；推：vLLM / SGLang | 训：Megatron-Core / AutoModel；推：vLLM（支持 PD 分离） | 训：Megatron-LM / FSDP2 / TorchTitan；推：SGLang + Miles Router |
 | **最适配场景** | 通用研究与生产、需要共卡/分离/混合借调统一实验平台 | 超长思维链推理、强长尾分布、高并发异步吞吐研究 | 多环境异构 Agentic RL、RLVR 流式混合任务 | NVIDIA 大集群全栈生产、需要定制采样策略与数据面可观测性 | 超大规模 MoE、高吞吐多轮 Agent 沙箱、低精度 FP8/FP4 RL |
@@ -463,7 +463,7 @@ async_rl:
 3. **验证 One-Step Off 分离**：当 $T_{\text{train}}$ 占比升高到 $20\%$–$40\%$、希望先隐藏训练耗时并用固定 1 步滞后（`async_generation_ratio: 1` / `max_staleness = 1`）最小改动验证 Off-Policy 稳定性时采用。
 4. **切换到全异步分离 + Partial Rollout**：当集群进入百卡至千卡、输出长度达到 $16\text{K}$–$64\text{K}$ 或多轮 Agent 沙箱长尾严重（$T_{\max} / \bar{T} \ge 4$）且单池切换与权重卸载成为瓶颈时，采用分离式资源池配合 Partial Rollout。如果训推耗时比例在训练中后期因为思维链拉长而发生漂移，优先利用 `verl` 的 `hybrid_rollout.enable_switch` 等弹性借调机制，或者根据步级监控动态调整 Rollout/Trainer 卡数配比。
 
-### 4.2 训推卡数配比与陈旧度训崩排查清单
+### 4.2 训推卡数配比与 Staleness 训崩排查清单
 
 在分离式全异步系统中，吞吐最优点出现在推理池与训练池的稳态处理速率匹配处：
 
@@ -476,14 +476,14 @@ $$
 当共卡异步或全异步训练出现 Reward 停滞、熵坍塌或梯度范数飙升时，建议按以下四步依次定位：
 
 1. **优先核对 `bypass_mode` 与 Missing Old Logits**：只要启用了 Partial Rollout（含 `colocate_async`），务必确认训练端直接锚定推理侧实录的逐 token `rollout_log_probs`（开启 `bypass_mode=True`），或明确采用 `arXiv:2605.12070` 中的 Revised PPO-EWMA / 精确版本恢复，**严禁**对跨多份权重拼接的轨迹用单一训练权重 $\pi_{\text{async}}$ 重算 `old_log_prob`；同时抽查单条轨迹的 `abs(logp_train - logp_rollout)` 分位数。
-2. **监控真实陈旧度与跨版本跨度**：同时观测平均陈旧度、最坏陈旧度（`trajectory_staleness_worst`）与单轨迹跨越的版本数（`trajectory_spans`）。一旦最坏陈旧度持续高于 `max_staleness`（常见安全区间为 $1$–$4$ 步），优先检查是否缺少反压（如 `max_outstanding_batches` 过大）或断点续训未重置计数器。
-3. **检查长度偏差与拒绝采样比例**：如果采用直接丢弃超期样本（`drop`）而非 Partial Rollout 续写，统计被丢弃样本的平均长度是否远大于训练样本；同时检查 RS / Train-Infer 掩码的 token 丢弃率，若有效保留率 $\rho_t$ 跌破 $0.9$（丢弃率 $> 10\%$），说明陈旧度界限过宽、参考锚点滞后未重置或学习率过大。
+2. **监控真实 staleness 与跨版本跨度**：同时观测平均 staleness、最坏 staleness（`trajectory_staleness_worst`）与单轨迹跨越的版本数（`trajectory_spans`）。一旦最坏 staleness 持续高于 `max_staleness`（常见安全区间为 $1$–$4$ 步），优先检查是否缺少反压（如 `max_outstanding_batches` 过大）或断点续训未重置计数器。
+3. **检查长度偏差与拒绝采样比例**：如果采用直接丢弃超期样本（`drop`）而非 Partial Rollout 续写，统计被丢弃样本的平均长度是否远大于训练样本；同时检查 RS / Train-Infer 掩码的 token 丢弃率，若有效保留率 $\rho_t$ 跌破 $0.9$（丢弃率 $> 10\%$），说明 staleness 界限过宽、参考锚点滞后未重置或学习率过大。
 4. **隔离 MoE 路由漂移与低精度失配**：在 MoE 或 FP8/FP4 训练下，先在 $\tau_{\max}=0$ 的同步基线验证单步训推 KL 散度，必要时叠加 R3（Router Replay）、TIS/RS 矫正与 Score Centering，再逐步放开 $\tau_{\max}$ 从 $1$ 增至 $2$–$4$。
 
 ## 参考文献
 
 1. Volcengine verl Team. **[volcengine/verl: Volcano Engine Reinforcement Learning for LLMs](https://github.com/volcengine/verl)** (`main` 核验提交 `fd999d4aafc2`, 2026-12-23；含 `docs/advance/v1_async_trainer.md`、`docs/advance/delta_weight_sync.md`、`docs/advance/sharded_p2p_weight_sync.md`、`docs/data/transfer_queue.md`、`docs/algo/rollout_corr.md` 及 PR #2231 / #2981 / #5401). — 本文 `verl` 异步演进、V1 `colocate_async` / `separate_async` 与 `TransferQueue` 架构、混合借调与分片权重同步的一手源码依据。
-2. Wei Fu, Jiaxuan Gao, Xujie Shen, Chen Zhu, et al. **[AReaL: A Large-Scale Asynchronous Reinforcement Learning System for Language Reasoning](https://arxiv.org/abs/2505.24298)**. arXiv:2505.24298, 2025；及开源仓库 **[inclusionAI/AReaL](https://github.com/inclusionAI/AReaL)**（`main` 核验提交 `16b011499d77`, 2026-12-23）. — 本文 `AReaL` 陈旧度容量控制公式、可中断 Pause-Resume Partial Rollout 与解耦 PPO 目标的来源。
+2. Wei Fu, Jiaxuan Gao, Xujie Shen, Chen Zhu, et al. **[AReaL: A Large-Scale Asynchronous Reinforcement Learning System for Language Reasoning](https://arxiv.org/abs/2505.24298)**. arXiv:2505.24298, 2025；及开源仓库 **[inclusionAI/AReaL](https://github.com/inclusionAI/AReaL)**（`main` 核验提交 `16b011499d77`, 2026-12-23）. — 本文 `AReaL` staleness 容量控制公式、可中断 Pause-Resume Partial Rollout 与解耦 PPO 目标的来源。
 3. Weixun Wang, Shaopan Xiong, Gengru Chen, Wei Gao, et al. **[Reinforcement Learning Optimization for Large-Scale Learning: An Efficient and User-Friendly Scaling Library (ROLL)](https://arxiv.org/abs/2506.06122)**. arXiv:2506.06122, 2025；及 Han Lu, Zichen Liu, Shaopan Xiong, Yancheng He, et al. **[Part II: ROLL Flash -- Accelerating RLVR and Agentic Training with Asynchrony](https://arxiv.org/abs/2510.11345)**. arXiv:2510.11345, 2025；开源仓库 **[alibaba/ROLL](https://github.com/alibaba/ROLL)**（`main` 核验提交 `344f0838734a`, 2026-12-09）. — 本文 `ROLL` 与 `ROLL Flash` 样本级事务缓冲、环境粒度无屏障异步池与 `RemoteBatch` 设计的依据。
 4. NVIDIA NeMo-RL Team. **[NVIDIA-NeMo/RL: Scalable and Modular Post-Training Library](https://github.com/NVIDIA-NeMo/RL)**（`main` 核验提交 `3b6b87495a66`, 2026-12-23；含 `nemo_rl/data_plane/README.md`、`nemo_rl/algorithms/single_controller.py`、`nemo_rl/algorithms/async_utils/staleness_sampler.py`）. — 本文 `NeMo-RL` 单控制器双泵调度、`TransferQueue` 数据面与五种可插拔 `PromptGroupSampler` 契约的源码来源。
 5. RadixArk & Miles Team. **[Miles v0.1: Production-Level Post-Training](https://arxiv.org/abs/2609.08368)**. arXiv:2609.08368, 2026；开源仓库 **[radixark/miles](https://github.com/radixark/miles)**（`main` 核验提交 `55a4cbd6a952`, 2026-12-23）与上游 **[THUDM/slime](https://github.com/THUDM/slime)**（`main` 核验提交 `7acc88139631`, 2026-12-18）. — 本文 `Miles` 承袭 `Slime` 架构演进、`FullyAsyncRolloutFn`、`DefaultDataBuffer`、粘性路由与万亿参数 P2P RDMA 权重同步的依据。

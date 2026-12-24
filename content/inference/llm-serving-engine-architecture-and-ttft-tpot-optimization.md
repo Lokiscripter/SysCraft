@@ -5,7 +5,7 @@ date: "2026-12-23"
 updated: "2026-12-23"
 category: "inference"
 keywords: ["vLLM", "SGLang", "KV Cache", "PD 分离", "连续批处理"]
-summary: "大型开源推理引擎代码规模庞大，直接阅读容易迷失在工程封装中。本文先拆解 nano-vLLM 与 mini-SGLang 两套极简实现，厘清调度器、分页 KV 池、双流重叠调度与 CUDA Graph 的协同路径，再从 Prefill 与 Decode 的 Roofline 物理边界出发，按调度、显存、计算与集群四层系统归因各项主流优化对 TTFT、TPOT 与 Goodput 的真实作用及适用场景。"
+summary: "大型开源推理引擎代码规模庞大，直接阅读容易迷失在工程封装中。本文先拆解 nano-vLLM 与 mini-SGLang 两套极简实现，厘清调度器、Paged KV 池、双流重叠调度与 CUDA Graph 的协同路径，再从 Prefill 与 Decode 的 Roofline 物理边界出发，按调度、显存、计算与集群四层系统归因各项主流优化对 TTFT、TPOT 与 Goodput 的真实作用及适用场景。"
 featured: false
 ---
 
@@ -30,7 +30,7 @@ featured: false
 3. **调度与前缀匹配**：Scheduler 在每个执行步（step）按并发上限与 token 预算挑选待运行请求，查询前缀缓存命中长度，并从显存池分配物理 KV 块。
 4. **Prefill 计算与首字采样**：执行引擎并行计算所有未命中前缀的输入 token，写入对应 KV 槽位，采样出第一个输出 token。客户端收到该 token 的累计耗时即为 **TTFT（Time to First Token）**。
 5. **Decode 迭代循环**：请求转入运行队列。此后每一步仅将上一轮生成的 1 个 token 送入前向传播，读取全部历史 KV Cache、追加新 KV 并采样下一个 token。相邻输出 token 之间的平均间隔即为 **TPOT（Time per Output Token）**，单步间隔常记为 **ITL（Inter-Token Latency）**。
-6. **反分词、流式推送与回收**：Detokenizer 将新 token ID 增量解码为文本片段，经 SSE 推回客户端；触发 EOS 或达到 `max_tokens` 后，引擎释放请求占用的页表槽位，并按驱逐策略决定是否保留其前缀 KV 块供后续请求复用。
+6. **Detokenize、流式推送与回收**：Detokenizer 将新 token ID 增量解码为文本片段，经 SSE 推回客户端；触发 EOS 或达到 `max_tokens` 后，引擎释放请求占用的页表槽位，并按驱逐策略决定是否保留其前缀 KV 块供后续请求复用。
 
 ```mermaid
 %% caption: 在线推理请求在 Serving 栈中的六阶段端到端数据流
@@ -172,13 +172,13 @@ def overlap_loop(self, last_data):
 
 ---
 
-## 二、调度状态机与分页 KV Cache 生命周期
+## 二、调度状态机与 Paged KV Cache 生命周期
 
 ### 2.1 Prefill 优先、Chunked Prefill 与尾部抢占
 
 调度器每一步都在同时求解两个约束：**算力/token 预算约束**（`max_num_batched_tokens`）与 **KV 显存容量约束**（可用物理块数）。以 `nano-vLLM`（`bb823b3`）的 `Scheduler.schedule()` 为例，一条请求会经历 `Waiting` → `Prefill / Chunked` → `Running (Decode)` → `Finished` 四个主状态，并在显存告急时触发抢占回退。
 
-![请求调度状态机与分页 KV Cache 块池及链式前缀哈希复用示意图](./assets/serving-scheduler-and-paged-kv-lifecycle.svg)
+![请求调度状态机与 Paged KV Cache 块池及链式前缀哈希复用示意图](./assets/serving-scheduler-and-paged-kv-lifecycle.svg)
 
 对照上游源码，核心调度与抢占逻辑可以浓缩为如下骨架：
 
@@ -467,14 +467,14 @@ def estimate_decode_step_ms(
 
 ![朴素混跑、Chunked Prefill 混合批与 PD 分离执行时间线对比](./assets/chunked-prefill-vs-pd-disaggregation-timeline.svg)
 
-#### 1. Continuous Batching（连续批处理 / 迭代级调度）
+#### 1. Continuous Batching（迭代级调度）
 
 - **架构落点**：Scheduler 核心循环（Orca, Yu et al., OSDI 2022）。
 - **核心机制**：放弃静态批（Static Batching）中「等整批最长请求结束才释放槽位」的做法，将调度粒度下沉到**单个 iteration（步）**。每一步结束后，已吐出 EOS 的请求立即退队并释放 KV 块，等待队列中的新请求在下一步立刻补入空位。
 - **指标归因**：直接消灭短请求等长请求产生的大量计算/显存空泡，大幅提升 **Goodput / 系统吞吐**，并通过缩短队列积压间接改善高负载下的 **Queueing TTFT**；对单条请求正在解码时的物理 **TPOT** 无直接缩减（批量增大后反而略微抬高单步耗时）。
 - **适用场景**：几乎所有在线与离线 LLM 服务（输入输出长度方差越大，收益越高），现已成为 vLLM、SGLang、TensorRT-LLM 的默认底座。
 
-#### 2. Chunked Prefill（分块预填充与混合批）
+#### 2. Chunked Prefill（混合批调度）
 
 - **架构落点**：Scheduler 预算分配器与 Attention 混合前向（Sarathi-Serve, Agrawal et al., OSDI 2024）。
 - **核心机制**：设定单步总 token 预算 $B_{\text{tok}}$（如 2048 或 4096）。调度器优先把所有活跃 Decode 请求放入本步（每条占 1 token），再用剩余预算把等待队列里的长 Prompt 切成小块（chunk）拼入同一前向批次执行。这样做同时达成两件事：用 Decode 的空闲算力「搭便车」完成 Prefill 矩阵乘，并把单步耗时锁死在可预测的上界内。
@@ -500,9 +500,9 @@ $$
 
 #### 1. PagedAttention / 分页块池
 
-- **架构落点**：`BlockManager` / `KVCachePool` 与分页注意力核（vLLM, Kwon et al., SOSP 2023）。
+- **架构落点**：`BlockManager` / `KVCachePool` 与 PagedAttention 核（vLLM, Kwon et al., SOSP 2023）。
 - **核心机制**：按固定块长按需分配非连续物理块，用逻辑到物理页表替代连续大张量预留。
-- **指标归因**：消除预留浪费与外部碎片后，同等显存下可容纳的**最大有效并发批大小 $B$** 显著增加，减少抢占重算，核心提升 **系统吞吐 / Goodput**；对单条请求无排队时的裸 TTFT/TPOT 基本中性（间接寻址带来的极小内核开销远小于批大小提升的收益）。
+- **指标归因**：消除预留浪费与外部碎片后，同等显存下可容纳的**最大有效并发 batch size $B$** 显著增加，减少抢占重算，核心提升 **系统吞吐 / Goodput**；对单条请求无排队时的裸 TTFT/TPOT 基本中性（间接寻址带来的极小内核开销远小于 batch size 提升的收益）。
 - **适用场景**：所有高并发、变长生成的在线与离线 Serving 场景的必备基础设施。
 
 #### 2. Prefix Caching / RadixAttention（前缀缓存）
@@ -619,7 +619,7 @@ $$
    - **推荐组合**：机内 `TP`（聚合带宽）+ `CUDA Graph` + `Overlap Scheduling` + `W4A16`（或 Hopper `FP8`）+ `MTP / Speculative Decoding`（代码场景接受率通常显著高于开放闲聊，TPOT 收益最大）。
 3. **离线批量评估 / 合成数据生成（高并发、无严格实时 TTFT 约束、成本敏感）**：
    - **主瓶颈**：如何把单位 GPU 小时输出 token 成本压到最低。
-   - **推荐组合**：关闭或慎用投机解码（高批量下已进入算力受限区），拉满 `PagedAttention` + `Continuous Batching` 并发，启用 `FP8 W8A8 + FP8 KV` 扩大有效批大小，集群层面优先用纯 `DP`（Dense 模型）或 `DP-Attention + 大 EP`（大 MoE）替代过大 TP，减少无谓的 All-Reduce 通信占比。
+   - **推荐组合**：关闭或慎用投机解码（高批量下已进入算力受限区），拉满 `PagedAttention` + `Continuous Batching` 并发，启用 `FP8 W8A8 + FP8 KV` 扩大有效 batch size，集群层面优先用纯 `DP`（Dense 模型）或 `DP-Attention + 大 EP`（大 MoE）替代过大 TP，减少无谓的 All-Reduce 通信占比。
 4. **超大 MoE 长思考模型在线服务（数百 B 总参、小激活、长输出 $L_{\text{out}} > 2000$）**：
    - **主瓶颈**：显存装下全部专家权重、长输出 KV 容量膨胀，以及跨卡 All-to-All 通信与专家热度倾斜。
    - **推荐组合**：`PD 分离`——Prefill 池采用适中 TP/EP 快速消化长输入并压缩 TTFT；Decode 池采用 `DP-Attention（MLA）+ 大 EP（配合低延迟 All-to-All 与双微批通算重叠）+ 在线 EPLB`，在中等并发下叠加原生 `MTP` 进一步压低长思维链的 TPOT。
@@ -629,7 +629,7 @@ $$
 即便理论 Roofline 与参数组合看起来合理，线上压测仍常出现「单算子很快、端到端吞吐上不去」的现象。使用 PyTorch Profiler 或 Nsight Systems 抓完整步时间线时，优先核查五类隐藏开销：
 
 1. **Host-bound 调度空泡**：时间线上 GPU 流出现大量规律性微秒级空白，同时 CPU 主线程满载。根因通常是未启用 CUDA Graph、未开启 Overlap Scheduling，或同步 `.item()` / `.tolist()` 提前打断异步发射。
-2. **集合通信慢卡等待（Straggler）**：All-Reduce 或 All-to-All 核耗时远高于理论带宽上限，某一张卡晚到导致全组空等。常见于 MoE 专家负载倾斜、不同 DP rank 批大小不均，或机器后台进程/散热降频。
+2. **集合通信慢卡等待（Straggler）**：All-Reduce 或 All-to-All 核耗时远高于理论带宽上限，某一张卡晚到导致全组空等。常见于 MoE 专家负载倾斜、不同 DP rank 的 batch size 不均，或机器后台进程/散热降频。
 3. **未重叠的通信/计算气泡**：开启 EP 或 TP 后，通信流与计算流严格串行执行，缺少微批（Two-Batch Overlap）或通算融合切分。
 4. **隐式 H2D / D2H 同步拷贝**：每步构造 `positions`、`slot_mapping`、`block_tables` 时未启用 `pin_memory=True` 与 `non_blocking=True`，导致默认的阻塞传输拖停整条 CUDA 流。
 5. **多流硬件资源竞争**：人为开启过多并发流（如额外传输流与主计算流并发）却共享有限的 SM 或 HBM/DMA 引擎，高负载下互相挤兑反而拉长关键路径。
@@ -643,7 +643,7 @@ $$
 1. GeeeekExplorer. **[nano-vllm: A Lightweight vLLM Implementation Built from Scratch](https://github.com/GeeeekExplorer/nano-vllm)**. GitHub (`bb823b3`, 2026-04-26). — 本文第 1、2 节单循环调度器、Chunked Prefill、链式哈希 `BlockManager` 与 CUDA Graph 捕获逻辑的直接源码核验来源。
 2. SGLang Team. **[mini-sglang: A Minimalist Implementation of SGLang](https://github.com/sgl-project/mini-sglang)**. GitHub (`9a91cfa`, 2026-05-17). — 本文第 1 节多进程解耦（API / Tokenizer / Scheduler / Detokenizer）与双 CUDA Stream `overlap_loop` 的直接源码核验来源。
 3. Gyeong-In Yu, Joo Seong Jeong, Geon-Woo Kim, Soojeong Kim, and Byung-Gon Chun. **[Orca: A Distributed Serving System for Transformer-Based Generative Models](https://www.usenix.org/conference/osdi22/presentation/yu)**. USENIX OSDI, 2022. — 提出迭代级调度（Continuous Batching）与选择性批处理的奠基论文。
-4. Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody Hao Yu, Joseph E. Gonzalez, Hao Zhang, and Ion Stoica. **[Efficient Memory Management for Large Language Model Serving with PagedAttention](https://arxiv.org/abs/2309.06180)**. ACM SOSP / arXiv:2309.06180, 2023. — vLLM 与 PagedAttention 分页 KV Cache 显存管理的原始论文。
+4. Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody Hao Yu, Joseph E. Gonzalez, Hao Zhang, and Ion Stoica. **[Efficient Memory Management for Large Language Model Serving with PagedAttention](https://arxiv.org/abs/2309.06180)**. ACM SOSP / arXiv:2309.06180, 2023. — vLLM 与 PagedAttention / Paged KV Cache 显存管理的原始论文。
 5. Lianmin Zheng, Liangsheng Yin, Zhiqiang Xie, Chuyue Sun, Jeff Huang, Cody Hao Yu, Shiyi Cao, Christos Kozyrakis, Ion Stoica, Joseph E. Gonzalez, Clark Barrett, and Ying Sheng. **[SGLang: Efficient Execution of Structured Language Model Programs](https://arxiv.org/abs/2312.07104)**. NeurIPS 2024 / arXiv:2312.07104. — 提出 RadixAttention 基数树前缀缓存与零开销调度架构的原始论文。
 6. Amey Agrawal, Nitin Kedia, Ashish Panwar, Jayashree Mohan, Nipun Kwatra, Bhargav S. Gulavani, Alexey Tumanov, and Ramachandran Ramjee. **[Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve](https://arxiv.org/abs/2403.02310)**. USENIX OSDI / arXiv:2403.02310, 2024. — 系统分析 Prefill-Decode 干扰并提出 Chunked Prefill 混合批调度的核心文献。
 7. Yinmin Zhong, Shengyu Liu, Junda Chen, Jianbo Hu, Yibo Zhu, Xuanzhe Liu, Xin Jin, and Hao Zhang. **[DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving](https://arxiv.org/abs/2401.09670)**. USENIX OSDI / arXiv:2401.09670, 2024. — 提出 Goodput 定义与 PD 分离按阶段独立并行配置的代表性工作。

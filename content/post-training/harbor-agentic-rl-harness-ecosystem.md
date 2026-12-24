@@ -9,7 +9,7 @@ summary: "本文拆解 Harbor 与 Harbor Hub 的零依赖任务契约、分离�
 featured: false
 ---
 
-在多轮 Agentic RL 项目里，真正花在写 GRPO 或 DAPO 损失函数上的时间通常只占很小一部分。更多工时消耗在三类外围脏活上：维护几百个依赖陈旧、偶尔建镜失败的 Dockerfile；反复排查评测脚本与训练环境之间的系统提示和工具封装偏差；以及在半异步多轮采样里追踪隐蔽的重分词（retokenization）漂移、超时倒置与僵尸沙箱。
+在多轮 Agentic RL 项目里，真正花在写 GRPO 或 DAPO 损失函数上的时间通常只占很小一部分。更多工时消耗在三类外围脏活上：维护几百个依赖陈旧、偶尔建镜失败的 Dockerfile；反复排查评测脚本与训练环境之间的系统提示和工具封装偏差；以及在半异步多轮采样里追踪隐蔽的 retokenization 漂移、超时倒置与僵尸沙箱。
 
 到 2026 年底，围绕 **Harbor**（2025 年 11 月由 Stanford 与 Laude Institute 随 Terminal-Bench 2.0 联合发布，当前版本 `v0.28.0`）和 **Harbor Hub**（2026 年 12 月 15 日正式 GA），开源 RL 框架与前沿实验室逐步形成了共享的任务接口与接入方式。本文按工程实现脉络分四部分展开：前半部分拆解 Harbor 的零依赖目录契约、四层核心抽象与 Harbor Hub 软件包机制，并提炼三种接入拓扑，逐一核对 verl、NeMo RL、Miles、slime、MiniMax-M4 以及 SkyRL、Prime-RL、Tinker、rLLM、TRL/OpenEnv 的源码实现。后半部分梳理这套体系的实际收益与五类高频工程暗礁，最后按算力规模和现有技术栈给出选型建议。
 
@@ -217,7 +217,7 @@ Agent 层分为两类基类：
 
 截至 `v0.28.0`，`AgentName` 枚举已预集成 **53 个 Agent**（覆盖 `claude-code`、`codex`、`openhands`、`opencode`、`mini-swe-agent`、`swe-agent`、`gemini-cli`、`copilot-cli`、`cursor-cli`、`aider`、`deepseek-harness`、`qwen-coder`、`kimi-cli`、`nemo-agent` 等），并可通过 **ACP Registry**（`--agent acp:<agent_id>`）直接拉起 36 个以上遵循 Agent Client Protocol 的外部代理。
 
-为了把几十种异构 Harness 的日志归一成可供 SFT 与在线 RL 直接消费的数据结构，Harbor 定义了 **ATIF（Agent Trajectory Interchange Format，RFC 0001）**，当前生产版本为 **ATIF-v1.8**（输出为 `agent/trajectory.json`）。对 RL 系统来说，ATIF 中有四个字段直接决定了能否绕开重分词陷阱：
+为了把几十种异构 Harness 的日志归一成可供 SFT 与在线 RL 直接消费的数据结构，Harbor 定义了 **ATIF（Agent Trajectory Interchange Format，RFC 0001）**，当前生产版本为 **ATIF-v1.8**（输出为 `agent/trajectory.json`）。对 RL 系统来说，ATIF 中有四个字段直接决定了能否绕开 retokenization 陷阱：
 
 - `Step.metrics` 中的 `prompt_token_ids`、`completion_token_ids` 与 `logprobs`：直接保存推理引擎采样的精确 token 序列与对数概率，免去训练前用 chat template 再次分词造成的边界错位。
 - `Step.is_copied_context`（v1.5 引入）：标记因上下文续跑或压缩而复制进来的历史摘要轮，防止 SFT/RL 训练器对已训过的步骤重复算梯度。
@@ -420,7 +420,7 @@ Miles 团队在 8–32 张 MI355X 上用 `Qwen3-30B-A3B` 跑满 384 路并发 SW
 - **Prime-RL + `verifiers`（`PrimeIntellect-ai`）**：`verifiers[harbor]` 把 Harbor 目录封装为标准 `HarborTaskset`，直接复用 `SingleAgentEnv` / `BestOfNEnv` / `AgenticJudgeEnv` 并接入 `prime-rl`（PR `#2917`）。其中有三处务实取舍：第一，默认开启 **`ignore_timeouts=true`**，避免把推理速度慢导致的 Harbor 超时误记为模型能力失败。第二，把 Harbor 的 `network_mode`（`no-network`/`allowlist`）**同步翻译到容器/Prime VM 网络策略和模型托管 Web 工具的域名规则**，防止离线沙箱借外部托管搜索工具「逃逸」。第三，把 `scoring.judge` 裁判调用路由回宿主机，避免裁判 API Key 暴露进沙箱。
 - **Tinker（`thinking-machines-lab/tinker-cookbook`）**：同时提供 `harbor_rl` 与多轮在线蒸馏（`on_policy_distillation_harbor_multi_turn.py`）配方。2026 年 12 月 10 日合入的 **PR `#1062`** 直接支持 `harbor_hub=true`：无需本地服务、隧道或第三方沙箱账号，由 Harbor Hub 运行沙箱，再通过出站 WebSocket Relay 将每轮请求回传至 Tinker Capture Proxy 完成采样与奖励拼接。Tinker 的 Issue 区也留下了三类典型边界故障记录：共享容器判分遭篡改（`#979`）、二进制测试夹具传输异常导致 7 道 TB 题目直接归零（`#889`）、以及重试逻辑引发的沙箱泄漏（`#943`）。
 - **rLLM（`rllm-org/rllm`）**：采用双轨分工——训练期走 `rllm-model-gateway` 做精确 TITO 捕获，评测与排障走 `atif_trajectory_bridge.py`（沿 `continued_trajectory_ref` 还原续跑步骤）。社区在对齐基准分时修掉了三处隐蔽差异：Modal 后端改用真实 Dockerfile 构建替代逐条 `RUN` 命令重放（`#830`）；对齐 Verifier 环境变量以复现 DeepSWE 44%（`#813`）；锁定 OpenCode 的 `--title` 参数，防止它在 RL Rollout 期间多发一次标题生成模型调用（`#786`）。
-- **Hugging Face TRL + OpenEnv**：`openenv harbor serve` 把 15 种已验证 Harness 与 23 种 Harbor 沙箱封装在 MCP `run_rollout` 和捕获代理之后，输出框架无关的 **`TrainingTrace`**。该结构直接携带推理引擎原生 `prompt_token_ids`、`completion_token_ids`、`per_token_logps`、`per_token_top_logps` 与混合 `loss_mask`。TRL 的 `HarnessAsyncGRPOTrainer`（PR `#8609`–`#8669`）直接消费 `TrainingTrace` 实现零重分词训练，支持 `--vllm-lora` 增量权重同步（`#8611`），还为 HF Sandboxes 给 Harbor `tar_transfer.py` 补上了 `--no-same-owner` 补丁（`#8609`）。
+- **Hugging Face TRL + OpenEnv**：`openenv harbor serve` 把 15 种已验证 Harness 与 23 种 Harbor 沙箱封装在 MCP `run_rollout` 和捕获代理之后，输出框架无关的 **`TrainingTrace`**。该结构直接携带推理引擎原生 `prompt_token_ids`、`completion_token_ids`、`per_token_logps`、`per_token_top_logps` 与混合 `loss_mask`。TRL 的 `HarnessAsyncGRPOTrainer`（PR `#8609`–`#8669`）直接消费 `TrainingTrace` 实现零 retokenization 训练，支持 `--vllm-lora` 增量权重同步（`#8611`），还为 HF Sandboxes 给 Harbor `tar_transfer.py` 补上了 `--no-same-owner` 补丁（`#8609`）。
 
 > [!NOTE] 截至 2026 年 12 月的生态空白边界
 > 核验上游主干源码与 PR 列表后可以确认：`inclusionAI/AReaL`、`modelscope/Trinity-RFT`、`OpenRLHF/OpenRLHF`、`OpenPipe/ART`、`microsoft/agent-lightning` 以及 `withmartian/ares` 主干目前均尚未合入原生 Harbor 接入（社区存在诸如 `VmaxAI/ares-vmax` 一类的外部衍生组合）。商业托管侧，Fireworks AI Training API 的 Agentic RL Cookbook 已明确参考 Miles Session v2 契约，采用环境本地 TITO Sidecar 适配 OpenCode、Pi 与 Mini-SWE-Agent。
@@ -444,14 +444,14 @@ Miles 团队在 8–32 张 MI355X 上用 `Qwen3-30B-A3B` 跑满 384 路并发 SW
 
 | 暗礁类别 | 真实失效表现与代表案例 | 已验证的工程解法 |
 | :--- | :--- | :--- |
-| **1. 重分词漂移、压缩与侧边调用污染** | 用聊天记录重新分词破坏 token 对齐；上下文压缩、重试、子代理打断线性序列；Harness 偷偷发起标题生成（`rLLM#786`）或裁判调用（`NeMo RL#5030`）混入策略梯度 | 代理侧维护追加式前缀树 / `MessageGraph`（Miles v2、SkyRL `skycap`、MiniMax Tree-MSA、`NeMo RL#4148`）；按模型族过 CPU+GPU `FIXED_TEMPLATE` 校验与 `--session-message-matcher`（Miles）；显式屏蔽侧边调用（AFlow、`x-ng-sampling: null`、`--title` 锁定） |
+| **1. retokenization 漂移、压缩与侧边调用污染** | 用聊天记录重新 tokenize 破坏 token 对齐；上下文压缩、重试、子代理打断线性序列；Harness 偷偷发起标题生成（`rLLM#786`）或裁判调用（`NeMo RL#5030`）混入策略梯度 | 代理侧维护追加式前缀树 / `MessageGraph`（Miles v2、SkyRL `skycap`、MiniMax Tree-MSA、`NeMo RL#4148`）；按模型族过 CPU+GPU `FIXED_TEMPLATE` 校验与 `--session-message-matcher`（Miles）；显式屏蔽侧边调用（AFlow、`x-ng-sampling: null`、`--title` 锁定） |
 | **2. 内外网不对称引发的沙箱回连难题** | 宿主机 Agent（`terminus-2`）走 localhost/内网，容器内 Agent（`claude-code`/`codex`）从云端 VM 回连内网 GPU 集群，常被防火墙或任务自带的 `network_mode = "allowlist"` 挡死 | 透传 `--allow-agent-host`（`uni-agent#291`）；显式外部主机（Miles `--session-server-external-host`）；Cloudflare/frp 隧道（SkyRL `skycap`）；单向防火墙 pull 模式（`HarborRL`）；**出站 WebSocket Relay**（Harbor Hub + `Tinker#1062`）与长期 **ASP（`PR #3023`）** 脑手分离 |
 | **3. TITO Prefill 风暴与多轮 KV 缓存抖动** | 多轮 Agent 在等待编译/测试期间空闲数十秒，KV Prefix 被逐出；大批量长轨迹集中回涌引发 Prefill 风暴，把同卡并发 Decode 拖入 `httpx.ReadTimeout`（`Miles#920` 384 并发实测） | 会话亲和一致性哈希（`X-Session-ID`、`X-SMG-Routing-Key`）+ 版本级 `cache_salt`；Agent-Aware Router + Mooncake 主机 DRAM L2 KV（Uni-Agent）；PD 分离 + 长尾快车道（Forge V2.0 / GLM-5）；跨权重同步的 partial rollout（`colocate_async`） |
 | **4. 超时层级倒置、僵尸沙箱与后端行为漂移** | 客户端超时短于 Harbor `--agent-timeout` 触发整组 GRPO 中止与容器泄漏（Miles）；训练器崩溃遗留云沙箱（`Miles#3215`/`#4756`、`Tinker#943`）；各云端对多阶段 Dockerfile、tar 属主、二进制夹具处理不一致（`rLLM#830`、`Miles#4797`、`TRL#8609`、`Tinker#889`）；托管搜索工具绕过 `no-network`（Prime `verifiers`） | 强约束 `harbor --agent-timeout < client timeout`；实现 `abort()` 刷清与启动 `preflight()`；按云端差异选真实构建或 `aenv`；分离式 Verifier + 网络策略同步翻译到托管工具；训练期视情况启用 `ignore_timeouts=true` |
-| **5. 异步 + 低精度 + MoE 下的 TIM 叠乘** | 多轮长程轨迹横跨数十分钟，采样与更新之间存在显著策略陈旧度（staleness），叠加 FP8/FP4 推理与 BF16 训练的离散 MoE Top-k 路由翻转，迅速放大重要性采样方差 | 形成三层组合防线：**R3 路由回放**（依托 `RolloutDetail.extra["routed_experts"]`，见 [R2/R3 专题](#/post/moe-rl-routing-replay-r2-r3)）、基于采样器 `top_logprobs` 的 **[Score Centering](#/post/score-centering-off-policy-rl-gradient)**，以及 **QAT / 比特级对齐**（Forge V2.0、VeOmni、Miles NVFP4/MXFP8） |
+| **5. 异步 + 低精度 + MoE 下的 TIM 叠乘** | 多轮长程轨迹横跨数十分钟，采样与更新之间存在显著策略 staleness，叠加 FP8/FP4 推理与 BF16 训练的离散 MoE Top-k 路由翻转，迅速放大重要性采样方差 | 形成三层组合防线：**R3 路由回放**（依托 `RolloutDetail.extra["routed_experts"]`，见 [R2/R3 专题](#/post/moe-rl-routing-replay-r2-r3)）、基于采样器 `top_logprobs` 的 **[Score Centering](#/post/score-centering-off-policy-rl-gradient)**，以及 **QAT / 比特级对齐**（Forge V2.0、VeOmni、Miles NVFP4/MXFP8） |
 
 > [!WARNING] 最容易在上线第一周踩爆的两个细节
-> 第一，**不要拿未经验证的 Chat Template 直接跑 TITO**：只要某款 Harness 在二次回传历史消息时顺手重排了 tool call 的 JSON 键序，或者模型推理输出了非默认 EOS，静态前缀匹配就会瞬间退化成全量重分词甚至静默错位。Miles 之所以专门维护 CPU + 3 阶段 GPU 校验脚本和 `--session-message-matcher`，正是因为这类问题不会立刻报错，而是悄无声息地把策略梯度训坏。
+> 第一，**不要拿未经验证的 Chat Template 直接跑 TITO**：只要某款 Harness 在二次回传历史消息时顺手重排了 tool call 的 JSON 键序，或者模型推理输出了非默认 EOS，静态前缀匹配就会瞬间退化成全量 retokenize 甚至静默错位。Miles 之所以专门维护 CPU + 3 阶段 GPU 校验脚本和 `--session-message-matcher`，正是因为这类问题不会立刻报错，而是悄无声息地把策略梯度训坏。
 > 第二，**云沙箱和本地 Docker 并不等价**：本地 Docker 跑通的任务迁到 E2B、Modal 或 HF Sandboxes 后，常因多阶段 `COPY`/`ADD`、`tar` 属主权限、二进制测试夹具或共享卷差异触发建镜失败与判分归零。开源仓库里已有不少实证：Tinker `#889` 因二进制夹具传输异常直接将 7 道 TB 题目打零；TRL `#8609` 需为 HF Sandboxes 补上 `tar --no-same-owner`；Miles `#4797` 则专门引入 `aenv` 解决 E2B 的多阶段 `COPY`/`ADD` 构建限制。切换沙箱后端前，务必先用 `oracle` Agent 把全量任务跑通 `100%` 作为入场门禁。
 
 ---
@@ -472,7 +472,7 @@ Miles 团队在 8–32 张 MI355X 上用 `Qwen3-30B-A3B` 跑满 384 路并发 SW
 
 | 团队画像与约束 | 推荐优先路线 | 核心理由与需提前注意的边界 |
 | :--- | :--- | :--- |
-| **小团队 / 科研组快速验证**<br>（单机 8 卡或托管 API，无专职容器运维） | **Tinker（`harbor_hub=true`）**、**TRL + OpenEnv** 或 **rLLM** | 借助 Harbor Hub 出站 Relay 或 `openenv harbor serve` 跳过内网穿透与重分词开发，支持 LoRA 快速迭代；留意托管沙箱的并发配额、费用以及云端建镜差异（先跑 `oracle` 基线） |
+| **小团队 / 科研组快速验证**<br>（单机 8 卡或托管 API，无专职容器运维） | **Tinker（`harbor_hub=true`）**、**TRL + OpenEnv** 或 **rLLM** | 借助 Harbor Hub 出站 Relay 或 `openenv harbor serve` 跳过内网穿透与 retokenization 适配开发，支持 LoRA 快速迭代；留意托管沙箱的并发配额、费用以及云端建镜差异（先跑 `oracle` 基线） |
 | **中等算力 MoE 团队**<br>（8–64 卡，SGLang + Megatron 栈，要训真实 CLI Harness） | **Miles**（本地 Docker 选 Agent-Server；云沙箱选 In-Process `subproc`） | 官方 Harbor 配方最全，Session Server v2 前缀树 + `FIXED_TEMPLATE` 校验矩阵 + R3/Score Centering 开箱即用；若已在用上游 `slime` 且集群位于单向防火墙后，可评估 **`datamllab/HarborRL`** 的 pull 模式 |
 | **已有 `verl` 深度技术栈的团队** | **verl + Uni-Agent Gateway**（跟进 `uni-agent#60` 与 `verl#9221`） | 能复用现有 `verl` 分布式训练、Mooncake L2 KV 与 `colocate_async` 设施；但需注意当前官方 Harbor 配方偏 eval-first，直接上全异步 RL 需自行补齐部分训练循环编排，并密切关注 `verl#9221` 核心合入后的接口变动 |
 | **重度 NVIDIA 全家桶团队**<br>（Megatron / FSDP2 + vLLM + 多机 Ray，含 MOPD 需求） | **NeMo RL + NeMo Gym**（`environment_servers/harbor/`） | CPU 环境服与 GPU 训推天然隔离、支持多机 `STRICT_SPREAD` 分片以及 GRPO / [MOPD](#/post/mopd-multi-teacher-on-policy-distillation) 统一流水线；如强依赖上下文压缩与原生直连 logprobs，优先跟踪 `#4148` 与 `#4717` 的合入状态 |
@@ -482,7 +482,7 @@ Miles 团队在 8–32 张 MI355X 上用 `Qwen3-30B-A3B` 跑满 384 路并发 SW
 如果团队准备从传统单轮 RL 切入 Harbor Agentic RL，上线前建议按顺序过三道门禁再放量：
 
 1. **确定性基线门禁**：先跑 `harbor lint` 并用 `oracle` Agent 验证全量任务达到 100% 通过率，提前暴露镜像构建、文件权限与 Verifier 漏洞。
-2. **TITO 与小并发对齐门禁**：对目标模型族执行 TITO 模板单测并跑一轮小并发评测，确认无重分词漂移、无侧边调用污染，且 `harbor --agent-timeout` 严格短于客户端超时。
+2. **TITO 与小并发对齐门禁**：对目标模型族执行 TITO 模板单测并跑一轮小并发评测，确认无 retokenization 漂移、无侧边调用污染，且 `harbor --agent-timeout` 严格短于客户端超时。
 3. **小规模异步放量**：开启 R3 / Score Centering 与 `reward_valid` 过滤启动小规模异步训练，再逐步拉高沙箱并发，持续监控 Prefill 队列延迟与 KV 命中率。
 
 ---

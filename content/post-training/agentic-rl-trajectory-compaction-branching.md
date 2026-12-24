@@ -17,7 +17,7 @@ featured: false
 > - [Harbor、Harbor Hub 与 Agentic RL 接入生态](#/post/harbor-agentic-rl-harness-ecosystem)：覆盖容器 Task 契约、分离式 Verifier 与 TITO 入口；本文承接网关捕获后的建树、选叶与损失计算。
 > - [MiniMax-M4 后训练与 RL 体系拆解](#/post/minimax-m4-rl-mopd-forge)：覆盖 M4 训练范式、MOPD 与 Forge V2.0；本文仅取其 AFlow 旁路摘要与 Tree-MSA 做横向对照。
 > - [GRPO 算法机制与工程实现](#/post/grpo-algorithm-mechanics)：已推导基础 GRPO、Schulman $k_3$ KL 与非对称裁剪；本文直接分析单会话拆多行后的统计与聚合修正。
-> - [Score Centering](#/post/score-centering-off-policy-rl-gradient) 与 [SGLang RadixAttention 与 Radix KV Cache](#/post/sglang-radix-kv-cache)：分别讨论重分词引起的训推失配（TIM）与推理侧 Radix 前缀共享，下文直接引用。
+> - [Score Centering](#/post/score-centering-off-policy-rl-gradient) 与 [SGLang RadixAttention 与 Radix KV Cache](#/post/sglang-radix-kv-cache)：分别讨论 retokenization 引起的训推失配（TIM）与推理侧 Radix 前缀共享，下文直接引用。
 
 ---
 
@@ -34,12 +34,12 @@ featured: false
 
 线性 `token_ids` 数组遇到第 1 类会被迫截断旧历史；遇到第 2、3 类分不清哪些祖先节点被覆写或回滚；遇到第 4 类会把主、子 Agent 轮次混成一条，破坏因果上下文。
 
-### 1.2 为什么不能事后重分词：在线 TITO 前缀森林
+### 1.2 为什么不能事后 retokenize：在线 TITO 前缀森林
 
-等会话结束后拿末尾文本 `messages` 离线调 `apply_chat_template` 重分词（Text-in-Text-out），有两个硬伤：
+等会话结束后拿末尾文本 `messages` 离线调 `apply_chat_template` 做 retokenize（Text-in-Text-out），有两个硬伤：
 
 - **中间历史不可逆丢失**：头部重置或中段折叠后，最终 `messages` 已抹去压缩前的轮次与原始工具输出。训练器看不到摘要是怎么推导出来的。
-- **重分词漂移放大训推失配**：BPE 跨边界合并、工具参数 JSON 键序变动、推理阶段剥离 `<think>` 块，都会让离线重分词的 `token_ids` 偏离采样序列。这既击穿 KV Cache，也放大 [Score Centering](#/post/score-centering-off-policy-rl-gradient) 分析的训推失配（TIM）。
+- **retokenization 漂移放大训推失配**：BPE 跨边界合并、工具参数 JSON 键序变动、推理阶段剥离 `<think>` 块，都会让离线 retokenize 的 `token_ids` 偏离采样序列。这既击穿 KV Cache，也放大 [Score Centering](#/post/score-centering-off-policy-rl-gradient) 分析的训推失配（TIM）。
 
 2026 年主流框架因此在采集层收敛到同一抽象：**在线 TITO（Token-In-Token-Out）追加式前缀森林**。网关每次推理返回时立即锁定精确的 `prompt_token_ids`、`response_token_ids` 与 `rollout_logprobs`，沿会话森林做最长前缀匹配。请求按匹配深度走线性追加、树中分叉、兄弟分支或新建根，且**从不原地删除已录制节点**。
 
@@ -90,7 +90,7 @@ flowchart TD
 | 框架 / 系统 | 在线结构 | 压缩与中段编辑 | 重试与子 Agent | 去重 vs 树注意力 | 摘要掩码 | GRPO 会话去重 | Loss 聚合边界 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Miles (v2)** (`radixark/miles`) | `SessionTree` 森林 | 重置开新根；改写在最深匹配分叉 | 默认 `drop_same_prompt_retries`；子 Agent 成根 | 选叶后 `min(leaf_id)` 归属；无树注意力 | 默认 `1`（可过滤） | 按 `rollout_id` 去重广播 | `rollout_mask_sums` + `dp_schedule` 同组同步 |
-| **slime** (`THUDM/slime`) | `sid` `MessageNode` 树 | 重置开新根；`<1024` 助手改写合并；`PreCompact` 限次 | `DriftKind` 三态；子 Agent 成根 | `response_trained` 首次认领；无树注意力 | 默认 `1` | 按 `(group_index, rollout_id)` 去重 | 步级 `rollout_mask_sums` + `dp_schedule` + 会话批大小 |
+| **slime** (`THUDM/slime`) | `sid` `MessageNode` 树 | 重置开新根；`<1024` 助手改写合并；`PreCompact` 限次 | `DriftKind` 三态；子 Agent 成根 | `response_trained` 首次认领；无树注意力 | 默认 `1` | 按 `(group_index, rollout_id)` 去重 | 步级 `rollout_mask_sums` + `dp_schedule` + 会话 batch size |
 | **SkyRL** (`skycap`) | `MessageGraph` 双索引森林 | 分歧处分叉或建新根（`bridged=False`） | `delta_hash` 复用；子 Agent 共享 `TrajectoryID` | `all_paths` 首路径认领；`check_rows()` 查重报错 | `all` 为 `1`；`final` 可排除 | 按 `is_last_step=True` 取末行广播 | `token_mean`/`prompt_mean` 安全；**慎用 `sequence_mean`** |
 | **verl / Uni-Agent** (V1) | Chain 或 `TreeGatewaySession` | Split；末助手改写支持 Rollback | `AgentContext` 解析 `x-claude-code-*`；并发同请求合并 | Tree 按 `chain_id` 锁祖先入 `prompt_ids`；树注意力待合入 (`#6689`/`#8300`) | 默认 `1`（可筛选） | `{uid}_{session_id}` 末行计算（注意 `#8984`） | `token-mean` 安全；**`seq-mean-token-mean` 按行膨胀**（`verl#7580`） |
 | **NeMo RL** (Forest + Gym) | `ReplaySummary` 森林 (v3) | 重置/改写开新根；`#5127` 熔断助手篡改 | `returned_history` 剔除重试；`all_captured` 留分叉；子 Agent 成根 | 共享祖先只算 1 次；packing 独立（`#4286` 待合入） | `returned_history` 跳过未引用；`all_captured` 全训 | `build_logical_owner_batch` 按 `logical_rollout_id` `fanout` | **强制 `global_token_mean`**；padding 标 `ROUTER_EXCLUDED_ROWS` |
