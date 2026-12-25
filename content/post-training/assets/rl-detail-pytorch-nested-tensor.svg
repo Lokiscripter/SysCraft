@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 588" width="960" height="588" role="img" aria-labelledby="rl-detail-pytorch-nested-tensor-title rl-detail-pytorch-nested-tensor-desc" id="rl-detail-pytorch-nested-tensor-root">
+  <title id="rl-detail-pytorch-nested-tensor-title">PyTorch Jagged NestedTensor (NJT): Logical View, Physical Storage and Dispatcher Routing</title>
+  <desc id="rl-detail-pytorch-nested-tensor-desc">Internal anatomy of PyTorch Jagged NestedTensor separating logical (B, j1, D) view from contiguous values plus offsets, showing PyTorch Dispatcher routing and zero-copy unwrap at FSDP2/CP kernel boundaries.</desc>
+  <defs>
+      <style>#rl-detail-pytorch-nested-tensor-root { color: #1f1e1c; font-family: 'Geist', 'Inter', system-ui, -apple-system, sans-serif; }
+      #rl-detail-pytorch-nested-tensor-root .diagram-wrap { overflow-x: auto; max-width: 960px; margin: 0 auto; }
+      @keyframes rl-detail-pytorch-nested-tensor-root-flowForward { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+      @keyframes rl-detail-pytorch-nested-tensor-root-flowSlow { from { stroke-dashoffset: 36; } to { stroke-dashoffset: 0; } }
+      @keyframes rl-detail-pytorch-nested-tensor-root-pulseQuiet { 0%, 100% { opacity: 1; } 50% { opacity: 0.48; } }
+      #rl-detail-pytorch-nested-tensor-root .flow-stream { stroke-dasharray: 7 5; animation: rl-detail-pytorch-nested-tensor-root-flowForward 1.5s linear infinite; }
+      #rl-detail-pytorch-nested-tensor-root .flow-accent { stroke-dasharray: 8 4; animation: rl-detail-pytorch-nested-tensor-root-flowForward 1.3s linear infinite; }
+      #rl-detail-pytorch-nested-tensor-root .flow-sync { stroke-dasharray: 9 5; animation: rl-detail-pytorch-nested-tensor-root-flowSlow 2.0s linear infinite; }
+      #rl-detail-pytorch-nested-tensor-root .live-dot { animation: rl-detail-pytorch-nested-tensor-root-pulseQuiet 2.4s ease-in-out infinite; }
+      @media (prefers-reduced-motion: reduce) {
+#rl-detail-pytorch-nested-tensor-root .flow-stream, #rl-detail-pytorch-nested-tensor-root .flow-accent, #rl-detail-pytorch-nested-tensor-root .flow-sync, #rl-detail-pytorch-nested-tensor-root .live-dot { animation: none !important; }
+}</style>
+    <marker id="rl-detail-pytorch-nested-tensor-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+    </marker>
+    <marker id="rl-detail-pytorch-nested-tensor-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+    </marker>
+    <marker id="rl-detail-pytorch-nested-tensor-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+    </marker>
+    <pattern id="rl-detail-pytorch-nested-tensor-pad-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#d4cfc4" stroke-width="1.2"/>
+    </pattern>
+  </defs>
+  <rect x="0" y="0" width="960" height="588" rx="8" fill="#faf9f5"/>
+
+  <rect x="24" y="16" width="912" height="60" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <rect x="36" y="24" width="192" height="16" rx="2" fill="#faf9f5" stroke="#1f1e1c" stroke-opacity="0.28" stroke-width="0.8"/>
+  <text x="132" y="35" fill="#4e4b45" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">LAYOUT 3 · PYTORCH NESTEDTENSOR</text>
+  <text x="244" y="37" fill="#1f1e1c" font-size="13.2" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">PyTorch Jagged NestedTensor: Logical View, Physical Storage &amp; Dispatcher Routing</text>
+  <text x="36" y="61" fill="#4e4b45" font-size="10.0" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Encapsulating values [12, D] and offsets [0, 4, 6, 12] as a first-class (B=3, j1, D) tensor inside TensorDict and FSDP2.</text>
+
+  <path d="M 348,184 H 392" fill="none" stroke="#a64b2c" stroke-width="1.4" class="flow-accent" marker-end="url(#rl-detail-pytorch-nested-tensor-arrow-accent)"/>
+  <rect x="350" y="164" width="40" height="12" rx="2" fill="#faf9f5"/>
+  <text x="370" y="173" fill="#a64b2c" font-size="6.8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">BACKED</text>
+  <rect x="24" y="92" width="324" height="184" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <rect x="36" y="100" width="212" height="14" rx="2" fill="#faf9f5" stroke="#1f1e1c" stroke-opacity="0.25" stroke-width="0.8"/>
+  <text x="142" y="110" fill="#4e4b45" font-size="7.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">1 · LOGICAL VIEW: SHAPE (B=3, j1, D)</text>
+  <text x="36" y="132" fill="#1f1e1c" font-size="10.2" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">First-Class TensorDict Column</text>
+  <rect x="36" y="144" width="144" height="20" rx="3" fill="#2b4c7e" fill-opacity="0.22" stroke="#2b4c7e" stroke-width="0.9"/>
+  <text x="108" y="157" fill="#1f1e1c" font-size="7.8" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">S0: [4, D]</text>
+  <rect x="36" y="172" width="76" height="20" rx="3" fill="#5a7051" fill-opacity="0.22" stroke="#5a7051" stroke-width="0.9"/>
+  <text x="74" y="185" fill="#1f1e1c" font-size="7.8" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">S1: [2, D]</text>
+  <rect x="36" y="200" width="212" height="20" rx="3" fill="#a64b2c" fill-opacity="0.22" stroke="#a64b2c" stroke-width="0.9"/>
+  <text x="142" y="213" fill="#1f1e1c" font-size="7.8" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">S2: [6, D]</text>
+  <rect x="36" y="232" width="300" height="34" rx="4" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.8"/>
+  <text x="46" y="246" fill="#4e4b45" font-size="7.8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">td[perm_idx] / concat_tensordict(tds)</text>
+  <text x="46" y="259" fill="#6b675e" font-size="7.6" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Zero manual cu_seqlens or mask synchronization.</text>
+  <rect x="396" y="92" width="540" height="184" rx="8" fill="#ffffff" stroke="#1f1e1c" stroke-opacity="0.35" stroke-width="1"/>
+  <rect x="408" y="100" width="284" height="14" rx="2" fill="#f2efe7" stroke="#d4cfc4" stroke-width="0.8"/>
+  <text x="550" y="110" fill="#4e4b45" font-size="7.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">2 · PHYSICAL STORAGE (LAYOUT = TORCH.JAGGED)</text>
+  <text x="408" y="132" fill="#1f1e1c" font-size="8.4" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">_values : Tensor[12, D]  (Single Contiguous Buffer, 0% Pad)</text>
+  <rect x="408" y="140" width="172" height="28" rx="3" fill="#2b4c7e" fill-opacity="0.22" stroke="#2b4c7e" stroke-width="1"/>
+  <text x="494" y="157" fill="#1f1e1c" font-size="8.2" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">S0 (4×D)</text>
+  <rect x="582" y="140" width="86" height="28" rx="3" fill="#5a7051" fill-opacity="0.22" stroke="#5a7051" stroke-width="1"/>
+  <text x="625" y="157" fill="#1f1e1c" font-size="8.2" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">S1 (2×D)</text>
+  <rect x="670" y="140" width="254" height="28" rx="3" fill="#a64b2c" fill-opacity="0.22" stroke="#a64b2c" stroke-width="1"/>
+  <text x="797" y="157" fill="#1f1e1c" font-size="8.2" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">S2 (6×D)</text>
+  <rect x="408" y="180" width="256" height="84" rx="6" fill="#f2efe7" stroke="#d4cfc4" stroke-width="0.9"/>
+  <text x="420" y="198" fill="#2b4c7e" font-size="8.0" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">_offsets : int64 [0, 4, 6, 12]</text>
+  <text x="420" y="216" fill="#4e4b45" font-size="7.8" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Shared across input_ids, log_probs &amp; Q/K/V.</text>
+  <text x="420" y="232" fill="#4e4b45" font-size="7.8" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Lengths derived via offsets.diff() = [4, 2, 6].</text>
+  <text x="420" y="250" fill="#6b675e" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Same semantics as cu_seqlens (int64).</text>
+  <rect x="676" y="180" width="248" height="84" rx="6" fill="#f2efe7" stroke="#d4cfc4" stroke-width="0.9"/>
+  <text x="688" y="198" fill="#1f1e1c" font-size="8.0" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Internal NJT Metadata</text>
+  <text x="688" y="216" fill="#4e4b45" font-size="7.9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">_ragged_idx = 1  (single j1 dim)</text>
+  <text x="688" y="232" fill="#4e4b45" font-size="7.9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">_min_seqlen = 2 · _max_seqlen = 6</text>
+  <text x="688" y="250" fill="#a64b2c" font-size="7.6" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Cached bounds skip D2H sync in SDPA.</text>
+  <line x1="252" y1="276" x2="252" y2="304" stroke="#a64b2c" stroke-width="1.4" class="flow-accent" marker-end="url(#rl-detail-pytorch-nested-tensor-arrow-accent)"/>
+  <line x1="684" y1="276" x2="684" y2="304" stroke="#2b4c7e" stroke-width="1.3" class="flow-sync" marker-end="url(#rl-detail-pytorch-nested-tensor-arrow-link)"/>
+  <rect x="24" y="308" width="456" height="236" rx="8" fill="rgba(166,75,44,0.08)" stroke="#a64b2c" stroke-width="1.2"/>
+  <circle cx="40" cy="323" r="3" fill="#a64b2c" class="live-dot"/>
+  <rect x="50" y="316" width="284" height="14" rx="2" fill="#faf9f5" stroke="#a64b2c" stroke-opacity="0.5" stroke-width="0.8"/>
+  <text x="192" y="326" fill="#a64b2c" font-size="7.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">3 · PYTORCH DISPATCHER (NATIVE JAGGED OPS)</text>
+  <path d="M 172,372 H 214" fill="none" stroke="#a64b2c" stroke-width="1.3" class="flow-accent" marker-end="url(#rl-detail-pytorch-nested-tensor-arrow-accent)"/>
+  <path d="M 172,396 H 192 Q 198,396 198,402 V 430 Q 198,436 204,436 H 214" fill="none" stroke="#a64b2c" stroke-width="1.2" marker-end="url(#rl-detail-pytorch-nested-tensor-arrow-accent)"/>
+  <path d="M 172,418 H 178 Q 184,418 184,424 V 496 Q 184,502 190,502 H 214" fill="none" stroke="#a64b2c" stroke-width="1.2" marker-end="url(#rl-detail-pytorch-nested-tensor-arrow-accent)"/>
+  <rect x="36" y="346" width="136" height="90" rx="6" fill="#ffffff" stroke="#a64b2c" stroke-width="1.1"/>
+  <text x="104" y="368" fill="#1f1e1c" font-size="9.6" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">NestedTensor</text>
+  <text x="104" y="384" fill="#a64b2c" font-size="7.8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">__torch_dispatch__</text>
+  <text x="104" y="405" fill="#4e4b45" font-size="7.6" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Intercepts standard</text>
+  <text x="104" y="419" fill="#4e4b45" font-size="7.6" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">PyTorch ATen ops</text>
+  <rect x="218" y="346" width="250" height="52" rx="6" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.9"/>
+  <text x="230" y="364" fill="#1f1e1c" font-size="8.6" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">nn.Linear / RMSNorm / SiLU</text>
+  <text x="230" y="382" fill="#4e4b45" font-size="7.8" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Runs on _values [12, D], preserves _offsets.</text>
+  <rect x="218" y="410" width="250" height="52" rx="6" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.9"/>
+  <text x="230" y="428" fill="#2b4c7e" font-size="8.6" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">F.scaled_dot_product_attention</text>
+  <text x="230" y="446" fill="#4e4b45" font-size="7.8" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Dispatches FlashAttn / Mem-Efficient varlen.</text>
+  <rect x="218" y="474" width="250" height="56" rx="6" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.9"/>
+  <text x="230" y="492" fill="#5a7051" font-size="8.6" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">torch.compile (Symbolic j1)</text>
+  <text x="230" y="510" fill="#4e4b45" font-size="7.8" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Traces symbolic j1; avoids shape recompiles.</text>
+  <rect x="504" y="308" width="432" height="236" rx="8" fill="#ffffff" stroke="#2b4c7e" stroke-width="1"/>
+  <rect x="516" y="316" width="292" height="14" rx="2" fill="rgba(43,76,126,0.09)" stroke="#2b4c7e" stroke-opacity="0.45" stroke-width="0.8"/>
+  <text x="662" y="326" fill="#2b4c7e" font-size="7.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">4 · ENGINE BOUNDARY &amp; CONTIGUITY GUARDRAIL</text>
+  <rect x="516" y="344" width="408" height="92" rx="6" fill="#f2efe7" stroke="#d4cfc4" stroke-width="0.9"/>
+  <text x="528" y="362" fill="#1f1e1c" font-size="9.0" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Zero-Copy Unwrap at Custom Kernel / CP / MoE Boundary</text>
+  <text x="528" y="382" fill="#2b4c7e" font-size="8.0" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">flat = x.values().unsqueeze(0)   # verl FSDPEngine</text>
+  <text x="528" y="398" fill="#2b4c7e" font-size="8.0" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">cu   = x.offsets()               # pass to FA / Ulysses CP</text>
+  <text x="528" y="418" fill="#5a7051" font-size="8.0" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">logp = nested_tensor_from_jagged(logp_1d, cu)  # re-wrap</text>
+  <rect x="516" y="448" width="408" height="84" rx="6" fill="#ffffff" stroke="#a64b2c" stroke-dasharray="4 3" stroke-width="1"/>
+  <text x="528" y="466" fill="#a64b2c" font-size="8.2" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">PRODUCTION CONSTRAINTS TO WATCH</text>
+  <text x="528" y="484" fill="#4e4b45" font-size="8.0" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">1. Standard NJT allows only 1 ragged dim (no nested 2D ragged).</text>
+  <text x="528" y="500" fill="#4e4b45" font-size="8.0" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">2. Always call .contiguous() on sliced views before as_nested_tensor</text>
+  <text x="528" y="516" fill="#4e4b45" font-size="8.0" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">   to prevent backing-storage mismatch on FSDP2 / accelerator backends.</text>
+  <line x1="24" y1="556" x2="936" y2="556" stroke="#d4cfc4" stroke-width="0.8"/>
+  <rect x="28" y="568" width="12" height="12" rx="2" fill="rgba(43,76,126,0.09)" stroke="#2b4c7e" stroke-width="1"/>
+  <text x="46" y="577" fill="#4e4b45" font-size="8.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">SHARED OFFSETS / UNWRAP</text>
+  <rect x="190" y="568" width="12" height="12" rx="2" fill="rgba(166,75,44,0.08)" stroke="#a64b2c" stroke-width="1.2"/>
+  <text x="208" y="577" fill="#4e4b45" font-size="8.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">FOCAL: JAGGED DISPATCHER</text>
+  <rect x="357" y="568" width="12" height="12" rx="2" fill="rgba(90,112,81,0.11)" stroke="#5a7051" stroke-width="1"/>
+  <text x="375" y="577" fill="#4e4b45" font-size="8.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">SYMBOLIC COMPILE / RE-WRAP</text>
+</svg>

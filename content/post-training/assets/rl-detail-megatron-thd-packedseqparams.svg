@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 616" width="960" height="616" role="img" aria-labelledby="rl-detail-megatron-thd-packedseqparams-title rl-detail-megatron-thd-packedseqparams-desc" id="rl-detail-megatron-thd-packedseqparams-root">
+  <title id="rl-detail-megatron-thd-packedseqparams-title">Megatron-Core THD and PackedSeqParams: Why Dual cu_seqlens Are Required</title>
+  <desc id="rl-detail-megatron-thd-packedseqparams-desc">Detailed anatomy of Megatron-Core THD [T_padded, H, D] layout showing why both cu_seqlens_q (valid) and cu_seqlens_q_padded (aligned stride) are required for Zigzag CP, FP8 alignment, and attention masking.</desc>
+  <defs>
+      <style>#rl-detail-megatron-thd-packedseqparams-root { color: #1f1e1c; font-family: 'Geist', 'Inter', system-ui, -apple-system, sans-serif; }
+      #rl-detail-megatron-thd-packedseqparams-root .diagram-wrap { overflow-x: auto; max-width: 960px; margin: 0 auto; }
+      @keyframes rl-detail-megatron-thd-packedseqparams-root-flowForward { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+      @keyframes rl-detail-megatron-thd-packedseqparams-root-flowSlow { from { stroke-dashoffset: 36; } to { stroke-dashoffset: 0; } }
+      @keyframes rl-detail-megatron-thd-packedseqparams-root-pulseQuiet { 0%, 100% { opacity: 1; } 50% { opacity: 0.48; } }
+      #rl-detail-megatron-thd-packedseqparams-root .flow-stream { stroke-dasharray: 7 5; animation: rl-detail-megatron-thd-packedseqparams-root-flowForward 1.5s linear infinite; }
+      #rl-detail-megatron-thd-packedseqparams-root .flow-accent { stroke-dasharray: 8 4; animation: rl-detail-megatron-thd-packedseqparams-root-flowForward 1.3s linear infinite; }
+      #rl-detail-megatron-thd-packedseqparams-root .flow-sync { stroke-dasharray: 9 5; animation: rl-detail-megatron-thd-packedseqparams-root-flowSlow 2.0s linear infinite; }
+      #rl-detail-megatron-thd-packedseqparams-root .live-dot { animation: rl-detail-megatron-thd-packedseqparams-root-pulseQuiet 2.4s ease-in-out infinite; }
+      @media (prefers-reduced-motion: reduce) {
+#rl-detail-megatron-thd-packedseqparams-root .flow-stream, #rl-detail-megatron-thd-packedseqparams-root .flow-accent, #rl-detail-megatron-thd-packedseqparams-root .flow-sync, #rl-detail-megatron-thd-packedseqparams-root .live-dot { animation: none !important; }
+}</style>
+    <marker id="rl-detail-megatron-thd-packedseqparams-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+    </marker>
+    <marker id="rl-detail-megatron-thd-packedseqparams-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+    </marker>
+    <marker id="rl-detail-megatron-thd-packedseqparams-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+    </marker>
+    <pattern id="rl-detail-megatron-thd-packedseqparams-pad-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#d4cfc4" stroke-width="1.2"/>
+    </pattern>
+  
+          <!-- MathJax TeX glyph definitions (shared across diagram) -->
+          <path id="rl-detail-megatron-thd-packedseqparams-g0" d="M137 305T115 305T78 320T63 359Q63 394 97 421T218 448Q291 448 336 416T396 340Q401 326 401 309T402 194V124Q402 76 407 58T428 40Q443 40 448 56T453 109V145H493V106Q492 66 490 59Q481 29 455 12T400 -6T353 12T329 54V58L327 55Q325 52 322 49T314 40T302 29T287 17T269 6T247 -2T221 -8T190 -11Q130 -11 82 20T34 107Q34 128 41 147T68 188T116 225T194 253T304 268H318V290Q318 324 312 340Q290 411 215 411Q197 411 181 410T156 406T148 403Q170 388 170 359Q170 334 154 320ZM126 106Q126 75 150 51T209 26Q247 26 276 49T315 109Q317 116 318 175Q318 233 317 233Q309 233 296 232T251 223T193 203T147 166T126 106Z"/>
+          <path id="rl-detail-megatron-thd-packedseqparams-g1" d="M42 46H56Q95 46 103 60V68Q103 77 103 91T103 124T104 167T104 217T104 272T104 329Q104 366 104 407T104 482T104 542T103 586T103 603Q100 622 89 628T44 637H26V660Q26 683 28 683L38 684Q48 685 67 686T104 688Q121 689 141 690T171 693T182 694H185V379Q185 62 186 60Q190 52 198 49Q219 46 247 46H263V0H255L232 1Q209 2 183 2T145 3T107 3T57 1L34 0H26V46H42Z"/>
+          <path id="rl-detail-megatron-thd-packedseqparams-g2" d="M69 609Q69 637 87 653T131 669Q154 667 171 652T188 609Q188 579 171 564T129 549Q104 549 87 564T69 609ZM247 0Q232 3 143 3Q132 3 106 3T56 1L34 0H26V46H42Q70 46 91 49Q100 53 102 60T104 102V205V293Q104 345 102 359T88 378Q74 385 41 385H30V408Q30 431 32 431L42 432Q52 433 70 434T106 436Q123 437 142 438T171 441T182 442H185V62Q190 52 197 50T232 46H255V0H247Z"/>
+          <path id="rl-detail-megatron-thd-packedseqparams-g3" d="M329 409Q373 453 429 453Q459 453 472 434T485 396Q485 382 476 371T449 360Q416 360 412 390Q410 404 415 411Q415 412 416 414V415Q388 412 363 393Q355 388 355 386Q355 385 359 381T368 369T379 351T388 325T392 292Q392 230 343 187T222 143Q172 143 123 171Q112 153 112 133Q112 98 138 81Q147 75 155 75T227 73Q311 72 335 67Q396 58 431 26Q470 -13 470 -72Q470 -139 392 -175Q332 -206 250 -206Q167 -206 107 -175Q29 -140 29 -75Q29 -39 50 -15T92 18L103 24Q67 55 67 108Q67 155 96 193Q52 237 52 292Q52 355 102 398T223 442Q274 442 318 416L329 409ZM299 343Q294 371 273 387T221 404Q192 404 171 388T145 343Q142 326 142 292Q142 248 149 227T179 192Q196 182 222 182Q244 182 260 189T283 207T294 227T299 242Q302 258 302 292T299 343ZM403 -75Q403 -50 389 -34T348 -11T299 -2T245 0H218Q151 0 138 -6Q118 -15 107 -34T95 -74Q95 -84 101 -97T122 -127T170 -155T250 -167Q319 -167 361 -139T403 -75Z"/>
+          <path id="rl-detail-megatron-thd-packedseqparams-g4" d="M41 46H55Q94 46 102 60V68Q102 77 102 91T102 122T103 161T103 203Q103 234 103 269T102 328V351Q99 370 88 376T43 385H25V408Q25 431 27 431L37 432Q47 433 65 434T102 436Q119 437 138 438T167 441T178 442H181V402Q181 364 182 364T187 369T199 384T218 402T247 421T285 437Q305 442 336 442Q450 438 463 329Q464 322 464 190V104Q464 66 466 59T477 49Q498 46 526 46H542V0H534L510 1Q487 2 460 2T422 3Q319 3 310 0H302V46H318Q379 46 379 62Q380 64 380 200Q379 335 378 343Q372 371 358 385T334 402T308 404Q263 404 229 370Q202 343 195 315T187 232V168V108Q187 78 188 68T191 55T200 49Q221 46 249 46H265V0H257L234 1Q210 2 183 2T145 3Q42 3 33 0H25V46H41Z"/>
+          <path id="rl-detail-megatron-thd-packedseqparams-g5" d="M56 347Q56 360 70 367H707Q722 359 722 347Q722 336 708 328L390 327H72Q56 332 56 347ZM56 153Q56 168 72 173H708Q722 163 722 153Q722 140 707 133H70Q56 140 56 153Z"/>
+          <path id="rl-detail-megatron-thd-packedseqparams-g6" d="M109 429Q82 429 66 447T50 491Q50 562 103 614T235 666Q326 666 387 610T449 465Q449 422 429 383T381 315T301 241Q265 210 201 149L142 93L218 92Q375 92 385 97Q392 99 409 186V189H449V186Q448 183 436 95T421 3V0H50V19V31Q50 38 56 46T86 81Q115 113 136 137Q145 147 170 174T204 211T233 244T261 278T284 308T305 340T320 369T333 401T340 431T343 464Q343 527 309 573T212 619Q179 619 154 602T119 569T109 550Q109 549 114 549Q132 549 151 535T170 489Q170 464 154 447T109 429Z"/>
+          <path id="rl-detail-megatron-thd-packedseqparams-g7" d="M78 250Q78 274 95 292T138 310Q162 310 180 294T199 251Q199 226 182 208T139 190T96 207T78 250Z"/>
+          <path id="rl-detail-megatron-thd-packedseqparams-g8" d="M36 443Q37 448 46 558T55 671V677H666V671Q667 666 676 556T685 443V437H645V443Q645 445 642 478T631 544T610 593Q593 614 555 625Q534 630 478 630H451H443Q417 630 414 618Q413 616 413 339V63Q420 53 439 50T528 46H558V0H545L361 3Q186 1 177 0H164V46H194Q264 46 283 49T309 63V339V550Q309 620 304 625T271 630H244H224Q154 630 119 601Q101 585 93 554T81 486T76 443V437H36V443Z"/>
+          <path id="rl-detail-megatron-thd-packedseqparams-g9" d="M130 622Q123 629 119 631T103 634T60 637H27V683H214Q237 683 276 683T331 684Q419 684 471 671T567 616Q624 563 624 489Q624 421 573 372T451 307Q429 302 328 301H234V181Q234 62 237 58Q245 47 304 46H337V0H326Q305 3 182 3Q47 3 38 0H27V46H60Q102 47 111 49T130 61V622ZM507 488Q507 514 506 528T500 564T483 597T450 620T397 635Q385 637 307 637H286Q237 637 234 628Q231 624 231 483V342H302H339Q390 342 423 349T481 382Q507 411 507 488Z"/>
+          <path id="rl-detail-megatron-thd-packedseqparams-g10" d="M56 342Q56 428 89 500T174 615T283 681T391 705Q394 705 400 705T408 704Q499 704 569 636L582 624L612 663Q639 700 643 704Q644 704 647 704T653 705H657Q660 705 666 699V419L660 413H626Q620 419 619 430Q610 512 571 572T476 651Q457 658 426 658Q322 658 252 588Q173 509 173 342Q173 221 211 151Q232 111 263 84T328 45T384 29T428 24Q517 24 571 93T626 244Q626 251 632 257H660L666 251V236Q661 133 590 56T403 -21Q262 -21 159 83T56 342Z"/>
+          <path id="rl-detail-megatron-thd-packedseqparams-g11" d="M462 0Q444 3 333 3Q217 3 199 0H190V46H221Q241 46 248 46T265 48T279 53T286 61Q287 63 287 115V165H28V211L179 442Q332 674 334 675Q336 677 355 677H373L379 671V211H471V165H379V114Q379 73 379 66T385 54Q393 47 442 46H471V0H462ZM293 211V545L74 212L183 211H293Z"/>
+          <path id="rl-detail-megatron-thd-packedseqparams-g12" d="M94 250Q94 319 104 381T127 488T164 576T202 643T244 695T277 729T302 750H315H319Q333 750 333 741Q333 738 316 720T275 667T226 581T184 443T167 250T184 58T225 -81T274 -167T316 -220T333 -241Q333 -250 318 -250H315H302L274 -226Q180 -141 137 -14T94 250Z"/>
+          <path id="rl-detail-megatron-thd-packedseqparams-g13" d="M213 578L200 573Q186 568 160 563T102 556H83V602H102Q149 604 189 617T245 641T273 663Q275 666 285 666Q294 666 302 660V361L303 61Q310 54 315 52T339 48T401 46H427V0H416Q395 3 257 3Q121 3 100 0H88V46H114Q136 46 152 46T177 47T193 50T201 52T207 57T213 61V578Z"/>
+          <path id="rl-detail-megatron-thd-packedseqparams-g14" d="M78 35T78 60T94 103T137 121Q165 121 187 96T210 8Q210 -27 201 -60T180 -117T154 -158T130 -185T117 -194Q113 -194 104 -185T95 -172Q95 -168 106 -156T131 -126T157 -76T173 -3V9L172 8Q170 7 167 6T161 3T152 1T140 0Q113 0 96 17Z"/>
+          <path id="rl-detail-megatron-thd-packedseqparams-g15" d="M60 749L64 750Q69 750 74 750H86L114 726Q208 641 251 514T294 250Q294 182 284 119T261 12T224 -76T186 -143T145 -194T113 -227T90 -246Q87 -249 86 -250H74Q66 -250 63 -250T58 -247T55 -238Q56 -237 66 -225Q221 -64 221 250T66 725Q56 737 55 738Q55 746 60 749Z"/>
+        </defs>
+  <rect x="0" y="0" width="960" height="616" rx="8" fill="#faf9f5"/>
+
+  <rect x="24" y="16" width="912" height="60" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <rect x="36" y="24" width="168" height="16" rx="2" fill="#faf9f5" stroke="#1f1e1c" stroke-opacity="0.28" stroke-width="0.8"/>
+  <text x="120" y="35" fill="#4e4b45" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">LAYOUT 4 · MEGATRON THD</text>
+  <text x="220" y="37" fill="#1f1e1c" font-size="13.2" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Megatron-Core THD &amp; PackedSeqParams: Why Dual cu_seqlens Are Required</text>
+  <text x="36" y="61" fill="#4e4b45" font-size="10.0" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Exact trace of valid lengths [4, 2, 6] aligned to 2·TP·CP = 4 (T_padded = 16): physical slicing vs valid-token masking &amp; Zigzag CP.</text>
+
+  <rect x="24" y="92" width="912" height="184" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <rect x="36" y="100" width="320" height="14" rx="2" fill="#faf9f5" stroke="#1f1e1c" stroke-opacity="0.25" stroke-width="0.8"/>
+  <text x="196" y="110" fill="#4e4b45" font-size="7.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">1 · THD AXIS [T_PADDED=16, H, D] + DUAL CU_SEQLENS</text>
+  <g transform="translate(668.368,110.375) scale(0.0095,-0.0095)" fill="#a64b2c" stroke="none"><use href="#rl-detail-megatron-thd-packedseqparams-g0"/><use href="#rl-detail-megatron-thd-packedseqparams-g1" transform="translate(500,0)"/><use href="#rl-detail-megatron-thd-packedseqparams-g2" transform="translate(778,0)"/><use href="#rl-detail-megatron-thd-packedseqparams-g3" transform="translate(1056,0)"/><use href="#rl-detail-megatron-thd-packedseqparams-g4" transform="translate(1556,0)"/><g transform="translate(2389.8,0)"><use href="#rl-detail-megatron-thd-packedseqparams-g5"/></g><g transform="translate(3445.6,0)"><use href="#rl-detail-megatron-thd-packedseqparams-g6"/></g><g transform="translate(4167.8,0)"><use href="#rl-detail-megatron-thd-packedseqparams-g7"/></g><g transform="translate(4668,0)"><use href="#rl-detail-megatron-thd-packedseqparams-g8"/><use href="#rl-detail-megatron-thd-packedseqparams-g9" transform="translate(722,0)"/></g><g transform="translate(6293.2,0)"><use href="#rl-detail-megatron-thd-packedseqparams-g7"/></g><g transform="translate(6793.4,0)"><use href="#rl-detail-megatron-thd-packedseqparams-g10"/><use href="#rl-detail-megatron-thd-packedseqparams-g9" transform="translate(722,0)"/></g><g transform="translate(8474.2,0)"><use href="#rl-detail-megatron-thd-packedseqparams-g5"/></g><g transform="translate(9530,0)"><use href="#rl-detail-megatron-thd-packedseqparams-g11"/></g><g transform="translate(10030,0)"></g><g transform="translate(10308,0)"></g><g transform="translate(10586,0)"><use href="#rl-detail-megatron-thd-packedseqparams-g12"/></g><g transform="translate(10975,0)"><use href="#rl-detail-megatron-thd-packedseqparams-g8"/><use href="#rl-detail-megatron-thd-packedseqparams-g9" transform="translate(722,0)"/></g><g transform="translate(12655.8,0)"><use href="#rl-detail-megatron-thd-packedseqparams-g5"/></g><g transform="translate(13711.6,0)"><use href="#rl-detail-megatron-thd-packedseqparams-g13"/></g><g transform="translate(14211.6,0)"><use href="#rl-detail-megatron-thd-packedseqparams-g14"/></g><g transform="translate(14489.6,0)"></g><g transform="translate(14823.2,0)"><use href="#rl-detail-megatron-thd-packedseqparams-g10"/><use href="#rl-detail-megatron-thd-packedseqparams-g9" transform="translate(722,0)"/></g><g transform="translate(16504,0)"><use href="#rl-detail-megatron-thd-packedseqparams-g5"/></g><g transform="translate(17559.8,0)"><use href="#rl-detail-megatron-thd-packedseqparams-g6"/></g><g transform="translate(18059.8,0)"><use href="#rl-detail-megatron-thd-packedseqparams-g15"/></g></g>
+  <text x="108" y="148" fill="#1f1e1c" font-size="8.0" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">THD [16,H,D]</text>
+  <text x="108" y="182" fill="#4e4b45" font-size="8.0" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">seq_idx [16]</text>
+  <text x="214" y="128" fill="#2b4c7e" font-size="7.6" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">S0: valid 4 / pad 0</text>
+  <text x="414" y="128" fill="#5a7051" font-size="7.6" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">S1: valid 2 + 2 pad</text>
+  <text x="714" y="128" fill="#a64b2c" font-size="7.6" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">S2: valid 6 + 2 pad</text>
+  <rect x="116" y="134" width="46" height="24" rx="3" fill="#2b4c7e" fill-opacity="0.22" stroke="#2b4c7e" stroke-width="0.9"/>
+  <text x="139" y="149" fill="#1f1e1c" font-size="8.0" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">t0</text>
+  <rect x="116" y="168" width="46" height="20" rx="2" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.7"/>
+  <text x="139" y="181" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">0</text>
+  <rect x="166" y="134" width="46" height="24" rx="3" fill="#2b4c7e" fill-opacity="0.22" stroke="#2b4c7e" stroke-width="0.9"/>
+  <text x="189" y="149" fill="#1f1e1c" font-size="8.0" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">t1</text>
+  <rect x="166" y="168" width="46" height="20" rx="2" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.7"/>
+  <text x="189" y="181" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">0</text>
+  <rect x="216" y="134" width="46" height="24" rx="3" fill="#2b4c7e" fill-opacity="0.22" stroke="#2b4c7e" stroke-width="0.9"/>
+  <text x="239" y="149" fill="#1f1e1c" font-size="8.0" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">t2</text>
+  <rect x="216" y="168" width="46" height="20" rx="2" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.7"/>
+  <text x="239" y="181" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">0</text>
+  <rect x="266" y="134" width="46" height="24" rx="3" fill="#2b4c7e" fill-opacity="0.22" stroke="#2b4c7e" stroke-width="0.9"/>
+  <text x="289" y="149" fill="#1f1e1c" font-size="8.0" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">t3</text>
+  <rect x="266" y="168" width="46" height="20" rx="2" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.7"/>
+  <text x="289" y="181" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">0</text>
+  <rect x="316" y="134" width="46" height="24" rx="3" fill="#5a7051" fill-opacity="0.22" stroke="#5a7051" stroke-width="0.9"/>
+  <text x="339" y="149" fill="#1f1e1c" font-size="8.0" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">t0</text>
+  <rect x="316" y="168" width="46" height="20" rx="2" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.7"/>
+  <text x="339" y="181" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">1</text>
+  <rect x="366" y="134" width="46" height="24" rx="3" fill="#5a7051" fill-opacity="0.22" stroke="#5a7051" stroke-width="0.9"/>
+  <text x="389" y="149" fill="#1f1e1c" font-size="8.0" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">t1</text>
+  <rect x="366" y="168" width="46" height="20" rx="2" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.7"/>
+  <text x="389" y="181" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">1</text>
+  <rect x="416" y="134" width="46" height="24" rx="3" fill="url(#rl-detail-megatron-thd-packedseqparams-pad-hatch)" stroke="#d4cfc4" stroke-width="0.9"/>
+  <text x="439" y="149" fill="#6b675e" font-size="7.4" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">pad</text>
+  <rect x="416" y="168" width="46" height="20" rx="2" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.7"/>
+  <text x="439" y="181" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">1</text>
+  <rect x="466" y="134" width="46" height="24" rx="3" fill="url(#rl-detail-megatron-thd-packedseqparams-pad-hatch)" stroke="#d4cfc4" stroke-width="0.9"/>
+  <text x="489" y="149" fill="#6b675e" font-size="7.4" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">pad</text>
+  <rect x="466" y="168" width="46" height="20" rx="2" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.7"/>
+  <text x="489" y="181" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">1</text>
+  <rect x="516" y="134" width="46" height="24" rx="3" fill="#a64b2c" fill-opacity="0.22" stroke="#a64b2c" stroke-width="0.9"/>
+  <text x="539" y="149" fill="#1f1e1c" font-size="8.0" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">t0</text>
+  <rect x="516" y="168" width="46" height="20" rx="2" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.7"/>
+  <text x="539" y="181" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">2</text>
+  <rect x="566" y="134" width="46" height="24" rx="3" fill="#a64b2c" fill-opacity="0.22" stroke="#a64b2c" stroke-width="0.9"/>
+  <text x="589" y="149" fill="#1f1e1c" font-size="8.0" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">t1</text>
+  <rect x="566" y="168" width="46" height="20" rx="2" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.7"/>
+  <text x="589" y="181" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">2</text>
+  <rect x="616" y="134" width="46" height="24" rx="3" fill="#a64b2c" fill-opacity="0.22" stroke="#a64b2c" stroke-width="0.9"/>
+  <text x="639" y="149" fill="#1f1e1c" font-size="8.0" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">t2</text>
+  <rect x="616" y="168" width="46" height="20" rx="2" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.7"/>
+  <text x="639" y="181" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">2</text>
+  <rect x="666" y="134" width="46" height="24" rx="3" fill="#a64b2c" fill-opacity="0.22" stroke="#a64b2c" stroke-width="0.9"/>
+  <text x="689" y="149" fill="#1f1e1c" font-size="8.0" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">t3</text>
+  <rect x="666" y="168" width="46" height="20" rx="2" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.7"/>
+  <text x="689" y="181" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">2</text>
+  <rect x="716" y="134" width="46" height="24" rx="3" fill="#a64b2c" fill-opacity="0.22" stroke="#a64b2c" stroke-width="0.9"/>
+  <text x="739" y="149" fill="#1f1e1c" font-size="8.0" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">t4</text>
+  <rect x="716" y="168" width="46" height="20" rx="2" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.7"/>
+  <text x="739" y="181" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">2</text>
+  <rect x="766" y="134" width="46" height="24" rx="3" fill="#a64b2c" fill-opacity="0.22" stroke="#a64b2c" stroke-width="0.9"/>
+  <text x="789" y="149" fill="#1f1e1c" font-size="8.0" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">t5</text>
+  <rect x="766" y="168" width="46" height="20" rx="2" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.7"/>
+  <text x="789" y="181" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">2</text>
+  <rect x="816" y="134" width="46" height="24" rx="3" fill="url(#rl-detail-megatron-thd-packedseqparams-pad-hatch)" stroke="#d4cfc4" stroke-width="0.9"/>
+  <text x="839" y="149" fill="#6b675e" font-size="7.4" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">pad</text>
+  <rect x="816" y="168" width="46" height="20" rx="2" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.7"/>
+  <text x="839" y="181" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">2</text>
+  <rect x="866" y="134" width="46" height="24" rx="3" fill="url(#rl-detail-megatron-thd-packedseqparams-pad-hatch)" stroke="#d4cfc4" stroke-width="0.9"/>
+  <text x="889" y="149" fill="#6b675e" font-size="7.4" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">pad</text>
+  <rect x="866" y="168" width="46" height="20" rx="2" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.7"/>
+  <text x="889" y="181" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">2</text>
+  <rect x="36" y="200" width="436" height="64" rx="6" fill="#ffffff" stroke="#2b4c7e" stroke-width="1"/>
+  <text x="48" y="218" fill="#2b4c7e" font-size="8.0" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">cu_seqlens_q = [0, 4, 6, 12]   (VALID LENGTHS)</text>
+  <text x="48" y="236" fill="#1f1e1c" font-size="8.2" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Valid count per seq: [4, 2, 6]. TE / FlashAttention masks out</text>
+  <text x="48" y="252" fill="#4e4b45" font-size="8.1" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">trailing align pads (S1[2:4], S2[6:8]) from softmax &amp; loss.</text>
+  <rect x="484" y="200" width="440" height="64" rx="6" fill="#ffffff" stroke="#a64b2c" stroke-width="1.1"/>
+  <text x="496" y="218" fill="#a64b2c" font-size="8.0" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">cu_seqlens_q_padded = [0, 4, 8, 16] (PHYSICAL STRIDE)</text>
+  <text x="496" y="236" fill="#1f1e1c" font-size="8.2" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Physical offsets in [16, H, D] buffer. Guarantees every sequence</text>
+  <text x="496" y="252" fill="#4e4b45" font-size="8.1" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">divides cleanly by 2·TP·CP (and FP8 block size ×128 total).</text>
+  <line x1="252" y1="276" x2="252" y2="304" stroke="#4e4b45" stroke-width="1.3" class="flow-stream" marker-end="url(#rl-detail-megatron-thd-packedseqparams-arrow)"/>
+  <line x1="708" y1="276" x2="708" y2="304" stroke="#a64b2c" stroke-width="1.4" class="flow-accent" marker-end="url(#rl-detail-megatron-thd-packedseqparams-arrow-accent)"/>
+  <rect x="24" y="308" width="444" height="264" rx="8" fill="#ffffff" stroke="#1f1e1c" stroke-opacity="0.3" stroke-width="1"/>
+  <rect x="36" y="316" width="236" height="14" rx="2" fill="#f2efe7" stroke="#d4cfc4" stroke-width="0.8"/>
+  <text x="154" y="326" fill="#4e4b45" font-size="7.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">2 · PACKEDSEQPARAMS FIELDS &amp; AXIS</text>
+  <rect x="36" y="340" width="420" height="128" rx="6" fill="#f2efe7" stroke="#d4cfc4" stroke-width="0.9"/>
+  <text x="48" y="358" fill="#1f1e1c" font-size="7.8" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">qkv_format</text>
+  <text x="208" y="358" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">"thd"   (replaces [S, B, H, D] sbhd)</text>
+  <text x="48" y="376" fill="#2b4c7e" font-size="7.8" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">cu_seqlens_q / kv</text>
+  <text x="208" y="376" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">[0, 4, 6, 12]   valid token boundaries</text>
+  <text x="48" y="394" fill="#a64b2c" font-size="7.8" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">cu_seqlens_q/kv_padded</text>
+  <text x="208" y="394" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">[0, 4, 8, 16]   aligned physical starts</text>
+  <text x="48" y="412" fill="#4e4b45" font-size="7.8" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">max_seqlen_q / kv</text>
+  <text x="208" y="412" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">6 (valid) / 8 (padded) kernel tile bound</text>
+  <text x="48" y="430" fill="#4e4b45" font-size="7.8" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">seq_idx</text>
+  <text x="208" y="430" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">[0..0, 1..1, 2..2] Mamba / CUDA Graph</text>
+  <text x="48" y="448" fill="#5a7051" font-size="7.8" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">local_cp_size / cp_group</text>
+  <text x="208" y="448" fill="#4e4b45" font-size="7.6" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Dynamic per-microbatch CP topology</text>
+  <rect x="36" y="480" width="420" height="80" rx="6" fill="#ffffff" stroke="#2b4c7e" stroke-dasharray="4 3" stroke-width="0.9"/>
+  <text x="48" y="498" fill="#2b4c7e" font-size="7.8" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">TE KERNEL CONTRACT &amp; HYBRIDEP PRE-PAD</text>
+  <text x="48" y="516" fill="#1f1e1c" font-size="8.1" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">1. Slice physical QKV with cu_seqlens_q_padded[i : i+1].</text>
+  <text x="48" y="532" fill="#1f1e1c" font-size="8.1" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">2. Compute causal softmax only on valid len cu_seqlens_q[i+1]-cu[i].</text>
+  <text x="48" y="548" fill="#4e4b45" font-size="7.9" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">3. MoE HybridEP aligns total T_padded across EP ranks before fwd.</text>
+  <rect x="492" y="308" width="444" height="264" rx="8" fill="rgba(166,75,44,0.08)" stroke="#a64b2c" stroke-width="1.2"/>
+  <circle cx="508" cy="323" r="3" fill="#a64b2c" class="live-dot"/>
+  <rect x="518" y="316" width="292" height="14" rx="2" fill="#faf9f5" stroke="#a64b2c" stroke-opacity="0.5" stroke-width="0.8"/>
+  <text x="664" y="326" fill="#a64b2c" font-size="7.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">3 · ZIGZAG CP SHARDING (CP=2, 4 CHUNKS/SEQ)</text>
+  <text x="504" y="348" fill="#1f1e1c" font-size="9.6" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Each Padded Seq Splits into 2·CP=4 Equal Chunks (Head+Tail)</text>
+  <rect x="504" y="358" width="420" height="60" rx="6" fill="#ffffff" stroke="#d4cfc4" stroke-width="0.9"/>
+  <text x="516" y="374" fill="#4e4b45" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">S2 PADDED [8] → 4 CHUNKS OF SIZE 2:</text>
+  <rect x="516" y="382" width="96" height="26" rx="3" fill="#2b4c7e" fill-opacity="0.18" stroke="#2b4c7e" stroke-width="0.9"/>
+  <text x="564" y="394" fill="#1f1e1c" font-size="7.6" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">c0: t0,t1</text>
+  <text x="564" y="404" fill="#2b4c7e" font-size="6.8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">→ CP0</text>
+  <rect x="616" y="382" width="96" height="26" rx="3" fill="#5a7051" fill-opacity="0.18" stroke="#5a7051" stroke-width="0.9"/>
+  <text x="664" y="394" fill="#1f1e1c" font-size="7.6" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">c1: t2,t3</text>
+  <text x="664" y="404" fill="#5a7051" font-size="6.8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">→ CP1</text>
+  <rect x="716" y="382" width="96" height="26" rx="3" fill="#5a7051" fill-opacity="0.18" stroke="#5a7051" stroke-width="0.9"/>
+  <text x="764" y="394" fill="#1f1e1c" font-size="7.6" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">c2: t4,t5</text>
+  <text x="764" y="404" fill="#5a7051" font-size="6.8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">→ CP1</text>
+  <rect x="816" y="382" width="96" height="26" rx="3" fill="#2b4c7e" fill-opacity="0.18" stroke="#2b4c7e" stroke-width="0.9"/>
+  <text x="864" y="394" fill="#1f1e1c" font-size="7.6" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">c3: p,p</text>
+  <text x="864" y="404" fill="#2b4c7e" font-size="6.8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">→ CP0</text>
+  <rect x="504" y="428" width="420" height="62" rx="6" fill="#ffffff" stroke="#2b4c7e" stroke-width="1"/>
+  <text x="516" y="446" fill="#2b4c7e" font-size="8.0" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">CP Rank 0 Local THD [8, H, D]  (c0 + c3 per seq)</text>
+  <rect x="516" y="454" width="96" height="24" rx="2" fill="#2b4c7e" fill-opacity="0.22" stroke="#2b4c7e" stroke-width="0.9"/>
+  <text x="564" y="469" fill="#1f1e1c" font-size="7.4" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">S0:t0,t3</text>
+  <rect x="614" y="454" width="48" height="24" rx="2" fill="#5a7051" fill-opacity="0.22" stroke="#5a7051" stroke-width="0.9"/>
+  <text x="638" y="469" fill="#1f1e1c" font-size="7.4" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">S1:t0</text>
+  <rect x="664" y="454" width="44" height="24" rx="2" fill="url(#rl-detail-megatron-thd-packedseqparams-pad-hatch)" stroke="#d4cfc4" stroke-width="0.9"/>
+  <text x="686" y="469" fill="#6b675e" font-size="7.4" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">p</text>
+  <rect x="710" y="454" width="104" height="24" rx="2" fill="#a64b2c" fill-opacity="0.22" stroke="#a64b2c" stroke-width="0.9"/>
+  <text x="762" y="469" fill="#1f1e1c" font-size="7.4" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">S2:t0,t1</text>
+  <rect x="816" y="454" width="96" height="24" rx="2" fill="url(#rl-detail-megatron-thd-packedseqparams-pad-hatch)" stroke="#d4cfc4" stroke-width="0.9"/>
+  <text x="864" y="469" fill="#6b675e" font-size="7.4" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">p,p</text>
+  <rect x="504" y="498" width="420" height="62" rx="6" fill="#ffffff" stroke="#5a7051" stroke-width="1"/>
+  <text x="516" y="516" fill="#5a7051" font-size="8.0" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">CP Rank 1 Local THD [8, H, D]  (c1 + c2 per seq)</text>
+  <rect x="516" y="524" width="96" height="24" rx="2" fill="#2b4c7e" fill-opacity="0.22" stroke="#2b4c7e" stroke-width="0.9"/>
+  <text x="564" y="539" fill="#1f1e1c" font-size="7.4" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">S0:t1,t2</text>
+  <rect x="614" y="524" width="48" height="24" rx="2" fill="#5a7051" fill-opacity="0.22" stroke="#5a7051" stroke-width="0.9"/>
+  <text x="638" y="539" fill="#1f1e1c" font-size="7.4" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">S1:t1</text>
+  <rect x="664" y="524" width="44" height="24" rx="2" fill="url(#rl-detail-megatron-thd-packedseqparams-pad-hatch)" stroke="#d4cfc4" stroke-width="0.9"/>
+  <text x="686" y="539" fill="#6b675e" font-size="7.4" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">p</text>
+  <rect x="710" y="524" width="202" height="24" rx="2" fill="#a64b2c" fill-opacity="0.22" stroke="#a64b2c" stroke-width="0.9"/>
+  <text x="811" y="539" fill="#1f1e1c" font-size="7.4" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">S2:t2,t3,t4,t5</text>
+  <line x1="24" y1="584" x2="936" y2="584" stroke="#d4cfc4" stroke-width="0.8"/>
+  <rect x="28" y="596" width="12" height="12" rx="2" fill="rgba(43,76,126,0.09)" stroke="#2b4c7e" stroke-width="1"/>
+  <text x="46" y="605" fill="#4e4b45" font-size="8.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">CU_SEQLENS_Q (VALID) / CP0</text>
+  <rect x="206" y="596" width="12" height="12" rx="2" fill="rgba(166,75,44,0.08)" stroke="#a64b2c" stroke-width="1.2"/>
+  <text x="224" y="605" fill="#4e4b45" font-size="8.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">CU_SEQLENS_Q_PADDED (STRIDE)</text>
+  <rect x="395" y="596" width="12" height="12" rx="2" fill="url(#rl-detail-megatron-thd-packedseqparams-pad-hatch)" stroke="#d4cfc4" stroke-width="1"/>
+  <text x="413" y="605" fill="#4e4b45" font-size="8.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">ALIGNMENT PAD (MASKED IN ATTN)</text>
+</svg>

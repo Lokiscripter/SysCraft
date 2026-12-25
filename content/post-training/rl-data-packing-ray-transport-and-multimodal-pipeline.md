@@ -54,6 +54,10 @@ RL 轨迹还存在一项容易被忽略的布局特点：**双侧填充**。Roll
 
 这是 `verl` 早期 `DataProto`（`verl/protocol.py`）与标准 PyTorch `DataLoader` 的默认形态：所有样本被强制补齐到固定 `[B, S_max]`，用布尔/整型 `attention_mask` 标记有效位。它的优势是切片、拼接、广播接口完全统一，几乎任何模型前向都能直接消费；劣势是冗余计算、显存占用以及跨进程传输字节数全部按 $B \cdot S_{\max}$ 膨胀。
 
+下面用一组最小微批（$B = 3$，三条轨迹 `(prompt, response)` 长度分别为 `(2, 2)`、`(1, 1)`、`(3, 3)`，总计 12 个有效 token 落在 `[3, 6]` 的 18 格网格内）拆解双端填充下的单元格布局、`attention_mask` 与左填充 RoPE 所需的 masked cumsum `position_ids`：
+
+![2D 双侧填充 TensorDict 内部结构详图：B=3 轨迹在 3×6 网格内的左填充 Prompt、右填充 Response 空洞分布，以及逐格对齐的 attention_mask 与 masked cumsum position_ids](./assets/rl-detail-2d-dual-padded.svg)
+
 #### 2. Flat 1D Packed / Unpadded（`[1, T_total]` + `cu_seqlens` / `position_ids`）
 
 Flat 1D Packing 通过 `unpad_input`（即 `verl` 的 `use_remove_padding` / `rmpad`、`OpenRLHF` 的 `--packing_samples`、`VeOmni` 的 `position_ids` packing）在进入模型前剥离所有 PAD token，将 $B$ 条有效序列首尾相接展平为一条长度为 $T_{\text{total}} = \sum_{i=1}^{B} L_i$ 的连续一维缓冲区 `[1, T_total]`。
@@ -64,6 +68,10 @@ Flat 1D Packing 通过 `unpad_input`（即 `verl` 的 `use_remove_padding` / `rm
 - **`position_ids`**（逐样本归零重排）：每条样本内部位置编号各自从 `0` 重新递增（`[0..1199, 0..319, 0..4095, 0..639]`），确保 RoPE 旋转位置编码互不串扰；反向恢复回 2D 样本级输出时，则依赖打包期记录的 `indices` 执行 `pad_input`。
 
 Flat 1D Packing 还有一项实操边界：动态总长 $T_{\text{total}}$ 每步都在变化，直接开启 `torch.compile` 或 CUDA Graph 会触发反复重编译。因此 `VeOmni`（`docs/usage/data_packing_and_dyn_bsz.md`）与 `verl`（`pad_to_length`）都提供了**打包后尾部分桶补齐（`pad_packed_to_length`）**：先把真实样本紧凑拼到一起，仅在整条 packed 序列末尾补齐到固定桶长（label 填 `IGNORE_INDEX`，`cu_seqlens` 末尾追加一个独立虚段），兼顾零内部空洞与稳定图形状。
+
+沿用上面的 `[3, 6]` 微批例子，下图逐步追踪 `unpad_input` 提取 12 个有效 token 及其原始一维回写索引 `indices = [1, 2, 3, 4, 8, 9, 12..17]`、`cu_seqlens = [0, 4, 6, 12]`、`flash_attn_varlen_func` 内部的 12×12 块对角因果掩码，以及输出端 `pad_input` 还原、零回填直通 packed loss 和尾部分桶对齐三条路径：
+
+![Flat 1D Packed rmpad 变换详图：从 3×6 经 unpad_input 展平为 1×12、indices 与归零 position_ids、12x12 块对角因果注意力隔离，以及 pad_input 还原、直通 packed loss 与尾部分桶补齐](./assets/rl-detail-flat-1d-rmpad.svg)
 
 #### 3. PyTorch `NestedTensor`（Jagged Layout，`torch.jagged`）
 
@@ -81,6 +89,10 @@ Flat 1D Packing 虽然消除了计算期的 PAD，但把「数据张量」和「
 
 工程落地时必须清楚 NJT 当前的**能力边界**：虽然 PyTorch 原生 `F.scaled_dot_product_attention` 与 `torch.compile` 已经支持 Jagged `NestedTensor`（借由 `j1` 符号形状避免重编译），但标准 NJT 目前仅支持单个变长维度，且底层自定义 Triton Kernel、FlashAttention varlen、Ulysses SP/CP、Megatron-Core 与 MoE 路由算子大多仍要求普通 dense 张量输入。因此生产框架的通用范式是：**传输、缓冲、动态组批与 `TensorDict` 切片层一律持有 Jagged `NestedTensor`，进入底层加速算子边界时零拷贝解包 `.values()` 与 `.offsets()`**。另外，从非连续视图组装 NJT 前应对各样本切片显式调用 `.contiguous()`，避免部分加速器后端因底层大存储视图触发 `values.numel()` 校验失败。
 
+下图同样基于长度 `[4, 2, 6]` 的 12 token 示例，拆解 NJT 的逻辑视图 `(B=3, j1, D)`、底层物理 `_values` / `_offsets` / 缓存极值元数据、`__torch_dispatch__` 原生算子分发，以及 `FSDPEngine` 边界零拷贝解包与 `.contiguous()` 约束：
+
+![PyTorch Jagged NestedTensor 内部机制详图：逻辑 (B=3, j1, D) 视图与物理连续 _values/_offsets 分离、__torch_dispatch__ 原生算子路由，以及 FSDP2/CP 边界零拷贝解包与连续性约束](./assets/rl-detail-pytorch-nested-tensor.svg)
+
 #### 4. Megatron-Core `THD` 格式与 `PackedSeqParams`
 
 在 Megatron-LM 与 TransformerEngine（TE）生态中，变长打包采用 **`qkv_format="thd"`**（Total tokens × Heads × Head-dim，区别于传统 `[S, B, H, D]` 的 `sbhd` 或 `[B, S, H, D]` 的 `bshd`），并由 `megatron/core/packed_seq_params.py`（核验自 `NVIDIA/Megatron-LM@f1cd7f6b7405`）中的 `PackedSeqParams` 数据类统一承载边界与并行元信息。
@@ -91,9 +103,17 @@ Flat 1D Packing 虽然消除了计算期的 PAD，但把「数据张量」和「
 - **按并行拓扑与量化配方决定对齐模数**：开启张量并行序列并行（TP-SP）与 Contiguous CP 时，每条样本需补齐到 $\text{TP} \cdot \text{CP}$ 的倍数；开启 Megatron 默认的因果负载均衡 Zigzag CP（每条样本切为 $2 \cdot \text{CP}$ 块、头尾配对分配给各 rank）时，每条样本必须补齐到 $2 \cdot \text{TP} \cdot \text{CP}$ 的倍数；若同时启用 TE FP8 / NVFP4，还需进一步满足量化块对齐（总长对齐到 `align_size * 128`）。
 - **CUDA Graph、Mamba 与 MoE HybridEP 扩展**：最新主干的 `PackedSeqParams` 在 `__post_init__` 中基于 `cu_seqlens_q_padded` 与 `total_tokens` 预计算 `seq_idx`（如 `[0,0,0,1,1,2,2,...]`）以支持 Mamba / 混合架构的 CUDA Graph 捕获，并新增 `local_cp_size`、`cp_group`、`cp_partition_mode` 支持微批级动态上下文并行；而在 MoE 专家并行下，不同 EP rank 的 packed 总长若不齐，会在通信重叠时触发卡死，因此 `NeMo-RL` 专门引入了 `moe_hybridep_prepad_packed_inputs: true`，在前向开始前一次性把各 EP rank 的 packed 长度对齐，避免在每个 MoE 层内部额外发起标量对齐通信。
 
+以同一组有效长度 `[4, 2, 6]` 在 `TP=1, CP=2`（对齐模数 $2 \cdot \text{TP} \cdot \text{CP} = 4$）下的打包结果为例，下图完整标出了 `[T_padded=16, H, D]` 物理存储、`cu_seqlens_q = [0, 4, 6, 12]` 与 `cu_seqlens_q_padded = [0, 4, 8, 16]` 的分工，以及各样本按 4 块头尾交错落到 `CP Rank 0` 与 `CP Rank 1`（各 8 个本地 token）的切分结果：
+
+![Megatron-Core THD 与 PackedSeqParams 详图：有效长度 4/2/6 按 2*TP*CP=4 对齐到 16 token 的双 cu_seqlens 边界、seq_idx 元数据、TE 屏蔽契约与 Zigzag CP 跨卡切分](./assets/rl-detail-megatron-thd-packedseqparams.svg)
+
 #### 5. Prefix-Shared / Tree Packing（与平铺 1D 打包的边界）
 
 前四种方案处理的都是「多条独立样本的平铺拼接」。但在 GRPO（同组 $G=8\text{–}16$ 条 response 共享同一长 prompt）或多轮 Agentic RL（多条分支共享数万 token 的历史前缀）下，平铺 1D 打包依然会把共享前缀重复放进序列里算 $G$ 遍或 $K$ 遍。**Prefix-Shared / Tree Packing**（如 Tree-MSA、AReaL-DTA、PrefixFlow、psRL）把共享前缀折成树结构只保留一份 token，用逻辑深度 `position_ids` 与树状因果注意力掩码保持前反向梯度严格等价，把前缀算力压到 $1/K$。该方向涉及树状掩码内核、MoE 路由重数恢复与树感知 CP，完整拆解见 [Agentic RL 中的轨迹压缩与分叉](/post/agentic-rl-trajectory-compaction-branching) 第 4.3 节；在普通单轮 RL 或共享前缀占比低于 30% 时，平铺 1D / NJT / THD 仍是吞吐与工程复杂度最均衡的默认底座。
+
+下面以一个最小 GRPO 分组（1 条长度 4 的共享 prompt `P` 配 $G = 3$ 条 response `R0[3]`、`R1[2]`、`R2[3]`）展示平铺 20 token 到树状 12 token 的压缩细节、各分支从深度 4 重启的逻辑 `position_ids`、共享 KV 反向梯度累加等价式，以及右侧 12×12 树状因果注意力可见性掩码矩阵（蓝色共享列复用 `P` 的单份 KV，阴影区严格隔离兄弟分支）：
+
+![Prefix-Shared 树状打包详图：GRPO 共享前缀从 20 token 压至 12 token、分支逻辑深度 position_ids、共享 KV 梯度累加等价式与 12x12 树状因果注意力可见性掩码矩阵](./assets/rl-detail-prefix-tree-packing.svg)
 
 下表汇总五类张量装包表示的核心取舍：
 

@@ -51,6 +51,10 @@ To remove that 60%–90%+ overhead, production RL frameworks have converged on f
 
 This is the legacy default in `verl`'s `DataProto` (`verl/protocol.py`) and standard PyTorch `DataLoader` pipelines: every sample is padded to `[B, S_max]` with a matching `attention_mask`. Its advantage is universal slicing, concatenation, and model compatibility; its downside is that compute, HBM activations, and inter-process transfer all scale with $B \cdot S_{\max}$.
 
+The cell-level micro-trace below uses a minimal $B = 3$ batch with `(prompt, response)` lengths `(2, 2)`, `(1, 1)`, and `(3, 3)`—12 valid tokens inside an 18-slot `[3, 6]` grid—to show how dual-side padding creates hollow flanks alongside cell-aligned `attention_mask` and masked-cumsum `position_ids` for left-padded RoPE:
+
+![Detailed 2D dual-padded TensorDict layout for a B=3 batch inside a 3x6 grid showing left-padded prompts, right-padded responses, cell-aligned attention_mask, and masked cumsum position_ids](./assets/rl-detail-2d-dual-padded.svg)
+
 #### 2. Flat 1D Packed / Unpadded (`[1, T_total]` + `cu_seqlens` / `position_ids`)
 
 Flat 1D packing strips all PAD tokens via `unpad_input` (`verl`'s `use_remove_padding` / `rmpad`, `OpenRLHF`'s `--packing_samples`, and `VeOmni`'s `position_ids` packing), concatenating all $B$ valid sequences end-to-end into one contiguous 1D buffer `[1, T_total]` where $T_{\text{total}} = \sum_{i=1}^{B} L_i$.
@@ -61,6 +65,10 @@ Every FFN, normalization, and linear projection runs at 100% token density. To p
 - **`position_ids`** (per-sample reset): resets to `0` at every sample boundary (`[0..1199, 0..319, 0..4095, 0..639]`) so RoPE phases never bleed across samples; restoring outputs to 2D sample rows uses the saved `indices` via `pad_input`.
 
 One operational boundary matters for graph compilation: because $T_{\text{total}}$ varies every step, raw flat 1D packing triggers repeated recompilations under `torch.compile` or CUDA Graphs. Both `VeOmni` (`docs/usage/data_packing_and_dyn_bsz.md`) and `verl` (`pad_to_length`) solve this with **tail bucket padding (`pad_packed_to_length`)**: real sequences are packed tightly first, and a single dummy pad segment is appended at the tail (with `IGNORE_INDEX` labels and one extra boundary entry in `cu_seqlens`) to stabilize the compiled tensor shape without reintroducing internal holes.
+
+Tracing the same `[3, 6]` micro-batch, the diagram below walks through `unpad_input` extracting the 12 valid tokens with restore `indices = [1, 2, 3, 4, 8, 9, 12..17]`, `cu_seqlens = [0, 4, 6, 12]`, the 12×12 block-diagonal causal attention mask inside `flash_attn_varlen_func`, and the three output options (`pad_input` scatter, zero-repad packed loss, and tail bucket padding):
+
+![Detailed Flat 1D Packed rmpad transformation tracing 3x6 to 1x12 via unpad_input, restore indices, reset position_ids, 12x12 block-diagonal varlen attention mask, pad_input vs direct packed loss, and tail bucket padding](./assets/rl-detail-flat-1d-rmpad.svg)
 
 #### 3. PyTorch `NestedTensor` (Jagged Layout, `torch.jagged`)
 
@@ -78,6 +86,10 @@ Live source checks from December 2026 show NJT anchoring the data containers of 
 
 Engineering teams should keep NJT's current **boundaries** in view: native PyTorch `F.scaled_dot_product_attention` and `torch.compile` support symbolic `j1`, but standard NJT only permits a single ragged dimension, and custom Triton kernels, FlashAttention varlen, Ulysses SP/CP, Megatron-Core, and MoE dispatchers still expect dense tensors. The production pattern is therefore: **keep Jagged `NestedTensor` across transport, buffers, dynamic batching, and `TensorDict` slicing, and zero-copy unwrap `.values()` + `.offsets()` right at the kernel/engine boundary**. Also call `.contiguous()` on per-sample slices before `as_nested_tensor`, preventing non-contiguous views over large backing buffers from failing `values.numel()` checks on some accelerator backends.
 
+Using the same 12-token example of lengths `[4, 2, 6]`, the anatomy below separates NJT's logical `(B=3, j1, D)` TensorDict view from its contiguous physical `_values`, `_offsets`, and cached length bounds, then shows `__torch_dispatch__` routing alongside the zero-copy unwrap and `.contiguous()` guardrails at engine boundaries:
+
+![Detailed PyTorch Jagged NestedTensor anatomy separating logical (B=3, j1, D) view from physical _values and _offsets storage, PyTorch Dispatcher routing, and zero-copy unwrap with contiguity guardrails at FSDP2 and CP boundaries](./assets/rl-detail-pytorch-nested-tensor.svg)
+
 #### 4. Megatron-Core `THD` Format and `PackedSeqParams`
 
 Megatron-LM and TransformerEngine (TE) use **`qkv_format="thd"`** (Total tokens × Heads × Head-dim, replacing `[S, B, H, D]` `sbhd` or `[B, S, H, D]` `bshd`) together with `PackedSeqParams` (`NVIDIA/Megatron-LM@f1cd7f6b7405`, `megatron/core/packed_seq_params.py`).
@@ -88,9 +100,17 @@ Unlike bare 1D concatenation, `THD` introduces controlled **per-sample alignment
 - **Topology- and quantization-dependent alignment**: TP-SP with contiguous CP aligns each sample to a multiple of $\text{TP} \cdot \text{CP}$; Megatron's default causal load-balanced Zigzag CP splits each sequence into $2 \cdot \text{CP}$ head/tail chunks and therefore aligns each sample to $2 \cdot \text{TP} \cdot \text{CP}$; enabling TE FP8 or NVFP4 adds quantization block alignment (rounding total length to `align_size * 128`).
 - **CUDA Graph, Mamba, and HybridEP extensions**: `PackedSeqParams.__post_init__` precomputes `seq_idx` (`[0,0,0,1,1,2,2,...]`) from `cu_seqlens_q_padded` and `total_tokens` for Mamba/hybrid CUDA Graph capture, and carries `local_cp_size`, `cp_group`, and `cp_partition_mode` for runtime dynamic CP. Under MoE Expert Parallelism, uneven packed lengths across EP ranks can hang overlapped collectives; `NeMo-RL` adds `moe_hybridep_prepad_packed_inputs: true` to align packed lengths once before forward rather than issuing per-layer alignment collectives inside every MoE block.
 
+Tracing valid lengths `[4, 2, 6]` under `TP=1, CP=2` (alignment modulus $2 \cdot \text{TP} \cdot \text{CP} = 4$), the diagram below shows why `PackedSeqParams` carries both `cu_seqlens_q = [0, 4, 6, 12]` (valid token mask) and `cu_seqlens_q_padded = [0, 4, 8, 16]` (physical `[16, H, D]` stride), and how Zigzag CP splits each aligned sequence into 4 head/tail chunks across `CP Rank 0` and `CP Rank 1` (8 local tokens each):
+
+![Detailed Megatron-Core THD and PackedSeqParams anatomy showing lengths 4/2/6 aligned to 2*TP*CP=4 (16 tokens), dual cu_seqlens_q vs cu_seqlens_q_padded pointers, seq_idx, TE masking contract, and Zigzag CP rank sharding](./assets/rl-detail-megatron-thd-packedseqparams.svg)
+
 #### 5. Prefix-Shared / Tree Packing (Boundary vs Flat 1D Packing)
 
 All four formats above concatenate trajectories flatly. In GRPO (where $G = 8\text{–}16$ responses share a long prompt) or multi-turn Agentic RL (where branches share tens of thousands of prefix tokens), flat 1D packing still computes the shared prefix $G$ or $K$ times. **Prefix-Shared / Tree Packing** (Tree-MSA, AReaL-DTA, PrefixFlow, psRL) stores the shared prefix once with logical-depth `position_ids` and a tree causal mask, keeping forward outputs and backward gradients exact while cutting prefix compute toward $1/K$. See [Trajectory Compaction and Branching in Agentic RL](/post/agentic-rl-trajectory-compaction-branching) Section 4.3 for tree kernels, MoE routing multiplicity accounting, and tree-aware CP; for single-turn RL or workloads where shared prefixes account for less than 30% of tokens, flat 1D / NJT / THD remains the right default.
+
+Using a minimal GRPO group—one 4-token shared prompt `P` with $G = 3$ responses `R0[3]`, `R1[2]`, and `R2[3]`—the diagram below contrasts 20 repeated flat tokens against 12 tree-packed tokens, highlighting logical-depth `position_ids` restarting at `4`, exact shared-KV backward gradient accumulation, and the 12×12 tree causal attention visibility mask (blue shared-prompt KV column vs hatched sibling-isolation blocks):
+
+![Detailed Prefix-Shared tree packing anatomy for a GRPO group compressing 20 flat tokens to 12 with logical-depth position_ids, exact shared-KV backward gradient accumulation, and a 12x12 tree causal visibility mask](./assets/rl-detail-prefix-tree-packing.svg)
 
 | Packing Format | Physical Memory Layout | Padding Waste | Metadata & Indexing | Framework / Kernel Compatibility | Primary Adopters |
 | :--- | :--- | :---: | :--- | :--- | :--- |
