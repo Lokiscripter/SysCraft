@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" role="img" aria-labelledby="rl-ray-coupled-driver-vs-transferqueue-title rl-ray-coupled-driver-vs-transferqueue-desc" id="rl-ray-coupled-driver-vs-transferqueue-root">
+  <title id="rl-ray-coupled-driver-vs-transferqueue-title">Legacy Ray Single-Controller Bottleneck vs Decoupled TransferQueue Data Plane</title>
+  <desc id="rl-ray-coupled-driver-vs-transferqueue-desc">Comparison between coupled single-controller Ray DataProto transfer through Driver and Plasma versus decoupled control metadata and worker-to-worker TransferQueue RDMA/RDT data plane.</desc>
+  <defs>
+      <style>#rl-ray-coupled-driver-vs-transferqueue-root { color: #1f1e1c; font-family: 'Geist', 'Inter', system-ui, -apple-system, sans-serif; }
+      #rl-ray-coupled-driver-vs-transferqueue-root .diagram-wrap { overflow-x: auto; max-width: 960px; margin: 0 auto; }
+      @keyframes rl-ray-coupled-driver-vs-transferqueue-root-flowForward { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+      @keyframes rl-ray-coupled-driver-vs-transferqueue-root-flowSlow { from { stroke-dashoffset: 36; } to { stroke-dashoffset: 0; } }
+      @keyframes rl-ray-coupled-driver-vs-transferqueue-root-pulseQuiet { 0%, 100% { opacity: 1; } 50% { opacity: 0.48; } }
+      #rl-ray-coupled-driver-vs-transferqueue-root .flow-stream { stroke-dasharray: 7 5; animation: rl-ray-coupled-driver-vs-transferqueue-root-flowForward 1.5s linear infinite; }
+      #rl-ray-coupled-driver-vs-transferqueue-root .flow-accent { stroke-dasharray: 8 4; animation: rl-ray-coupled-driver-vs-transferqueue-root-flowForward 1.3s linear infinite; }
+      #rl-ray-coupled-driver-vs-transferqueue-root .flow-sync { stroke-dasharray: 9 5; animation: rl-ray-coupled-driver-vs-transferqueue-root-flowSlow 2.0s linear infinite; }
+      #rl-ray-coupled-driver-vs-transferqueue-root .live-dot { animation: rl-ray-coupled-driver-vs-transferqueue-root-pulseQuiet 2.4s ease-in-out infinite; }
+      @media (prefers-reduced-motion: reduce) {
+#rl-ray-coupled-driver-vs-transferqueue-root .flow-stream, #rl-ray-coupled-driver-vs-transferqueue-root .flow-accent, #rl-ray-coupled-driver-vs-transferqueue-root .flow-sync, #rl-ray-coupled-driver-vs-transferqueue-root .live-dot { animation: none !important; }
+}</style>
+    <marker id="rl-ray-coupled-driver-vs-transferqueue-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+    </marker>
+    <marker id="rl-ray-coupled-driver-vs-transferqueue-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+    </marker>
+    <marker id="rl-ray-coupled-driver-vs-transferqueue-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+    </marker>
+    <pattern id="rl-ray-coupled-driver-vs-transferqueue-pad-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#d4cfc4" stroke-width="1.2"/>
+    </pattern>
+  </defs>
+  <rect x="0" y="0" width="960" height="560" rx="8" fill="#faf9f5"/>
+
+  <rect x="24" y="16" width="912" height="60" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <rect x="36" y="24" width="184" height="16" rx="2" fill="#faf9f5" stroke="#1f1e1c" stroke-opacity="0.28" stroke-width="0.8"/>
+  <text x="128" y="35" fill="#4e4b45" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">SECTION 3.2 · RAY DATA PLANE</text>
+  <text x="236" y="37" fill="#1f1e1c" font-size="13.5" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Legacy Ray Single-Controller Bottleneck vs Decoupled TransferQueue Data Plane</text>
+  <text x="36" y="61" fill="#4e4b45" font-size="10.2" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Moving bulk tensors and object-dtype non_tensor_batch off Driver RPC / Plasma onto direct worker-to-worker RDMA / RDT.</text>
+
+  <rect x="24" y="92" width="912" height="168" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <rect x="36" y="100" width="276" height="14" rx="2" fill="#faf9f5" stroke="#1f1e1c" stroke-opacity="0.25" stroke-width="0.8"/>
+  <text x="174" y="110" fill="#4e4b45" font-size="7.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">BEFORE · COUPLED CONTROL + DATA ON DRIVER</text>
+  <path d="M 204,168 H 324" fill="none" stroke="#4e4b45" stroke-width="1.3" class="flow-stream" marker-end="url(#rl-ray-coupled-driver-vs-transferqueue-arrow)"/>
+  <rect x="216" y="148" width="96" height="12" rx="2" fill="#f2efe7"/>
+  <text x="264" y="157" fill="#4e4b45" font-size="7.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">DATAPROTO RPC</text>
+  <path d="M 556,168 H 636" fill="none" stroke="#4e4b45" stroke-width="1.3" class="flow-stream" marker-end="url(#rl-ray-coupled-driver-vs-transferqueue-arrow)"/>
+  <rect x="564" y="148" width="64" height="12" rx="2" fill="#f2efe7"/>
+  <text x="596" y="157" fill="#4e4b45" font-size="7.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">RAY.PUT</text>
+  <path d="M 768,168 H 816" fill="none" stroke="#4e4b45" stroke-width="1.3" class="flow-stream" marker-end="url(#rl-ray-coupled-driver-vs-transferqueue-arrow)"/>
+  <rect x="36" y="128" width="168" height="80" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-opacity="0.3" stroke-width="1"/>
+  <text x="120" y="150" fill="#1f1e1c" font-size="10.8" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Rollout Workers</text>
+  <text x="120" y="168" fill="#4e4b45" font-size="8.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">vLLM / SGLang</text>
+  <text x="120" y="186" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">2D Tensor + obj[]</text>
+  <rect x="328" y="124" width="228" height="92" rx="6" fill="#ffffff" stroke="#a64b2c" stroke-dasharray="4 3" stroke-width="1.2"/>
+  <text x="442" y="144" fill="#a64b2c" font-size="7.4" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">SINGLE-NODE BOTTLENECK</text>
+  <text x="442" y="162" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Ray Driver Process</text>
+  <text x="442" y="180" fill="#4e4b45" font-size="8.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">concat · repeat(G) · chunk</text>
+  <text x="442" y="198" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">RAM OOM · pickle · NIC wall</text>
+  <rect x="640" y="128" width="128" height="80" rx="6" fill="#ffffff" stroke="#4e4b45" stroke-width="1"/>
+  <text x="704" y="150" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Plasma Store</text>
+  <text x="704" y="168" fill="#4e4b45" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">/dev/shm copies</text>
+  <text x="704" y="186" fill="#6b675e" font-size="7.8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">2x RAM · 4G cap</text>
+  <rect x="820" y="128" width="104" height="80" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-opacity="0.3" stroke-width="1"/>
+  <text x="872" y="154" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Trainers</text>
+  <text x="872" y="172" fill="#4e4b45" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">All DP×TP</text>
+  <text x="872" y="188" fill="#6b675e" font-size="7.8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">fan-out</text>
+  <text x="36" y="246" fill="#4e4b45" font-size="8.6" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Bottleneck: full tensors &amp; object-dtype arrays cross Driver heap + Plasma serialization + single NIC every step.</text>
+  <rect x="24" y="280" width="912" height="240" rx="8" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
+  <rect x="36" y="288" width="328" height="14" rx="2" fill="#faf9f5" stroke="#a64b2c" stroke-opacity="0.5" stroke-width="0.8"/>
+  <text x="200" y="298" fill="#a64b2c" font-size="7.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">AFTER · DECOUPLED CONTROL PLANE + DATA PLANE</text>
+  <rect x="36" y="312" width="888" height="76" rx="6" fill="#faf9f5" stroke="#d4cfc4" stroke-dasharray="4 3" stroke-width="0.9"/>
+  <text x="48" y="326" fill="#6b675e" font-size="7.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" letter-spacing="0.08em">CONTROL PLANE (KB-SCALE METADATA ONLY)</text>
+  <path d="M 204,452 H 316" fill="none" stroke="#a64b2c" stroke-width="1.5" class="flow-accent" marker-end="url(#rl-ray-coupled-driver-vs-transferqueue-arrow-accent)"/>
+  <rect x="216" y="432" width="88" height="12" rx="2" fill="#faf9f5"/>
+  <text x="260" y="441" fill="#a64b2c" font-size="7.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">JAGGED PUT</text>
+  <line x1="452" y1="404" x2="452" y2="376" stroke="#2b4c7e" stroke-width="1.2" class="flow-sync" marker-end="url(#rl-ray-coupled-driver-vs-transferqueue-arrow-link)"/>
+  <rect x="336" y="384" width="108" height="12" rx="2" fill="#faf9f5"/>
+  <text x="390" y="393" fill="#2b4c7e" font-size="7" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">KEYS + SEQLENS</text>
+  <path d="M 604,348 H 700 Q 708,348 708,356 V 404" fill="none" stroke="#2b4c7e" stroke-width="1.2" class="flow-sync" marker-end="url(#rl-ray-coupled-driver-vs-transferqueue-arrow-link)"/>
+  <rect x="616" y="332" width="84" height="12" rx="2" fill="#faf9f5"/>
+  <text x="658" y="341" fill="#2b4c7e" font-size="7" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">SHARD META</text>
+  <path d="M 592,452 H 652" fill="none" stroke="#a64b2c" stroke-width="1.5" class="flow-accent" marker-end="url(#rl-ray-coupled-driver-vs-transferqueue-arrow-accent)"/>
+  <rect x="596" y="432" width="52" height="12" rx="2" fill="#faf9f5"/>
+  <text x="622" y="441" fill="#a64b2c" font-size="7.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">RDMA GET</text>
+  <path d="M 768,452 H 816" fill="none" stroke="#2b4c7e" stroke-width="1.3" class="flow-stream" marker-end="url(#rl-ray-coupled-driver-vs-transferqueue-arrow-link)"/>
+  <rect x="772" y="432" width="40" height="12" rx="2" fill="#faf9f5"/>
+  <text x="792" y="441" fill="#2b4c7e" font-size="6.8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">BCAST</text>
+  <rect x="312" y="328" width="292" height="44" rx="6" fill="#ffffff" stroke="#2b4c7e" stroke-width="1.1"/>
+  <text x="458" y="346" fill="#1f1e1c" font-size="10.2" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Controller / TQController (Zero Bulk I/O)</text>
+  <text x="458" y="362" fill="#2b4c7e" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">KVBatchMeta · shard_meta_for_dp · global_pad</text>
+  <rect x="36" y="408" width="168" height="92" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-opacity="0.3" stroke-width="1"/>
+  <text x="120" y="432" fill="#1f1e1c" font-size="10.8" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Rollout Workers</text>
+  <text x="120" y="450" fill="#4e4b45" font-size="8.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">Write jagged cols</text>
+  <text x="120" y="466" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">key = uid_g0..gG</text>
+  <text x="120" y="484" fill="#6b675e" font-size="7.8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">Zero Driver copy</text>
+  <rect x="320" y="404" width="272" height="100" rx="6" fill="#ffffff" stroke="#a64b2c" stroke-width="1.3"/>
+  <circle cx="336" cy="420" r="3.5" fill="#a64b2c" class="live-dot"/>
+  <text x="348" y="423" fill="#a64b2c" font-size="7.4" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" letter-spacing="0.06em">DISTRIBUTED DATA PLANE (FOCAL)</text>
+  <text x="456" y="443" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">TransferQueue / Remote Storage</text>
+  <text x="456" y="462" fill="#4e4b45" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">SimpleStorage · Mooncake RDMA/GDR</text>
+  <text x="456" y="478" fill="#4e4b45" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">Yuanrong · NVMe SSD · Ray RDT</text>
+  <text x="456" y="494" fill="#a64b2c" font-size="7.8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">Row × Col selective materialize</text>
+  <rect x="656" y="408" width="112" height="92" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-opacity="0.35" stroke-width="1"/>
+  <text x="712" y="434" fill="#1f1e1c" font-size="10.2" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">DP Leaders</text>
+  <text x="712" y="452" fill="#4e4b45" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">Rank 0/group</text>
+  <text x="712" y="468" fill="#6b675e" font-size="7.8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">Select fields</text>
+  <text x="712" y="484" fill="#6b675e" font-size="7.8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">Lazy fetch</text>
+  <rect x="820" y="408" width="104" height="92" rx="6" fill="#ffffff" stroke="#2b4c7e" stroke-width="1"/>
+  <text x="872" y="434" fill="#1f1e1c" font-size="10.2" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">TP×CP×PP</text>
+  <text x="872" y="452" fill="#2b4c7e" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">NCCL Bcast</text>
+  <text x="872" y="468" fill="#6b675e" font-size="7.8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">Local pack</text>
+  <text x="872" y="484" fill="#6b675e" font-size="7.8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">CP slice</text>
+  <line x1="24" y1="530" x2="936" y2="530" stroke="#d4cfc4" stroke-width="0.8"/>
+  <line x1="28" y1="548" x2="44" y2="548" stroke="#4e4b45" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <text x="50" y="551" fill="#4e4b45" font-size="8.4" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">COUPLED DRIVER RPC</text>
+  <line x1="172" y1="548" x2="188" y2="548" stroke="#a64b2c" stroke-width="1.4"/>
+  <text x="194" y="551" fill="#4e4b45" font-size="8.4" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">WORKER-TO-WORKER BULK DATA</text>
+  <line x1="361" y1="548" x2="377" y2="548" stroke="#2b4c7e" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <text x="383" y="551" fill="#4e4b45" font-size="8.4" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">METADATA / NCCL BCAST</text>
+</svg>
