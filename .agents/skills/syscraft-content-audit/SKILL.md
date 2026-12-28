@@ -37,6 +37,7 @@ npm run i18n:status -- --strict
 - 正文是否误含 `# H1` 标题或空 `alt` 图片 `![]()`
 - 正文内 ```` ```mermaid ```` 代码块语法、图表关键字与原始 HTML 标签检查
 - **架构与流程配图覆盖率提示（仅作信息汇总，不误伤存量历史文章）**：扫描 `##` / `###` 小节标题含架构、流程、数据流、状态机、时序、拓扑、生命周期、重叠调度等关键词却未包含任何图片、Mermaid 或交互式演示的小节，输出覆盖统计供新增/修订文章重点核查（强制覆盖判定结合 Step 2 第 1 项人工/Agent 逐节复核完成）
+- **文风与反 AI 模板腔提示（`[STYLE-HINT]`，非阻断信息汇总）**：扫描中英文 `title` / `subtitle` 是否命中常见 AI 模板词（`全解`、`全景`、`深度拆解`、`体系拆解`、`破解`、`遇上`、`谱系`、`一文读懂`、`彻底讲透`、`终极`、`Panorama`、`Dissecting`、`Explained`、`When ... Meets`），扫描英文 `summary` 是否命中 `Grounded in ... this guide`，并提示正文中列表项 `>= 10` 条且「`**加粗短语**：解释`」占比 `> 50%` 的高密度清单腔文章；该项不阻断存量文章构建，新增或大改文章应做到零 `[STYLE-HINT]` 命中。
 
 ```bash
 node --input-type=module -e '
@@ -60,7 +61,10 @@ const glossaryKeywords = fs.existsSync(glossaryPath)
   : {};
 const issues = [];
 const visualReviewHints = [];
+const styleHints = [];
 const FLOW_ARCH_HEADING_RE = /(架构|流程|数据流|执行路径|状态机|时序|拓扑|生命周期|重叠调度|流水线|architecture|pipeline|workflow|lifecycle|state machine|timeline|topology|overlap)/i;
+const TITLE_CLICHE_RE = /(全解|全景|深度拆解|体系拆解|破解|遇上|谱系|一文读懂|彻底讲透|终极|\bPanorama\b|\bDissecting\b|\bExplained\b|\bWhen\s+[^:]{1,40}\s+Meets\b)/i;
+const SUMMARY_CLICHE_RE = /Grounded in[\s\S]*\bthis guide\b/i;
 const slugs = new Map();
 const zhCanonical = new Map();
 const kwCanonicalZh = new Map();
@@ -354,6 +358,31 @@ for (const pillar of PILLARS) {
     }
   };
 
+  const checkStyleHints = (file, fields, bodyNoCode) => {
+    const title = (fields.title || "").replace(/^["\x27]|["\x27]$/g, "");
+    const subtitle = (fields.subtitle || "").replace(/^["\x27]|["\x27]$/g, "");
+    const summary = (fields.summary || "").replace(/^["\x27]|["\x27]$/g, "");
+    const titleHit = title.match(TITLE_CLICHE_RE);
+    if (titleHit) {
+      styleHints.push(`[STYLE-HINT] ${file}: title 命中 AI 模板词 "${titleHit[0]}"`);
+    }
+    const subHit = subtitle.match(TITLE_CLICHE_RE);
+    if (subHit) {
+      styleHints.push(`[STYLE-HINT] ${file}: subtitle 命中 AI 模板词 "${subHit[0]}"`);
+    }
+    if (SUMMARY_CLICHE_RE.test(summary)) {
+      styleHints.push(`[STYLE-HINT] ${file}: summary 命中 "Grounded in ... this guide" 套话模板`);
+    }
+    const listLines = bodyNoCode.split("\n").filter((l) => /^\s*(?:[-*]|\d+\.)\s+/.test(l));
+    if (listLines.length >= 10) {
+      const boldColon = listLines.filter((l) => /^\s*(?:[-*]|\d+\.)\s+\*\*[^*]+\*\*[：:]/.test(l)).length;
+      const ratio = boldColon / listLines.length;
+      if (ratio > 0.5) {
+        styleHints.push(`[STYLE-HINT] ${file}: 加粗冒号列表占比 ${(ratio * 100).toFixed(1)}% (${boldColon}/${listLines.length})，建议将叙述型流程改回自然段落`);
+      }
+    }
+  };
+
   const mdFiles = fs.readdirSync(dir).filter((n) => n.endsWith(".md")).sort();
   const zhFiles = mdFiles.filter((n) => !n.endsWith(".en.md"));
   const enFiles = mdFiles.filter((n) => n.endsWith(".en.md"));
@@ -418,6 +447,7 @@ for (const pillar of PILLARS) {
     checkVisualCoverageHints(file, body);
 
     const { bodyNoCode, headings, fenceCount } = parseBodyMetrics(body);
+    checkStyleHints(file, fields, bodyNoCode);
     if (/^#\s+/m.test(bodyNoCode)) {
       issues.push(`[H1] ${file}: 正文包含 # H1 标题（应从 ## 开始）`);
     }
@@ -514,6 +544,7 @@ for (const pillar of PILLARS) {
     checkSpecialFences(file, dir, body);
 
     const { bodyNoCode, headings, fenceCount } = parseBodyMetrics(body);
+    checkStyleHints(file, fields, bodyNoCode);
     if (/^#\s+/m.test(bodyNoCode)) {
       issues.push(`[H1] ${file}: 正文包含 # H1 标题（应从 ## 开始）`);
     }
@@ -569,6 +600,12 @@ if (issues.length === 0) {
 if (visualReviewHints.length > 0) {
   console.log(`[INFO][VISUAL-COVERAGE] 检测到 ${visualReviewHints.length} 处架构/流程相关小节未含图解（仅作信息提示，不阻断存量文章；新增或修订文章请按 Step 2.1 强制核查补齐）。`);
 }
+if (styleHints.length > 0) {
+  console.log(`[INFO][STYLE-HINT] 检测到 ${styleHints.length} 项文风/模板腔提示（非阻断；新增或大改文章应做到 0 命中）：`);
+  for (const h of styleHints) console.log(" - " + h);
+} else {
+  console.log("[INFO][STYLE-HINT] 0 项文风/模板腔提示。");
+}
 '
 ```
 
@@ -586,6 +623,7 @@ if (visualReviewHints.length > 0) {
 7. **交互式 HTML 实验台核验**：若正文包含 ```` ```interactive ```` 演示，在本地预览或无头浏览器中测试亮/暗模式、中/英文一键切换（`syscraft-lang` 实时同步、无残留中文）与「展开全屏」弹窗，确认自动高度缩放无双滚动条、正文窄栏（~`700px`）与全屏模式（`94vw`）布局均无重叠裁切、控制台零报错。
 8. **公开仓库脱敏与语调检查**：确认全篇中英文 Markdown、代码注释、SVG 与 HTML 不含内部项目代号、私有路径或敏感凭据，且无「第一性原理」「彻底讲透」等浮夸措辞。
 9. **中文专有名词自然化复核**：对照 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.1 节抽检新增或修改的中文文章，确认未残留生硬机翻词（如 `词元`、`离策略`、`批不变性`、`分块预填充`、`陈旧度` 等）或替换后的冗余括号复读。
+10. **反 AI 模板腔与清单密度复核**：核对 Step 1B 输出的 `[STYLE-HINT]` 提示，确保本次新增或大改的中英文文章在标题/副标题模板词、加粗冒号列表密度及共享 SVG 文案上均符合 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.2 节，做到新增/修订篇目零 `[STYLE-HINT]` 命中。
 
 ---
 

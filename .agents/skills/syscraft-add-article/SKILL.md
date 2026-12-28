@@ -93,6 +93,7 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
    ```
    - 禁止多行 YAML（`|` / `>`）；禁止在双引号内写 `\"`（请用中文引号 `「」` / `“”`）。
    - `category` 必须与父目录名一致；`date` / `updated` 补零（如 `"2026-12-03"`）；未获用户明确要求时 `featured` 保持 `false`。
+   - **标题与副标题反模板检查**：遵循 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.2 节，标题禁用 `全解`、`全景`、`深度拆解`、`体系拆解`、`破解`、`遇上`、`谱系`、`一文读懂` 等营销/博客套词；避免千篇一律堆叠「冒号二段式 + `从……到……`」或 `从 X 出发，拆解……` 副标题模具，优先使用简洁平实的直陈标题。
    - 若文章核心技术方法为**作者原创提出**（区别于对业界方法的原创撰写解读），添加 `original: true` 及可选单行 `originalNote: "..."`，自动启用 `Original Method` 标签与文末 BibTeX 引用卡。
    - 若用户明确表示暂不公开，加 `draft: true`。
 2. **正文排版检查**：
@@ -116,7 +117,7 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
 1. **一手出处与基准核验**：核对论文 arXiv 编号、最新正式题名、实验数字与测试条件、开源仓库 PR/Commit/参数及加速比基线，杜绝数字错位与张冠李戴。
 2. **逻辑、公式与工程边界审查**：复算数值算例与区间边界，检查标题/定义与正文自洽性，审视「必须/通常开启 X」类绝对论断的前置前提，避免与站内已有文章结论打架。
 3. **图文同步与互引检查**：正文修订观点或口径后同步更新共享 `./assets/*.svg`、Mermaid 与交互式 HTML；将悬空「图 N」引用改为明确章节号（如「见 3.2 节配图」），排查 Mermaid 特殊字符与裸 `<`。
-4. **`humanizer-zh` 去套话润色**：删除时代叙事开场、意义拔高、起跑式铺垫与 AI 口水词（如「重灾区」「一刀切」「彻底讲透」「清晰勾勒演进轨迹」等）及感叹号，保持平实、直奔因果的工程笔调，并同步完成脱敏终审。
+4. **`humanizer-zh` 与反二代模板腔润色**：遵循 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.2 节与 `syscraft-proofread-article` Step 5，清理标题/副标题 AI 模板词、隐喻过载、起跑铺垫、高密度加粗冒号清单腔（目标 `< 40%`）、段尾拔高金句与共享 SVG 宣传标签，保持平实、直奔因果的工程笔调并完成脱敏终审。
 
 > 完成后如需补齐配对英文版，再调用 [`.agents/skills/syscraft-translate-article/SKILL.md`](../syscraft-translate-article/SKILL.md) 生成 `content/<pillar>/<slug>.en.md`（避免先译后改造成双语返工）。
 
