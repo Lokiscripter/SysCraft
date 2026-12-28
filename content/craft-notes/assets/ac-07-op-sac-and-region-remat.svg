@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 580" width="960" height="580" xmlns="http://www.w3.org/2000/svg"
+     role="img" aria-labelledby="ac-07-op-sac-and-region-remat-title ac-07-op-sac-and-region-remat-desc" id="ac-07-op-sac-and-region-remat-root">
+  <title id="ac-07-op-sac-and-region-remat-title">PyTorch Operator-Level SAC and TorchTitan Semantic RegionAC</title>
+  <desc id="ac-07-op-sac-and-region-remat-desc">Comparison of PyTorch __torch_dispatch__ operator-level selective checkpointing vs TorchTitan torch_remat semantic region configuration.</desc>
+  <defs>
+      <style>#ac-07-op-sac-and-region-remat-root { --paper: #faf9f5;
+    --paper-2: #f2efe7;
+    --ink: #1f1e1c;
+    --muted: #4e4b45;
+    --soft: #6b675e;
+    --rule: rgba(31,30,28,0.12);
+    --rule-solid: #d4cfc4;
+    --accent: #a64b2c;
+    --accent-tint: rgba(166,75,44,0.08);
+    --link: #2b4c7e;
+    --font-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+    --font-sans: 'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+    --font-mono: 'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace; }
+      #ac-07-op-sac-and-region-remat-root { color: var(--ink); font-family: var(--font-sans); }
+      #ac-07-op-sac-and-region-remat-root .diagram-container { width: 100%; overflow-x: auto; }
+      @keyframes ac-07-op-sac-and-region-remat-root-flowDash { from { stroke-dashoffset: 36; }
+    to { stroke-dashoffset: 0; } }
+      #ac-07-op-sac-and-region-remat-root .flow-anim { animation: ac-07-op-sac-and-region-remat-root-flowDash 4.5s linear infinite; }
+      @media (prefers-reduced-motion: reduce) {
+#ac-07-op-sac-and-region-remat-root .flow-anim { animation: none !important; }
+}
+      @media print {
+#ac-07-op-sac-and-region-remat-root .diagram-container { overflow-x: visible; }
+      #ac-07-op-sac-and-region-remat-root .flow-anim { animation: none !important; }
+}</style>
+    <marker id="ac-07-op-sac-and-region-remat-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+    </marker>
+    <marker id="ac-07-op-sac-and-region-remat-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+    </marker>
+    <marker id="ac-07-op-sac-and-region-remat-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="580" rx="8" fill="#faf9f5"/>
+
+  <text x="32" y="36" fill="#6b675e" font-size="9" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">STRATEGY 4 DETAIL · PYTORCH OP-LEVEL SAC &amp; TORCHTITAN REGIONAC (COMMIT e57a7673)</text>
+  <text x="32" y="60" fill="#1f1e1c" font-size="16" font-weight="600" font-family="'Geist', system-ui, sans-serif">Operator Dispatch Interception (SAC) &amp; Evolution to Semantic torch_remat Regions</text>
+  <line x1="32" y1="76" x2="928" y2="76" stroke="#d4cfc4" stroke-width="1"/>
+
+  <!-- LEFT PANEL: PyTorch Op-level SAC (x=32..472, w=440) -->
+  <rect x="32" y="96" width="440" height="464" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <text x="52" y="122" fill="#1f1e1c" font-size="9" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.10em">A. PYTORCH OP-LEVEL SAC (__torch_dispatch__)</text>
+
+  <!-- Arrows left -->
+  <line x1="252" y1="204" x2="252" y2="236" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#ac-07-op-sac-and-region-remat-arrow)"/>
+  <line x1="152" y1="308" x2="152" y2="344" stroke="#2b4c7e" stroke-width="1.2" marker-end="url(#ac-07-op-sac-and-region-remat-arrow-link)"/>
+  <line x1="352" y1="308" x2="352" y2="344" stroke="#a64b2c" stroke-width="1.2" marker-end="url(#ac-07-op-sac-and-region-remat-arrow-accent)"/>
+  <line x1="252" y1="420" x2="252" y2="456" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#ac-07-op-sac-and-region-remat-arrow)"/>
+
+  <!-- Box L1: Forward Dispatch -->
+  <rect x="56" y="140" width="392" height="64" rx="6" fill="#faf9f5" stroke="#1f1e1c" stroke-width="1"/>
+  <text x="72" y="160" fill="#6b675e" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">FWD: _CachingTorchDispatchMode</text>
+  <text x="72" y="178" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif">Intercept Every ATen Op &amp; Count mm Calls</text>
+  <text x="72" y="194" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">policy_fn(ctx, op) → MUST_SAVE / PREFER_RECOMPUTE</text>
+
+  <!-- Box L2: Every-2nd-mm Decision -->
+  <rect x="56" y="240" width="392" height="68" rx="6" fill="#faf9f5" stroke="#a64b2c" stroke-width="1.2"/>
+  <text x="72" y="260" fill="#a64b2c" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">POLICY RULE (EVERY N-TH MM SAVED)</text>
+  <text x="72" y="278" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', system-ui, sans-serif">Odd mm &amp; FlashAttn → Save | Even mm &amp; Norm → Drop</text>
+  <text x="72" y="296" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Ordered effects auto-promoted to MUST_SAVE</text>
+
+  <!-- Split outcomes -->
+  <rect x="56" y="348" width="188" height="72" rx="6" fill="#2b4c7e" fill-opacity="0.08" stroke="#2b4c7e" stroke-width="1"/>
+  <text x="150" y="368" fill="#2b4c7e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">MUST_SAVE</text>
+  <text x="150" y="388" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Cache in storage[key]</text>
+  <text x="150" y="406" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">mm #0, mm #2, SDPA</text>
+
+  <rect x="260" y="348" width="188" height="72" rx="6" fill="#a64b2c" fill-opacity="0.08" stroke="#a64b2c" stroke-width="1"/>
+  <text x="354" y="368" fill="#a64b2c" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">PREFER_RECOMPUTE</text>
+  <text x="354" y="388" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Drop Output Tensor</text>
+  <text x="354" y="406" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">mm #1, Norm, SiLU</text>
+
+  <!-- Box L4: Backward Replay -->
+  <rect x="56" y="460" width="392" height="80" rx="6" fill="#faf9f5" stroke="#4e4b45" stroke-width="1"/>
+  <text x="72" y="480" fill="#6b675e" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">BWD REPLAY: _CachedTorchDispatchMode</text>
+  <text x="72" y="498" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif">Cache Hit → Skip Compute | Cache Miss → Re-Run</text>
+  <text x="72" y="516" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Limitation: op counts drift under fusion / FP8 / MoE</text>
+  <text x="72" y="530" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Must pass respect_saved_tensors_hooks if nested</text>
+
+  <!-- RIGHT PANEL: TorchTitan Semantic RegionAC (x=492..928, w=436) -->
+  <rect x="492" y="96" width="436" height="464" rx="8" fill="#faf9f5" stroke="#2b4c7e" stroke-width="1.2"/>
+  <text x="512" y="122" fill="#2b4c7e" font-size="9" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.10em">B. TORCHTITAN SEMANTIC REGIONAC (torch_remat)</text>
+
+  <!-- Connectors right -->
+  <line x1="710" y1="212" x2="710" y2="244" stroke="#2b4c7e" stroke-width="1.2" marker-end="url(#ac-07-op-sac-and-region-remat-arrow-link)"/>
+  <line x1="710" y1="364" x2="710" y2="396" stroke="#a64b2c" stroke-width="1.2" stroke-dasharray="5,3" class="flow-anim" marker-end="url(#ac-07-op-sac-and-region-remat-arrow-accent)"/>
+
+  <!-- Box R1: Separation of Concerns -->
+  <rect x="516" y="140" width="388" height="72" rx="6" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <text x="532" y="160" fill="#6b675e" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">DECOUPLED MODEL BOUNDARIES &amp; CONFIG</text>
+  <text x="532" y="178" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif">Model Declares remat.region() · Config Sets Globs</text>
+  <text x="532" y="196" fill="#2b4c7e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">save_regions=["*"] · recompute_regions wins</text>
+
+  <!-- Box R2: DefaultActivationRematConfig Anatomy -->
+  <rect x="516" y="248" width="388" height="116" rx="6" fill="#faf9f5" stroke="#1f1e1c" stroke-width="1"/>
+  <text x="532" y="268" fill="#1f1e1c" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">DefaultActivationRematConfig INSIDE BLOCK</text>
+
+  <!-- Mini region pills inside R2 -->
+  <rect x="532" y="280" width="172" height="32" rx="4" fill="#2b4c7e" fill-opacity="0.10" stroke="#2b4c7e" stroke-width="0.8"/>
+  <text x="618" y="300" fill="#2b4c7e" font-size="9" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">SAVE: qkv, attn, wo, w2</text>
+
+  <rect x="716" y="280" width="172" height="32" rx="4" fill="#2b4c7e" fill-opacity="0.10" stroke="#2b4c7e" stroke-width="0.8"/>
+  <text x="802" y="300" fill="#2b4c7e" font-size="9" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">SAVE: ep_comm &amp; router</text>
+
+  <rect x="532" y="320" width="172" height="32" rx="4" fill="#a64b2c" fill-opacity="0.12" stroke="#a64b2c" stroke-width="1"/>
+  <text x="618" y="340" fill="#a64b2c" font-size="9" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">RECOMP: *routed_experts.w13</text>
+
+  <rect x="716" y="320" width="172" height="32" rx="4" fill="#a64b2c" fill-opacity="0.06" stroke="#a64b2c" stroke-width="0.8" stroke-dasharray="4,3"/>
+  <text x="802" y="340" fill="#a64b2c" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">RECOMP: outside (Norm/SiLU)</text>
+
+  <!-- Box R3: Consumer-Side Dependency + ActivationStore -->
+  <rect x="516" y="400" width="388" height="140" rx="6" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <text x="532" y="420" fill="#6b675e" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">DEPENDENCY &amp; UNIFIED ACTIVATION STORE</text>
+  <text x="532" y="440" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', system-ui, sans-serif">1. Consumer calls remat.recompute_needs_tensor(gate, up)</text>
+  <text x="532" y="458" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">   Only retains SAVE outputs read by bare replay ops</text>
+  <text x="532" y="482" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', system-ui, sans-serif">2. Per-block overrides + Offload + FP8 Quantization</text>
+  <text x="532" y="500" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">   BlockRematOverride · offload_regions · Float8Block128</text>
+  <text x="532" y="524" fill="#2b4c7e" font-size="9" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">Invariant: preserve_rng_state=False (use StateHook)</text>
+
+</svg>

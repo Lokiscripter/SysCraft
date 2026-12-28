@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 548" width="960" height="548" xmlns="http://www.w3.org/2000/svg"
+     role="img" aria-labelledby="ac-04-five-strategies-spectrum-title ac-04-five-strategies-spectrum-desc" id="ac-04-five-strategies-spectrum-root">
+  <title id="ac-04-five-strategies-spectrum-title">Five Activation Recomputation Strategies Granularity and Pareto Overview</title>
+  <desc id="ac-04-five-strategies-spectrum-desc">Overview plotting all five activation recomputation strategies by memory saved vs compute overhead alongside a coarse-to-fine granularity ladder.</desc>
+  <defs>
+      <style>#ac-04-five-strategies-spectrum-root { --paper: #faf9f5;
+    --paper-2: #f2efe7;
+    --ink: #1f1e1c;
+    --muted: #4e4b45;
+    --soft: #6b675e;
+    --rule: rgba(31,30,28,0.12);
+    --rule-solid: #d4cfc4;
+    --accent: #a64b2c;
+    --accent-tint: rgba(166,75,44,0.08);
+    --link: #2b4c7e;
+    --font-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+    --font-sans: 'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+    --font-mono: 'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace; }
+      #ac-04-five-strategies-spectrum-root { color: var(--ink); font-family: var(--font-sans); }
+      #ac-04-five-strategies-spectrum-root .diagram-container { width: 100%; overflow-x: auto; }
+      @keyframes ac-04-five-strategies-spectrum-root-flowDash { from { stroke-dashoffset: 36; }
+    to { stroke-dashoffset: 0; } }
+      #ac-04-five-strategies-spectrum-root .flow-anim { animation: ac-04-five-strategies-spectrum-root-flowDash 4.5s linear infinite; }
+      @media (prefers-reduced-motion: reduce) {
+#ac-04-five-strategies-spectrum-root .flow-anim { animation: none !important; }
+}
+      @media print {
+#ac-04-five-strategies-spectrum-root .diagram-container { overflow-x: visible; }
+      #ac-04-five-strategies-spectrum-root .flow-anim { animation: none !important; }
+}</style>
+    <marker id="ac-04-five-strategies-spectrum-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+    </marker>
+    <marker id="ac-04-five-strategies-spectrum-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+    </marker>
+    <marker id="ac-04-five-strategies-spectrum-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="548" rx="8" fill="#faf9f5"/>
+
+  <text x="32" y="36" fill="#6b675e" font-size="9" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">GRANULARITY SPECTRUM &amp; PARETO FRONTIER OVERVIEW</text>
+  <text x="32" y="60" fill="#1f1e1c" font-size="16" font-weight="600" font-family="'Geist', system-ui, sans-serif">Five Activation Recomputation Strategies: Control Granularity vs. Compute Cost</text>
+  <line x1="32" y1="76" x2="928" y2="76" stroke="#d4cfc4" stroke-width="1"/>
+
+  <!-- Left: Pareto Plot (x=32..564, y=96..524) -->
+  <rect x="32" y="96" width="532" height="428" rx="8" fill="#faf9f5" stroke="#d4cfc4" stroke-width="1"/>
+  <text x="52" y="122" fill="#6b675e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.12em">MEMORY REDUCTION VS. EXTRA COMPUTE OVERHEAD</text>
+
+  <!-- Axes: origin (96, 464), x to 536 (w=440), y to 148 (h=316) -->
+  <line x1="96" y1="464" x2="536" y2="464" stroke="#1f1e1c" stroke-width="1.2" marker-end="url(#ac-04-five-strategies-spectrum-arrow)"/>
+  <line x1="96" y1="464" x2="96" y2="144" stroke="#1f1e1c" stroke-width="1.2" marker-end="url(#ac-04-five-strategies-spectrum-arrow)"/>
+  <text x="316" y="496" fill="#4e4b45" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">EXTRA COMPUTE OVERHEAD (% FLOPs) →</text>
+  <text x="64" y="304" fill="#4e4b45" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" transform="rotate(-90 64 304)">ACTIVATION MEMORY SAVED (%) →</text>
+
+  <!-- Gridlines -->
+  <line x1="96" y1="384" x2="528" y2="384" stroke="#d4cfc4" stroke-width="0.6" stroke-dasharray="3,3"/>
+  <line x1="96" y1="304" x2="528" y2="304" stroke="#d4cfc4" stroke-width="0.6" stroke-dasharray="3,3"/>
+  <line x1="96" y1="224" x2="528" y2="224" stroke="#d4cfc4" stroke-width="0.6" stroke-dasharray="3,3"/>
+  <text x="88" y="468" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">0%</text>
+  <text x="88" y="308" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">50%</text>
+  <text x="88" y="180" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">90%</text>
+  <text x="196" y="480" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">+8%</text>
+  <text x="316" y="480" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">+18%</text>
+  <text x="468" y="480" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">+33%</text>
+
+  <!-- Linear Trade-off Line (Partial-Layer AC) -->
+  <line x1="96" y1="464" x2="468" y2="180" stroke="#6b675e" stroke-width="1.2" stroke-dasharray="5,4"/>
+  <!-- Pareto Frontier Curve (Selective -> Op SAC -> Auto-SAC -> Full) -->
+  <path d="M 96 464 Q 140 248 240 212 T 468 180" fill="none" stroke="#a64b2c" stroke-width="2" stroke-dasharray="6,4" class="flow-anim"/>
+
+  <!-- Strategy Nodes on Plot -->
+  <!-- S3: Module Selective (high ROI knee) -->
+  <circle cx="164" cy="260" r="6" fill="#a64b2c"/>
+  <rect x="108" y="160" width="144" height="32" rx="4" fill="#faf9f5" stroke="#a64b2c" stroke-width="1.2"/>
+  <text x="180" y="174" fill="#a64b2c" font-size="9.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">3. Module Selective</text>
+  <text x="180" y="186" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">50-75% mem · 3-12% FLOPs</text>
+
+  <!-- S4: Op SAC / RegionAC -->
+  <circle cx="292" cy="196" r="5" fill="#2b4c7e"/>
+  <rect x="272" y="148" width="144" height="32" rx="4" fill="#faf9f5" stroke="#2b4c7e" stroke-width="1"/>
+  <text x="344" y="162" fill="#2b4c7e" font-size="9.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">4. Op SAC / RegionAC</text>
+  <text x="344" y="174" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Tunable · TorchTitan</text>
+
+  <!-- S5: Auto-SAC Min-Cut -->
+  <circle cx="220" cy="220" r="5" fill="#a64b2c"/>
+  <rect x="232" y="236" width="160" height="32" rx="4" fill="#a64b2c" fill-opacity="0.08" stroke="#a64b2c" stroke-width="1"/>
+  <text x="312" y="250" fill="#1f1e1c" font-size="9.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">5. Auto-SAC (Min-Cut)</text>
+  <text x="312" y="262" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">budget in [0.0, 1.0]</text>
+
+  <!-- S2: Partial-Layer AC (on linear diagonal) -->
+  <circle cx="280" cy="324" r="5" fill="#4e4b45"/>
+  <rect x="292" y="308" width="144" height="32" rx="4" fill="#faf9f5" stroke="#4e4b45" stroke-width="1"/>
+  <text x="364" y="322" fill="#1f1e1c" font-size="9.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">2. Partial-Layer AC</text>
+  <text x="364" y="334" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Linear r/L · PP stages</text>
+
+  <!-- S1: Full AC -->
+  <circle cx="468" cy="180" r="5" fill="#1f1e1c"/>
+  <rect x="424" y="196" width="104" height="32" rx="4" fill="#faf9f5" stroke="#1f1e1c" stroke-width="1"/>
+  <text x="476" y="210" fill="#1f1e1c" font-size="9.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">1. Full AC</text>
+  <text x="476" y="222" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Max mem · +33%</text>
+
+  <!-- Right: Granularity Ladder (x=584..928, w=344) -->
+  <rect x="584" y="96" width="344" height="428" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <text x="604" y="122" fill="#6b675e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.12em">GRANULARITY LADDER (COARSE → FINE)</text>
+
+  <rect x="604" y="140" width="304" height="60" rx="6" fill="#faf9f5" stroke="#1f1e1c" stroke-width="1"/>
+  <text x="620" y="160" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif">1. Full Block AC (uniform / k-seg)</text>
+  <text x="620" y="178" fill="#6b675e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">Unit: k Transformer layers · k* ~ 1-2</text>
+  <text x="620" y="192" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Zero model intrusion · Highest compute cost</text>
+
+  <rect x="604" y="212" width="304" height="60" rx="6" fill="#faf9f5" stroke="#4e4b45" stroke-width="1"/>
+  <text x="620" y="232" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif">2. Partial-Layer AC (block / override)</text>
+  <text x="620" y="250" fill="#6b675e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">Unit: First-r layers or per-stage FQNs</text>
+  <text x="620" y="264" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Fixes 1F1B stage-0 pressure cleanly</text>
+
+  <rect x="604" y="284" width="304" height="64" rx="6" fill="#a64b2c" fill-opacity="0.08" stroke="#a64b2c" stroke-width="1.2"/>
+  <text x="620" y="304" fill="#a64b2c" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif">3. Module Selective (Megatron-Core)</text>
+  <text x="620" y="322" fill="#1f1e1c" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">Unit: layernorm, moe_act, mla_up_proj</text>
+  <text x="620" y="336" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Uses CheckpointWithoutOutput storage drop</text>
+
+  <rect x="604" y="360" width="304" height="64" rx="6" fill="#faf9f5" stroke="#2b4c7e" stroke-width="1"/>
+  <text x="620" y="380" fill="#2b4c7e" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif">4. Op SAC &amp; Semantic RegionAC</text>
+  <text x="620" y="398" fill="#1f1e1c" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">Unit: ATen ops or torch_remat regions</text>
+  <text x="620" y="412" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Decouples model regions from policy config</text>
+
+  <rect x="604" y="436" width="304" height="68" rx="6" fill="#faf9f5" stroke="#a64b2c" stroke-width="1"/>
+  <text x="620" y="456" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif">5. Auto-SAC (AOTAutograd Min-Cut)</text>
+  <text x="620" y="474" fill="#6b675e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">Unit: Joint FX graph nodes + Knapsack</text>
+  <text x="620" y="488" fill="#a64b2c" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Auto Pareto search; requires fullgraph</text>
+
+</svg>

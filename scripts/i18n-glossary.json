@@ -73,6 +73,8 @@
       "谱范数正交化": "spectral orthogonalization",
       "梯度缩放": "gradient scaling",
       "显存预算": "memory budget",
+      "激活重计算": "activation checkpointing",
+      "选择性重计算": "selective recomputation",
       "分片": "sharding"
     },
     "postTraining": {

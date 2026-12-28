@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 580" width="960" height="580" xmlns="http://www.w3.org/2000/svg"
+     role="img" aria-labelledby="ac-09-distributed-fsdp2-pp-ep-coupling-title ac-09-distributed-fsdp2-pp-ep-coupling-desc" id="ac-09-distributed-fsdp2-pp-ep-coupling-root">
+  <title id="ac-09-distributed-fsdp2-pp-ep-coupling-title">Distributed Parallelism Coupling with Activation Checkpointing</title>
+  <desc id="ac-09-distributed-fsdp2-pp-ep-coupling-desc">Top panel contrasts FSDP2 outside AC (1 backward AllGather) vs AC outside FSDP2 (2 AllGathers). Bottom panel shows PP 1F1B graded AC across stages and MoE EP / TP+SP rules.</desc>
+  <defs>
+      <style>#ac-09-distributed-fsdp2-pp-ep-coupling-root { --paper: #faf9f5;
+    --paper-2: #f2efe7;
+    --ink: #1f1e1c;
+    --muted: #4e4b45;
+    --soft: #6b675e;
+    --rule: rgba(31,30,28,0.12);
+    --rule-solid: #d4cfc4;
+    --accent: #a64b2c;
+    --accent-tint: rgba(166,75,44,0.08);
+    --link: #2b4c7e;
+    --font-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+    --font-sans: 'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+    --font-mono: 'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace; }
+      #ac-09-distributed-fsdp2-pp-ep-coupling-root { color: var(--ink); font-family: var(--font-sans); }
+      #ac-09-distributed-fsdp2-pp-ep-coupling-root .diagram-container { width: 100%; overflow-x: auto; }
+      @keyframes ac-09-distributed-fsdp2-pp-ep-coupling-root-flowDash { from { stroke-dashoffset: 36; }
+    to { stroke-dashoffset: 0; } }
+      #ac-09-distributed-fsdp2-pp-ep-coupling-root .flow-anim { animation: ac-09-distributed-fsdp2-pp-ep-coupling-root-flowDash 4.5s linear infinite; }
+      @media (prefers-reduced-motion: reduce) {
+#ac-09-distributed-fsdp2-pp-ep-coupling-root .flow-anim { animation: none !important; }
+}
+      @media print {
+#ac-09-distributed-fsdp2-pp-ep-coupling-root .diagram-container { overflow-x: visible; }
+      #ac-09-distributed-fsdp2-pp-ep-coupling-root .flow-anim { animation: none !important; }
+}</style>
+    <marker id="ac-09-distributed-fsdp2-pp-ep-coupling-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+    </marker>
+    <marker id="ac-09-distributed-fsdp2-pp-ep-coupling-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+    </marker>
+    <marker id="ac-09-distributed-fsdp2-pp-ep-coupling-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="580" rx="8" fill="#faf9f5"/>
+
+  <text x="32" y="36" fill="#6b675e" font-size="9" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">DISTRIBUTED PARALLELISM COUPLING · FSDP2, PP 1F1B &amp; MOE EP</text>
+  <text x="32" y="60" fill="#1f1e1c" font-size="16" font-weight="600" font-family="'Geist', system-ui, sans-serif">FSDP2 Wrapping Order (Eliminating Double AllGather) &amp; PP Stage-Graded AC</text>
+  <line x1="32" y1="76" x2="928" y2="76" stroke="#d4cfc4" stroke-width="1"/>
+
+  <!-- TOP PANEL: FSDP2 + AC Backward Order Comparison -->
+  <rect x="32" y="92" width="896" height="224" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <text x="52" y="116" fill="#6b675e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.12em">BACKWARD PASS UNDER reshard_after_forward=True (FSDP2 + AC NESTING)</text>
+
+  <!-- Row 1: Correct Order FSDP2(AC(Block)) -->
+  <text x="52" y="156" fill="#2b4c7e" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif">Correct: AC → FSDP2</text>
+  <text x="52" y="172" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">FSDP2 outside AC</text>
+
+  <line x1="340" y1="160" x2="364" y2="160" stroke="#2b4c7e" stroke-width="1.2" marker-end="url(#ac-09-distributed-fsdp2-pp-ep-coupling-arrow-link)"/>
+  <line x1="516" y1="160" x2="540" y2="160" stroke="#2b4c7e" stroke-width="1.2" marker-end="url(#ac-09-distributed-fsdp2-pp-ep-coupling-arrow-link)"/>
+  <line x1="692" y1="160" x2="716" y2="160" stroke="#2b4c7e" stroke-width="1.2" marker-end="url(#ac-09-distributed-fsdp2-pp-ep-coupling-arrow-link)"/>
+
+  <rect x="200" y="136" width="140" height="48" rx="6" fill="#2b4c7e" fill-opacity="0.10" stroke="#2b4c7e" stroke-width="1.2"/>
+  <text x="270" y="156" fill="#2b4c7e" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">1× AllGather W</text>
+  <text x="270" y="172" fill="#4e4b45" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">FSDP pre_bwd</text>
+
+  <rect x="368" y="136" width="148" height="48" rx="6" fill="#faf9f5" stroke="#2b4c7e" stroke-width="1"/>
+  <text x="442" y="156" fill="#1f1e1c" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">AC Recompute</text>
+  <text x="442" y="172" fill="#2b4c7e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Reuses live W</text>
+
+  <rect x="544" y="136" width="148" height="48" rx="6" fill="#faf9f5" stroke="#2b4c7e" stroke-width="1"/>
+  <text x="618" y="156" fill="#1f1e1c" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Block Backward</text>
+  <text x="618" y="172" fill="#2b4c7e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Same live W</text>
+
+  <rect x="720" y="136" width="188" height="48" rx="6" fill="#faf9f5" stroke="#4e4b45" stroke-width="1"/>
+  <text x="814" y="156" fill="#1f1e1c" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Reshard + ReduceScatter</text>
+  <text x="814" y="172" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">1 AllGather total (Optimal)</text>
+
+  <!-- Row 2: Wrong Order AC(FSDP2(Block)) -->
+  <text x="52" y="252" fill="#a64b2c" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif">Wrong: FSDP2 → AC</text>
+  <text x="52" y="268" fill="#a64b2c" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">AC outside FSDP2</text>
+
+  <line x1="316" y1="256" x2="332" y2="256" stroke="#a64b2c" stroke-width="1.2" marker-end="url(#ac-09-distributed-fsdp2-pp-ep-coupling-arrow-accent)"/>
+  <line x1="448" y1="256" x2="464" y2="256" stroke="#a64b2c" stroke-width="1.2" marker-end="url(#ac-09-distributed-fsdp2-pp-ep-coupling-arrow-accent)"/>
+  <line x1="580" y1="256" x2="596" y2="256" stroke="#a64b2c" stroke-width="1.2" marker-end="url(#ac-09-distributed-fsdp2-pp-ep-coupling-arrow-accent)"/>
+  <line x1="728" y1="256" x2="744" y2="256" stroke="#a64b2c" stroke-width="1.2" marker-end="url(#ac-09-distributed-fsdp2-pp-ep-coupling-arrow-accent)"/>
+
+  <rect x="200" y="232" width="116" height="48" rx="6" fill="#a64b2c" fill-opacity="0.10" stroke="#a64b2c" stroke-width="1.2"/>
+  <text x="258" y="252" fill="#a64b2c" font-size="9" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">AllGather #1</text>
+  <text x="258" y="268" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">pre_fwd replay</text>
+
+  <rect x="336" y="232" width="112" height="48" rx="6" fill="#faf9f5" stroke="#4e4b45" stroke-width="1"/>
+  <text x="392" y="252" fill="#1f1e1c" font-size="9" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Recompute</text>
+  <text x="392" y="268" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Inside AC</text>
+
+  <rect x="468" y="232" width="112" height="48" rx="6" fill="#faf9f5" stroke="#a64b2c" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="524" y="252" fill="#a64b2c" font-size="9" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Reshard W</text>
+  <text x="524" y="268" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Drops W early</text>
+
+  <rect x="600" y="232" width="128" height="48" rx="6" fill="#a64b2c" fill-opacity="0.16" stroke="#a64b2c" stroke-width="1.2"/>
+  <text x="664" y="252" fill="#a64b2c" font-size="9" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">AllGather #2</text>
+  <text x="664" y="268" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Redundant comm</text>
+
+  <rect x="748" y="232" width="160" height="48" rx="6" fill="#faf9f5" stroke="#4e4b45" stroke-width="1"/>
+  <text x="828" y="252" fill="#1f1e1c" font-size="9" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Backward + RS</text>
+  <text x="828" y="268" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">2× weight AllGather</text>
+
+  <text x="200" y="302" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Canonical TorchTitan / FSDP2 setup order: TP → AC (NO_REENTRANT) → torch.compile → fully_shard</text>
+
+  <!-- BOTTOM PANEL: Left = PP 1F1B Stage-Asymmetric AC, Right = MoE EP Redline -->
+  <rect x="32" y="336" width="548" height="224" rx="8" fill="#faf9f5" stroke="#d4cfc4" stroke-width="1"/>
+  <text x="52" y="362" fill="#6b675e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.12em">PP 1F1B (p=4): IN-FLIGHT MICRO-BATCHES (p - r) &amp; GRADED AC</text>
+
+  <!-- 4 Stage bars showing in-flight micro-batches decreasing from 4 to 1 -->
+  <!-- Stage 0 -->
+  <text x="52" y="400" fill="#a64b2c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">Stage 0 (4× mb)</text>
+  <rect x="172" y="384" width="224" height="24" rx="4" fill="#a64b2c" fill-opacity="0.18" stroke="#a64b2c" stroke-width="1.2"/>
+  <text x="284" y="400" fill="#a64b2c" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">4 In-Flight Micro-Batches</text>
+  <text x="408" y="400" fill="#a64b2c" font-size="9" font-weight="600" font-family="'Geist', system-ui, sans-serif">Heavy AC + Offload</text>
+
+  <!-- Stage 1 -->
+  <text x="52" y="440" fill="#1f1e1c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">Stage 1 (3× mb)</text>
+  <rect x="172" y="424" width="168" height="24" rx="4" fill="#4e4b45" fill-opacity="0.14" stroke="#4e4b45" stroke-width="1"/>
+  <text x="256" y="440" fill="#1f1e1c" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">3 In-Flight</text>
+  <text x="408" y="440" fill="#4e4b45" font-size="9" font-family="'Geist', system-ui, sans-serif">Partial Block AC</text>
+
+  <!-- Stage 2 -->
+  <text x="52" y="480" fill="#1f1e1c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">Stage 2 (2× mb)</text>
+  <rect x="172" y="464" width="112" height="24" rx="4" fill="#4e4b45" fill-opacity="0.10" stroke="#4e4b45" stroke-width="1"/>
+  <text x="228" y="480" fill="#1f1e1c" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">2 In-Flight</text>
+  <text x="408" y="480" fill="#4e4b45" font-size="9" font-family="'Geist', system-ui, sans-serif">Light Selective AC</text>
+
+  <!-- Stage 3 -->
+  <text x="52" y="520" fill="#2b4c7e" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">Stage 3 (1× mb)</text>
+  <rect x="172" y="504" width="56" height="24" rx="4" fill="#2b4c7e" fill-opacity="0.12" stroke="#2b4c7e" stroke-width="1"/>
+  <text x="200" y="520" fill="#2b4c7e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">1x</text>
+  <text x="408" y="520" fill="#2b4c7e" font-size="9" font-weight="600" font-family="'Geist', system-ui, sans-serif">Min AC (LM Head)</text>
+
+  <text x="52" y="548" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Graded AC cuts Stage 3 step time, smoothing the 1F1B straggler bottleneck.</text>
+
+  <!-- Bottom Right: MoE EP Boundary Card -->
+  <rect x="600" y="336" width="328" height="224" rx="8" fill="#faf9f5" stroke="#d4cfc4" stroke-width="1"/>
+  <text x="620" y="362" fill="#6b675e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.12em">MOE EP &amp; TP+SP BOUNDARY RULES</text>
+
+  <rect x="620" y="380" width="288" height="68" rx="6" fill="#a64b2c" fill-opacity="0.06" stroke="#a64b2c" stroke-width="1"/>
+  <text x="636" y="400" fill="#a64b2c" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">EP REDLINE: NO ALL-TO-ALL REPLAY</text>
+  <text x="636" y="418" fill="#1f1e1c" font-size="9.5" font-family="'Geist', system-ui, sans-serif">Lock Top-K routing + Dispatch output;</text>
+  <text x="636" y="434" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">recompute local w13 / SwiGLU only.</text>
+
+  <rect x="620" y="464" width="288" height="76" rx="6" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <text x="636" y="484" fill="#2b4c7e" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">TP + SP MUTUAL EXCLUSION</text>
+  <text x="636" y="502" fill="#1f1e1c" font-size="9.5" font-family="'Geist', system-ui, sans-serif">SP already shards inputs to s/t:</text>
+  <text x="636" y="518" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">distribute_saved_activations=False</text>
+  <text x="636" y="532" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">ColParallel: save linear, replay gather</text>
+
+</svg>

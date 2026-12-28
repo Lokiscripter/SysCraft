@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 564" width="960" height="564" xmlns="http://www.w3.org/2000/svg"
+     role="img" aria-labelledby="ac-06-megatron-selective-without-output-title ac-06-megatron-selective-without-output-desc" id="ac-06-megatron-selective-without-output-root">
+  <title id="ac-06-megatron-selective-without-output-title">Megatron-Core Module Selective Recompute and CheckpointWithoutOutput Lifecycle</title>
+  <desc id="ac-06-megatron-selective-without-output-desc">Architecture of Megatron-Core selective recompute_modules inside an MLA+MoE layer and the four-step CheckpointWithoutOutput storage resize lifecycle.</desc>
+  <defs>
+      <style>#ac-06-megatron-selective-without-output-root { --paper: #faf9f5;
+    --paper-2: #f2efe7;
+    --ink: #1f1e1c;
+    --muted: #4e4b45;
+    --soft: #6b675e;
+    --rule: rgba(31,30,28,0.12);
+    --rule-solid: #d4cfc4;
+    --accent: #a64b2c;
+    --accent-tint: rgba(166,75,44,0.08);
+    --link: #2b4c7e;
+    --font-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+    --font-sans: 'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+    --font-mono: 'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace; }
+      #ac-06-megatron-selective-without-output-root { color: var(--ink); font-family: var(--font-sans); }
+      #ac-06-megatron-selective-without-output-root .diagram-container { width: 100%; overflow-x: auto; }
+      @keyframes ac-06-megatron-selective-without-output-root-flowDash { from { stroke-dashoffset: 36; }
+    to { stroke-dashoffset: 0; } }
+      #ac-06-megatron-selective-without-output-root .flow-anim { animation: ac-06-megatron-selective-without-output-root-flowDash 4.5s linear infinite; }
+      @media (prefers-reduced-motion: reduce) {
+#ac-06-megatron-selective-without-output-root .flow-anim { animation: none !important; }
+}
+      @media print {
+#ac-06-megatron-selective-without-output-root .diagram-container { overflow-x: visible; }
+      #ac-06-megatron-selective-without-output-root .flow-anim { animation: none !important; }
+}</style>
+    <marker id="ac-06-megatron-selective-without-output-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#4e4b45"/>
+    </marker>
+    <marker id="ac-06-megatron-selective-without-output-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#a64b2c"/>
+    </marker>
+    <marker id="ac-06-megatron-selective-without-output-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="564" rx="8" fill="#faf9f5"/>
+
+  <text x="32" y="36" fill="#6b675e" font-size="9" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">STRATEGY 3 DETAIL · MEGATRON-CORE MODULE SELECTIVE (COMMIT 30968f9b)</text>
+  <text x="32" y="60" fill="#1f1e1c" font-size="16" font-weight="600" font-family="'Geist', system-ui, sans-serif">Selective recompute_modules &amp; CheckpointWithoutOutput Storage Resize Flow</text>
+  <line x1="32" y1="76" x2="928" y2="76" stroke="#d4cfc4" stroke-width="1"/>
+
+  <!-- TOP PANEL: MoE + MLA Layer Whitelist Split -->
+  <rect x="32" y="96" width="896" height="176" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
+  <text x="52" y="122" fill="#6b675e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.12em">SELECTIVE MODULE BOUNDARIES INSIDE ONE MLA + MOE LAYER</text>
+
+  <!-- Horizontal pipeline connectors (drawn first) -->
+  <line x1="172" y1="184" x2="196" y2="184" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#ac-06-megatron-selective-without-output-arrow)"/>
+  <line x1="324" y1="184" x2="348" y2="184" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#ac-06-megatron-selective-without-output-arrow)"/>
+  <line x1="476" y1="184" x2="500" y2="184" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#ac-06-megatron-selective-without-output-arrow)"/>
+  <line x1="628" y1="184" x2="652" y2="184" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#ac-06-megatron-selective-without-output-arrow)"/>
+  <line x1="780" y1="184" x2="804" y2="184" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#ac-06-megatron-selective-without-output-arrow)"/>
+
+  <!-- Node 1: RMSNorm (Recompute) -->
+  <rect x="52" y="148" width="120" height="72" rx="6" fill="#a64b2c" fill-opacity="0.10" stroke="#a64b2c" stroke-width="1.2"/>
+  <text x="112" y="168" fill="#a64b2c" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">RECOMPUTE</text>
+  <text x="112" y="186" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">layernorm</text>
+  <text x="112" y="204" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">RMSNorm ×2</text>
+
+  <!-- Node 2: MLA Up-Proj (Recompute) -->
+  <rect x="200" y="148" width="124" height="72" rx="6" fill="#a64b2c" fill-opacity="0.10" stroke="#a64b2c" stroke-width="1.2"/>
+  <text x="262" y="168" fill="#a64b2c" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">RECOMPUTE</text>
+  <text x="262" y="186" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">mla_up_proj</text>
+  <text x="262" y="204" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Keep c_KV/c_Q</text>
+
+  <!-- Node 3: FlashAttn + WO (Keep) -->
+  <rect x="352" y="148" width="124" height="72" rx="6" fill="#faf9f5" stroke="#2b4c7e" stroke-width="1"/>
+  <text x="414" y="168" fill="#2b4c7e" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">KEEP OUTPUT</text>
+  <text x="414" y="186" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">FlashAttn+WO</text>
+  <text x="414" y="204" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">SRAM-fused</text>
+
+  <!-- Node 4: EP Dispatch (Keep) -->
+  <rect x="504" y="148" width="124" height="72" rx="6" fill="#faf9f5" stroke="#1f1e1c" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="566" y="168" fill="#1f1e1c" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">PROTECT COMM</text>
+  <text x="566" y="186" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">EP All-to-All</text>
+  <text x="566" y="204" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">No replay</text>
+
+  <!-- Node 5: MoE SwiGLU (Recompute) -->
+  <rect x="656" y="148" width="124" height="72" rx="6" fill="#a64b2c" fill-opacity="0.10" stroke="#a64b2c" stroke-width="1.2"/>
+  <text x="718" y="168" fill="#a64b2c" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">RECOMPUTE</text>
+  <text x="718" y="186" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">moe_act</text>
+  <text x="718" y="204" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">SwiGLU output</text>
+
+  <!-- Node 6: MoE w2 + Combine (Keep) -->
+  <rect x="808" y="148" width="100" height="72" rx="6" fill="#faf9f5" stroke="#2b4c7e" stroke-width="1"/>
+  <text x="858" y="168" fill="#2b4c7e" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">KEEP</text>
+  <text x="858" y="186" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">w2 + Comb</text>
+  <text x="858" y="204" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Save GEMM</text>
+
+  <text x="52" y="252" fill="#4e4b45" font-size="9.5" font-family="'Geist', system-ui, sans-serif">DeepSeek-V3 Sec 3.4 &amp; Megatron-Core recipe: drop high-byte/low-FLOP Norm, MLA up-proj, and SwiGLU; keep GEMMs &amp; EP comm.</text>
+
+  <!-- BOTTOM PANEL: CheckpointWithoutOutput 4-Step Storage Lifecycle -->
+  <rect x="32" y="292" width="896" height="252" rx="8" fill="#faf9f5" stroke="#d4cfc4" stroke-width="1"/>
+  <text x="52" y="318" fill="#6b675e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.12em">WHY THIN MODULES NEED CheckpointWithoutOutput (STORAGE RESIZE LIFECYCLE)</text>
+
+  <!-- Arrows between 4 lifecycle stages -->
+  <line x1="252" y1="400" x2="276" y2="400" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#ac-06-megatron-selective-without-output-arrow)"/>
+  <line x1="472" y1="400" x2="496" y2="400" stroke="#a64b2c" stroke-width="1.4" stroke-dasharray="5,3" class="flow-anim" marker-end="url(#ac-06-megatron-selective-without-output-arrow-accent)"/>
+  <line x1="692" y1="400" x2="716" y2="400" stroke="#2b4c7e" stroke-width="1.2" marker-end="url(#ac-06-megatron-selective-without-output-arrow-link)"/>
+
+  <!-- Stage 1 -->
+  <rect x="52" y="344" width="200" height="112" rx="6" fill="#faf9f5" stroke="#4e4b45" stroke-width="1"/>
+  <text x="68" y="364" fill="#6b675e" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">1. FWD: RUN THIN OP</text>
+  <text x="68" y="384" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif">out = ckpt.checkpoint(act)</text>
+  <text x="68" y="404" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">Feeds downstream w_down</text>
+  <rect x="68" y="420" width="168" height="24" rx="3" fill="#2b4c7e" fill-opacity="0.12"/>
+  <text x="152" y="436" fill="#2b4c7e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">HBM: out = 2·s·b·d_ff</text>
+
+  <!-- Stage 2 (Focal: resize_(0)) -->
+  <rect x="280" y="344" width="192" height="112" rx="6" fill="#a64b2c" fill-opacity="0.08" stroke="#a64b2c" stroke-width="1.2"/>
+  <text x="296" y="364" fill="#a64b2c" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">2. DISCARD OUTPUT</text>
+  <text x="296" y="384" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif">storage.resize_(0)</text>
+  <text x="296" y="404" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">Register hook on next_out</text>
+  <rect x="296" y="420" width="160" height="24" rx="3" fill="#a64b2c" fill-opacity="0.14"/>
+  <text x="376" y="436" fill="#a64b2c" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">HBM: 0 B (shell only)</text>
+
+  <!-- Stage 3 -->
+  <rect x="500" y="344" width="192" height="112" rx="6" fill="#faf9f5" stroke="#a64b2c" stroke-width="1"/>
+  <text x="516" y="364" fill="#a64b2c" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">3. PRE-BWD HOOK FIRES</text>
+  <text x="516" y="384" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif">Resize &amp; Refill In-Place</text>
+  <text x="516" y="404" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">Re-run act(gate, up)</text>
+  <rect x="516" y="420" width="160" height="24" rx="3" fill="#1f1e1c" fill-opacity="0.06"/>
+  <text x="596" y="436" fill="#1f1e1c" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">storage.resize_(nbytes)</text>
+
+  <!-- Stage 4 -->
+  <rect x="720" y="344" width="188" height="112" rx="6" fill="#faf9f5" stroke="#2b4c7e" stroke-width="1"/>
+  <text x="736" y="364" fill="#2b4c7e" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">4. DOWNSTREAM BWD</text>
+  <text x="736" y="384" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif">w_down Backward Reads</text>
+  <text x="736" y="404" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">Exact out tensor restored</text>
+  <rect x="736" y="420" width="156" height="24" rx="3" fill="#2b4c7e" fill-opacity="0.10"/>
+  <text x="814" y="436" fill="#2b4c7e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Compute dW2 &amp; Free</text>
+
+  <!-- Bottom note -->
+  <rect x="52" y="476" width="856" height="48" rx="6" fill="#f2efe7" stroke="#d4cfc4" stroke-width="0.8"/>
+  <text x="68" y="497" fill="#1f1e1c" font-size="10" font-weight="600" font-family="'Geist', system-ui, sans-serif">Why standard checkpoint() fails on single-op modules:</text>
+  <text x="68" y="514" fill="#4e4b45" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace">Standard checkpoint keeps the return tensor alive for downstream w_down; CheckpointWithoutOutput frees the output itself.</text>
+
+</svg>
