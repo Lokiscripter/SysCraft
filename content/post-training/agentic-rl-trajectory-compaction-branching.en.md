@@ -12,7 +12,7 @@ As the context window fills up, an agent wipes its old prefix and writes a summa
 
 > [!NOTE] Scope Across Related Posts on This Site
 > - [Harbor, Harbor Hub, and the Agentic RL Integration Ecosystem](#/post/harbor-agentic-rl-harness-ecosystem): covers container task contracts, separate verifiers, and TITO entry points; this post picks up after gateway capture to examine tree building, leaf selection, and loss computation.
-> - [Dissecting MiniMax-M4 Post-Training and RL Architecture](#/post/minimax-m4-rl-mopd-forge): covers M4's training paradigm, MOPD, and Forge V2.0; this post references only its AFlow side-call filtering and Tree-MSA for cross-system comparison.
+> - [MiniMax-M4 Post-Training and RL](#/post/minimax-m4-rl-mopd-forge): covers M4's training paradigm, MOPD, and Forge V2.0; this post references only its AFlow side-call filtering and Tree-MSA for cross-system comparison.
 > - [GRPO Algorithm Mechanics and Implementation](#/post/grpo-algorithm-mechanics): derives baseline GRPO, Schulman's $k_3$ KL estimator, and asymmetric clipping; this post focuses directly on statistical and aggregation fixes once a session expands into multiple rows.
 > - [Score Centering](#/post/score-centering-off-policy-rl-gradient) and [SGLang RadixAttention and Radix KV Cache](#/post/sglang-radix-kv-cache): analyze retokenization-induced train-inference mismatch (TIM) and inference-side radix prefix sharing, referenced directly below.
 

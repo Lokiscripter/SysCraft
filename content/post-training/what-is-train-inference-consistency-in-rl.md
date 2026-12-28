@@ -273,7 +273,7 @@ Zhang、Yingru Li 等人在 ***Beyond Precision: Training-Inference Mismatch is 
    - Thinking Machines Lab（2025-09）的 *Defeating Nondeterminism in LLM Inference* 推动了 Batch Invariance 内核落地。随后 vLLM（`VLLM_BATCH_INVARIANT=1`、Breakable CUDA Graphs、PR `#75082` 固定分段 Split-K）与 SGLang（`--enable-deterministic-inference`、`fa3`/`fa4`/`triton` Radix Cache 确定性、`--rl-on-policy-target`、SM100+ FlashInfer Batch Invariant BF16/MXFP8/MoE）将端到端开销从早期原型的 `61.5%` 降到 `25%–45%`（平均约 `34.35%`）。
    - **TBIK**（`arXiv:2511.17826`，ICML 2026）解决了跨张量并行维度归约树不一致问题（`TP=1` vs `TP=4` 偏差 `0.000000%`），其 Hopper `wgmma` 后端相对 Triton 版提速 $1.65\times\text{–}2.11\times$。
 3. **垂直自研底座与开源异步集群的并行发展**
-   - **MiniMax-M4 / Forge V2.0**（`arXiv:2612.11484` §5.4）在垂直一体化栈上实现了推理优先的算子比特级对齐：推理保留 `97.25%` 效率、训练 `87.50%`、端到端损失 `4.36%`，配合半异步快车道与 Rollout-Driven EPLB，将 P99 staleness 降低 `68%`（详见 [MiniMax-M4 后训练与 RL 体系拆解](/post/minimax-m4-rl-mopd-forge)）。
+   - **MiniMax-M4 / Forge V2.0**（`arXiv:2612.11484` §5.4）在垂直一体化栈上实现了推理优先的算子比特级对齐：推理保留 `97.25%` 效率、训练 `87.50%`、端到端损失 `4.36%`，配合半异步快车道与 Rollout-Driven EPLB，将 P99 staleness 降低 `68%`（详见 [MiniMax-M4 后训练与 RL 设计](/post/minimax-m4-rl-mopd-forge)）。
    - **InclusionAI（Ring-1T IcePop / KPop + AReaL）、ByteDance（`verl`）、RadixArk / Zhipu（`Miles` / `Slime`）、NVIDIA（`NeMo-RL`）、Alibaba（`ROLL`）与 Prime Intellect（`prime-rl`）** 将「TITO + R3 + 有界 Keep Sampling Mask + Bypass / Revised PPO-EWMA + TIS/KPop/SC + 异步 Partial Rollout」做成开源多模型集群的常用配置。
 
 ### 5.2 两类路径的成本边界与场景选型

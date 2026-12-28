@@ -1,8 +1,8 @@
 ---
-title: "When FSDP2 Meets Muon: How TorchTitan DistMuon Decouples Storage and Compute via FlexShard"
-subtitle: "From the tension between parameter sharding and matrix orthogonalization to FlexShard's three-layer abstraction, end-to-end call chain, and two-slot pipelined overlap"
+title: "Decoupling FSDP2 Sharding and Matrix Orthogonalization with DistMuon and FlexShard"
+subtitle: "How TorchTitan's FlexShard separates persistent storage sharding from temporary compute layouts using three abstractions and two-slot pipelined All-to-All overlap"
 keywords: ["Muon", "FSDP2", "TorchTitan", "FlexShard", "Distributed Optimizer"]
-summary: "FSDP2 shards parameters row-wise across GPUs to cut memory usage, yet Muon's Newton-Schulz orthogonalization depends on the full 2D matrix's singular value spectrum. Based on upstream TorchTitan source code, this article unpacks how DistMuon uses FlexShard to decouple persistent storage sharding, temporary compute layouts, and bucketed communication scheduling, tracing the full path from local momentum updates to bidirectional All-to-All overlap."
+summary: "FSDP2 shards parameters row-wise across GPUs to cut memory usage, yet Muon's Newton-Schulz orthogonalization depends on the full 2D matrix's singular value spectrum. Based on upstream TorchTitan source code, this note explains how DistMuon uses FlexShard to separate persistent storage sharding, temporary compute layouts, and bucketed communication scheduling, tracing execution from local momentum updates to bidirectional All-to-All overlap."
 sourceUpdated: "2026-12-10"
 ---
 

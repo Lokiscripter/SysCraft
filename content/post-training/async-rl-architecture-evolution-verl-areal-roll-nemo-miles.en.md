@@ -1,8 +1,8 @@
 ---
-title: "Asynchronous RL Systems Architecture Panorama: verl, AReaL, ROLL, NeMo-RL, and Miles"
-subtitle: "From straggler bubbles, colocated approximate partial-rollout asynchrony, Bypass Mode, and Missing Old Logits repair to per-framework async execution flows"
+title: "Asynchronous RL System Architectures Compared: verl, AReaL, ROLL, NeMo-RL, and Miles"
+subtitle: "Straggler bubbles, colocated partial-rollout asynchrony, Bypass Mode, Missing Old Logits repair, and execution flows across five open-source frameworks"
 keywords: ["Async RL", "verl", "Off-Policy", "GRPO", "Train-Infer Consistency"]
-summary: "Long chain-of-thought reasoning and multi-turn agentic RL create severe rollout tail latencies that stall synchronous colocated training behind a few slow trajectories. This note analyzes the progression from colocated approximate partial-rollout asynchrony to disaggregated full asynchrony, explains why multi-version trajectories require Bypass Mode and Missing Old Logits repair, and dissects verl, AReaL, ROLL, NeMo-RL, and Miles against their latest upstream implementations."
+summary: "Long chain-of-thought reasoning and multi-turn agentic RL create rollout tail latencies that stall synchronous colocated training behind a few slow trajectories. This note compares colocated partial-rollout asynchrony with disaggregated full asynchrony, explains why multi-version trajectories need Bypass Mode and Missing Old Logits repair, and examines verl, AReaL, ROLL, NeMo-RL, and Miles against upstream source code."
 sourceUpdated: "2026-12-23"
 ---
 

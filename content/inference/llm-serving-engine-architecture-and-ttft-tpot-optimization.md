@@ -1,11 +1,11 @@
 ---
-title: "LLM 推理引擎架构与 TTFT/TPOT 优化全景：从 nano-vLLM、mini-SGLang 到集群调度"
-subtitle: "以极简推理引擎源码建立端到端数据流直觉，结合 Roofline 物理边界按层级归因主流 Serving 优化的 TTFT、TPOT 与吞吐权衡"
+title: "LLM 推理引擎架构与 TTFT/TPOT 分层优化"
+subtitle: "以 nano-vLLM 与 mini-SGLang 极简源码建立执行闭环，按 Roofline 物理约束归因调度、显存、计算与集群层优化"
 date: "2026-12-23"
 updated: "2026-12-23"
 category: "inference"
 keywords: ["vLLM", "SGLang", "KV Cache", "PD 分离", "连续批处理"]
-summary: "大型开源推理引擎代码规模庞大，直接阅读容易迷失在工程封装中。本文先拆解 nano-vLLM 与 mini-SGLang 两套极简实现，厘清调度器、Paged KV 池、双流重叠调度与 CUDA Graph 的协同路径，再从 Prefill 与 Decode 的 Roofline 物理边界出发，按调度、显存、计算与集群四层系统归因各项主流优化对 TTFT、TPOT 与 Goodput 的真实作用及适用场景。"
+summary: "大型开源推理引擎代码规模庞大，直接阅读容易被工程封装遮蔽主链路。本文先对照 nano-vLLM 与 mini-SGLang 两套极简实现，说明调度器、Paged KV 池、双流重叠调度与 CUDA Graph 的协同路径，再结合 Prefill 与 Decode 的 Roofline 约束，按调度、显存、计算与集群四层归因主流优化对 TTFT、TPOT 与 Goodput 的实际影响。"
 featured: false
 ---
 

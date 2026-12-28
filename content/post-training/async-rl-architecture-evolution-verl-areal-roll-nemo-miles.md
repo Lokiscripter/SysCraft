@@ -1,11 +1,11 @@
 ---
-title: "异步 RL 系统架构演进全景：verl、AReaL、ROLL、NeMo-RL 与 Miles 深度拆解"
-subtitle: "从长尾空泡、共卡近似 Partial Rollout 异步、Bypass Mode 与 Missing Old Logits 修正出发，拆解五大开源框架的异步执行流"
+title: "异步 RL 系统架构对比：verl、AReaL、ROLL、NeMo-RL 与 Miles"
+subtitle: "分析长尾空泡、共卡 Partial Rollout、Bypass Mode 与 Missing Old Logits 修正，对照五个开源框架的异步执行流"
 date: "2026-12-23"
 updated: "2026-12-23"
 category: "post-training"
 keywords: ["Async RL", "verl", "Off-Policy", "GRPO", "训推一致性"]
-summary: "长思维链推理与多轮 Agentic RL 让 Rollout 呈现严重长尾分布，传统同步共卡架构在单条慢轨迹上产生大量 GPU 闲置空泡。本文系统梳理从共卡近似 Partial Rollout 异步到分离式全异步的演进逻辑、多版本轨迹下为何需要 Bypass Mode 及 Missing Old Logits 修正，并基于最新上游源码拆解 verl、AReaL、ROLL、NeMo-RL 与 Miles 五大开源框架。"
+summary: "长思维链推理与多轮 Agentic RL 让 Rollout 呈现明显长尾分布，传统同步共卡架构容易在少数慢轨迹上产生大量 GPU 空泡。本文对比从共卡 Partial Rollout 异步到分离式全异步的演进路径、多版本轨迹下 Bypass Mode 与 Missing Old Logits 修正的作用，并对照上游源码分析 verl、AReaL、ROLL、NeMo-RL 与 Miles 五个开源框架。"
 featured: false
 ---
 

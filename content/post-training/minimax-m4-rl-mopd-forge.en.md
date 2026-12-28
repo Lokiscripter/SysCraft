@@ -1,8 +1,8 @@
 ---
-title: "Dissecting MiniMax-M4 Post-Training and RL: Scale-Out-Then-Scale-In, MOPD Convergence, and Forge V2.0"
-subtitle: "From 28 parallel domain-expert RL tracks and MOPD distillation dynamics to MSynth/Mill task refinement and 10K-GPU cluster scheduling trade-offs"
+title: "MiniMax-M4 Post-Training and RL: Scale-Out-Then-Scale-In, MOPD Distillation, and Forge V2.0"
+subtitle: "28 parallel domain-expert RL tracks, MOPD distillation dynamics, MSynth/Mill task refinement, and 10K-GPU cluster scheduling trade-offs"
 keywords: ["MOPD", "CISPO", "Async RL", "Train-Infer Consistency", "Muon"]
-summary: "At 2.74T parameters and 1M context, MiniMax-M4 completes multi-domain RL using 21% of pre-training compute. Organized along paradigm topology, optimization numerics, task synthesis, and cluster infrastructure, this post breaks down 28-expert scale-out-then-scale-in, CISPO, FP4 and Muon stability fixes, staged-horizon MOPD, MSynth/Mill refinement, Forge V2.0 co-scheduling, and transferability boundaries for smaller clusters."
+summary: "At 2.74T parameters and 1M context, MiniMax-M4 completes multi-domain RL using 21% of pre-training compute. Organized along paradigm topology, optimization numerics, task synthesis, and cluster infrastructure, this note analyzes 28-expert scale-out-then-scale-in, CISPO, FP4 and Muon stability fixes, staged-horizon MOPD, MSynth/Mill refinement, Forge V2.0 co-scheduling, and transferability limits for smaller clusters."
 sourceUpdated: "2026-12-16"
 ---
 

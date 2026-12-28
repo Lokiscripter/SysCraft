@@ -1,8 +1,8 @@
 ---
-title: "RL Training Data Planes: Sequence Packing, NestedTensor, Ray Transport, and Multimodal Pipelines"
-subtitle: "From variable-length tensor compression and Karmarkar-Karp DP sync to decoupled TransferQueue transport and image, audio, and video RL data planes"
+title: "RL Training Data Planes and Multimodal Pipelines"
+subtitle: "Five variable-length packing layouts, Karmarkar-Karp DP sync, decoupled TransferQueue transport, and image, audio, and video RL data planes"
 keywords: ["Sequence Packing", "NestedTensor", "TransferQueue", "Ray", "Multimodal RL"]
-summary: "Long-tail rollouts and multimodal inputs shift the post-training bottleneck from GPU compute to the data plane. Grounded in main-branch code from verl, NeMo-RL, ROLL, AReaL, Miles, OpenRLHF, and VeOmni, this guide dissects five tensor packing layouts, DP-synchronized dynamic batching, decoupled Ray transport planes, and payload compression for image, audio, and video RL."
+summary: "Long-tail rollouts and multimodal inputs shift the post-training bottleneck from GPU compute to the data plane. Using main-branch code from verl, NeMo-RL, ROLL, AReaL, Miles, OpenRLHF, and VeOmni, this note compares five tensor packing layouts, DP-synchronized dynamic batching, decoupled Ray transport planes, and payload compression for image, audio, and video RL."
 sourceUpdated: "2026-12-25"
 ---
 

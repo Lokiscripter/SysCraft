@@ -9,7 +9,7 @@ summary: "标准 PreNorm 残差沿深度以固定权重 1 均匀累加各层输�
 featured: false
 ---
 
-在 Kimi K3（2.78T 总参数、104.2B 激活参数、93 层）的架构设计中，信息流沿三个正交维度展开：序列维度采用 Kimi Delta Attention（KDA）与 Gated MLA 混合注意力（KDA 分块算子细节见 [KDA 为什么能跑得像 GDN 一样快](/post/kda-chunkwise-hardware-efficiency)），宽度维度采用 Stable LatentMoE（见 [Latent MoE 结构设计与训练稳定性分析](/post/latent-moe-architecture-and-stability)），深度维度则采用 **Attention Residuals（AttnRes）** 替代标准残差累加。
+在 Kimi K3（2.78T 总参数、104.2B 激活参数、93 层）的架构设计中，信息流沿三个正交维度展开：序列维度采用 Kimi Delta Attention（KDA）与 Gated MLA 混合注意力（KDA 分块算子细节见 [Kimi Delta Attention（KDA）的逐通道门控与 Chunkwise 硬件高效实现](/post/kda-chunkwise-hardware-efficiency)），宽度维度采用 Stable LatentMoE（见 [Latent MoE 结构设计与训练稳定性分析](/post/latent-moe-architecture-and-stability)），深度维度则采用 **Attention Residuals（AttnRes）** 替代标准残差累加。
 
 本文聚焦深度维度。结合 *Attention Residuals* 技术报告（`arXiv:2603.15031`）、*Kimi K3 Technical Report*（`arXiv:2607.24653`）、官方仓库 `MoonshotAI/Attention-Residuals`（提交 `85e2231`）与 `NVIDIA/Megatron-LM`（提交 `09de1a2`）中的 Kimi K3 源码，本文依次说明标准 PreNorm 残差在深层网络中的两类瓶颈、Full AttnRes 的设计动机、Block AttnRes 的系统压缩方案，以及分布式流水线通信、两阶段推理与消融实验给出的工程边界。
 

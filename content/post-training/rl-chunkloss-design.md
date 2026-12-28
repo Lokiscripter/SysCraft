@@ -1,11 +1,11 @@
 ---
-title: "RL ChunkLoss 设计与实现：破解大词表长序列后训练的 LM Head 显存瓶颈"
-subtitle: "基于 verl 与 Megatron-Core 拆解分块前向、叶子求导取系数提前反向、Float16Module 精度边界与 CP 正交切分"
+title: "RL ChunkLoss 设计与实现：缓解大词表长序列后训练的 LM Head 显存瓶颈"
+subtitle: "基于 verl 与 Megatron-Core，说明分块前向、叶子求导取系数提前反向、Float16Module 精度边界与 CP 正交切分"
 date: "2026-12-09"
 updated: "2026-12-17"
 category: "post-training"
 keywords: ["ChunkLoss", "verl", "Megatron", "显存优化", "策略梯度"]
-summary: "在大词表与长序列强化学习训练中，尾 PP Stage 的 LM Head logits 与 FP32 log-softmax/entropy 保存张量往往成为 OOM 主因。本文基于 verl 与 Megatron-Core 架构，系统阐述作者原创设计的分块前向（Level 1）与叶子求导取系数提前反向（Level 2）的数学原理、代码实现与工程边界。"
+summary: "在大词表与长序列强化学习训练中，尾 PP Stage 的 LM Head logits 与 FP32 log-softmax/entropy 保存张量往往成为 OOM 主因。本文基于 verl 与 Megatron-Core，说明作者原创设计的分块前向（Level 1）与叶子求导取系数提前反向（Level 2）的数学推导、实现细节与适用条件。"
 featured: false
 original: true
 originalNote: "本文提出的 RL ChunkLoss 两级分块与「叶子求导取系数」提前反向方法为作者基于 verl 与 Megatron-Core 工程实践原创设计，欢迎交流、复现与引用，转载请注明出处。"

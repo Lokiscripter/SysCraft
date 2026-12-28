@@ -1,11 +1,11 @@
 ---
-title: "KDA 为什么能跑得像 GDN 一样快：逐通道门控、DPLR 特化与分块并行算子拆解"
-subtitle: "从线性注意力的记忆管理演进入手，拆解逐通道衰减的数值代价、Key 绑定化简与 WY / UT 分块矩阵化实现"
+title: "Kimi Delta Attention（KDA）的逐通道门控与 Chunkwise 硬件高效实现"
+subtitle: "分析线性注意力逐通道衰减的数值与算力瓶颈，推导 Key 绑定化简与 WY / UT 分块矩阵化算子"
 date: "2026-12-09"
 updated: "2026-12-09"
 category: "hardware-kernel"
 keywords: ["KDA", "线性注意力", "Gated DeltaNet", "Chunkwise 并行", "Tensor Core"]
-summary: "Kimi Delta Attention（KDA）引入逐通道对角遗忘门控，本身并不比标量门控的 Gated DeltaNet 更硬件友好。本文梳理线性注意力从累加记忆到门控 Delta 规则的演化脉络，推导逐通道衰减在 Chunkwise 并行中的数值与算力瓶颈，并拆解 KDA 如何借 Key 绑定与 WY/UT 变换将计算收回 Tensor Core GEMM。"
+summary: "Kimi Delta Attention（KDA）引入逐通道对角遗忘门控，本身并不比标量门控的 Gated DeltaNet 更硬件友好。本文回顾线性注意力从累加记忆到门控 Delta 规则的演化，推导逐通道衰减在 Chunkwise 并行中的数值与算力瓶颈，并说明 KDA 如何通过 Key 绑定与 WY/UT 变换将计算收回 Tensor Core GEMM。"
 featured: false
 ---
 

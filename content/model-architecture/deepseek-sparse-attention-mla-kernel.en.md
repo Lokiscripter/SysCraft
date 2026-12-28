@@ -1,8 +1,8 @@
 ---
-title: "DeepSeek Sparse Attention Explained: Why Dynamic Sparse Attention Requires MLA in MQA Mode"
-subtitle: "From HBM bandwidth and arithmetic intensity to the Lightning Indexer, shared-latent Top-k selection, four-stage sparse migration, and open-source kernels"
+title: "DeepSeek Sparse Attention (DSA) in MLA's MQA Mode: Memory Constraints and Kernels"
+subtitle: "HBM bandwidth and arithmetic intensity analysis for the Lightning Indexer, shared-latent Top-k selection, four-stage sparse migration, and open-source kernels"
 keywords: ["DSA", "MLA", "Sparse Attention", "Lightning Indexer", "FlashMLA"]
-summary: "Applying dynamic Top-k sparse attention independently per head on standard MHA causes scattered HBM gathers that saturate memory bandwidth. Starting from a Roofline memory budget, this article analyzes how DeepSeek-V3.2-Exp instantiates DeepSeek Sparse Attention (DSA) in MLA's MQA mode, covering the FP8 Lightning Indexer, two-stage KL-aligned training with gradient decoupling, and FlashMLA/DeepGEMM kernel implementations."
+summary: "Applying dynamic Top-k sparse attention independently per head on standard MHA causes scattered HBM gathers that saturate memory bandwidth. Using a Roofline memory analysis, this note explains how DeepSeek-V3.2-Exp instantiates DeepSeek Sparse Attention (DSA) in MLA's MQA mode, covering the FP8 Lightning Indexer, two-stage KL-aligned training with gradient decoupling, and FlashMLA/DeepGEMM kernels."
 sourceUpdated: "2026-12-11"
 ---
 

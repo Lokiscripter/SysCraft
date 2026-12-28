@@ -1,11 +1,11 @@
 ---
-title: "RL 训练数据面全解：序列打包、NestedTensor、Ray 跨阶段搬运与多模态流水线"
-subtitle: "从变长序列压缩与 Karmarkar-Karp 跨 DP 同步出发，拆解 TransferQueue 控数分离及图像、音频、视频多模态 RL 数据面架构"
+title: "RL 训练数据面设计与多模态流水线"
+subtitle: "对比五种变长序列打包表示、Karmarkar-Karp 跨 DP 同步、TransferQueue 控数分离及图像、音频、视频多模态传输"
 date: "2026-12-25"
 updated: "2026-12-25"
 category: "post-training"
 keywords: ["Sequence Packing", "NestedTensor", "TransferQueue", "Ray", "多模态 RL"]
-summary: "长尾响应与多模态输入把 RL 后训练瓶颈从模型算力推向数据面。本文结合 verl、NeMo-RL、ROLL、AReaL、Miles、OpenRLHF 与 VeOmni 主干源码，拆解五种张量装包表示、Dynamic Batch Size 跨 DP 同步、Ray 控数分离传输架构，以及图像/音频/视频多模态 RL 的载荷压缩与异构负载均衡解法。"
+summary: "长尾响应与多模态输入把 RL 后训练的瓶颈从算力推向数据面。本文对照 verl、NeMo-RL、ROLL、AReaL、Miles、OpenRLHF 与 VeOmni 主干源码，对比五种张量装包表示、Dynamic Batch Size 跨 DP 同步、Ray 控数分离传输机制，以及图像、音频、视频多模态 RL 的载荷压缩与负载均衡方法。"
 featured: false
 ---
 
@@ -21,7 +21,7 @@ featured: false
 
 > [!NOTE] 与站内关联文章的分工
 > - [Context Parallelism 与 Sequence Packing 下的 LogP 显存优化](/post/verl-cp-packing-logp-memory-opt)：聚焦 LM Head 之后「本地先算 `log_probs`、再跨 CP 聚合标量」及因果移位对齐；本文聚焦数据进入模型前的装包、分箱与跨阶段搬运。
-> - [异步 RL 系统架构演进全景](/post/async-rl-architecture-evolution-verl-areal-roll-nemo-miles)：覆盖五大框架的异步控制流、Partial Rollout 与 staleness 采样器；本文聚焦数据平面本身如何承载变长张量与多模态大对象。
+> - [异步 RL 系统架构对比](/post/async-rl-architecture-evolution-verl-areal-roll-nemo-miles)：覆盖五大框架的异步控制流、Partial Rollout 与 staleness 采样器；本文聚焦数据平面本身如何承载变长张量与多模态大对象。
 > - [Agentic RL 中的轨迹压缩与分叉](/post/agentic-rl-trajectory-compaction-branching) 与 [Harbor 与 Agentic RL 接入生态](/post/harbor-agentic-rl-harness-ecosystem)：覆盖 TITO 网关与前缀树训练；本文在 1.2 节简要对照平铺 1D 打包与前缀树打包的边界。
 > - [Megatron-LM Loss 计算与梯度缩放历次演进](/post/megatron-loss-scaling-evolution-and-parallel-equivalence) 与 [PyTorch H2D/D2H 异步传输与 CPU Offload 机制](/post/pytorch-async-transfer-cpu-offload-pipeline)：分别对应本文 2.3 节的变长微批梯度归一与 3.2 节的锁页 DMA / 卸载边界。
 
@@ -329,7 +329,7 @@ def plan_dp_synced_micro_batches(
 #### 4. `AReaL`（`inclusionAI/AReaL@7379e0d8e192`）、`Miles / Slime`（`693d7cb74c02` / `7acc88139631`）与 `OpenRLHF`（`69686e5d108a`）
 
 - **`AReaL`**：在分离式异步架构中，轨迹由推理服务通过本地/分布式 Replay Buffer 与分片张量协议 **`RTensor`**（`areal/infra/rpc/rtensor.py`）直接传递给训练侧，无需经过集中式 `DataProto` 拼接；如下文 4.2 节所述，`RTensor` 还原生支持跨样本分片别名复用。
-- **`Miles` / `Slime`**：基于 `DefaultDataBuffer` / `RolloutDataSourceWithBuffer` 与粘性路由组织轨迹流，共卡或同节点场景复用共享内存视图减少拷贝，分离式超大规模集群中把带宽最重的权重同步卸载到 P2P RDMA（详见 [异步 RL 系统架构演进全景](/post/async-rl-architecture-evolution-verl-areal-roll-nemo-miles) 第 3.5 节），并在多模态侧靠「单占位符回传」极小化轨迹体积。
+- **`Miles` / `Slime`**：基于 `DefaultDataBuffer` / `RolloutDataSourceWithBuffer` 与粘性路由组织轨迹流，共卡或同节点场景复用共享内存视图减少拷贝，分离式超大规模集群中把带宽最重的权重同步卸载到 P2P RDMA（详见 [异步 RL 系统架构对比](/post/async-rl-architecture-evolution-verl-areal-roll-nemo-miles) 第 3.5 节），并在多模态侧靠「单占位符回传」极小化轨迹体积。
 - **`OpenRLHF`**：`RemoteExperienceMaker`（`openrlhf/trainer/ppo_utils/experience_maker.py`）将切分好的 `Experience` 列表打包并通过 `RayActorGroup.async_run_method_batch` 分发（底层依赖 Ray `ObjectRef` 与 Plasma 共享内存），在中小规模纯文本训练中实现简洁，但当 batch 携带大型多模态张量时仍受限于 Driver 汇总与 Plasma 序列化开销。
 
 下表汇总六大开源 RL 框架在打包表示、动态组批同步、Ray 传输平面与多模态路径上的架构全景：

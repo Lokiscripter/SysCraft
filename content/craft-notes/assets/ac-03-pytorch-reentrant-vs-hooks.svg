@@ -109,7 +109,7 @@
 
   <!-- Step R4 Summary Box -->
   <rect x="496" y="488" width="404" height="60" rx="6" fill="#2b4c7e" fill-opacity="0.06" stroke="#2b4c7e" stroke-width="0.8"/>
-  <text x="512" y="510" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', system-ui, sans-serif">Production Capabilities:</text>
+  <text x="512" y="510" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', system-ui, sans-serif">Supported Features:</text>
   <text x="512" y="528" fill="#2b4c7e" font-size="9.5" font-family="'Geist Mono', ui-monospace, monospace">Supports SAC context_fn, early-stop, FSDP2, autograd.grad</text>
 
 </svg>

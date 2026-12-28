@@ -1,11 +1,11 @@
 ---
-title: "FSDP2 遇上 Muon：TorchTitan 中 DistMuon 如何借助 FlexShard 解耦存储与计算"
-subtitle: "从存储分片与矩阵正交化的冲突出发，拆解 FlexShard 的三层抽象、端到端调用链与双槽流水重叠机制"
+title: "TorchTitan 中 DistMuon 与 FlexShard 的分片解耦设计"
+subtitle: "针对 FSDP2 行分片与 Muon 矩阵正交化的冲突，分析 FlexShard 三层抽象、调用链与双向 All-to-All 流水重叠"
 date: "2026-12-10"
 updated: "2026-12-10"
 category: "pre-training"
 keywords: ["Muon", "FSDP2", "TorchTitan", "FlexShard", "分布式优化器"]
-summary: "FSDP2 将参数沿行切分到各卡以压缩显存，但 Muon 的 Newton-Schulz 正交化依赖完整二维矩阵的奇异值谱。本文结合 TorchTitan 主干源码，拆解 DistMuon 如何借助 FlexShard 解耦持久存储分片、临时计算布局与通信分桶调度，梳理从局部动量更新到双向 All-to-All 流水重叠的完整链路。"
+summary: "FSDP2 将参数沿行切分到各卡以压缩显存，但 Muon 的 Newton-Schulz 正交化依赖完整二维矩阵的奇异值谱。本文对照 TorchTitan 主干源码，说明 DistMuon 如何通过 FlexShard 分离持久存储分片、临时计算布局与通信分桶调度，并追踪从局部动量更新到双向 All-to-All 流水重叠的完整执行路径。"
 featured: false
 ---
 

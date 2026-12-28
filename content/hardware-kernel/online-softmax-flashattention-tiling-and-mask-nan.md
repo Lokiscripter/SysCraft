@@ -530,8 +530,8 @@ def safe_masked_sdpa(
 Online Softmax 与分块 SRAM 复用是现代长上下文注意力算子的公共底座，不同架构与并行系统在此之上进一步扩展了访存与通信边界：
 
 - **推理 Decode 阶段的 KV 带宽压缩**：FlashAttention 解决了训练和 Prefill 阶段的 $O(N^2)$ 中间矩阵访存，而自回归 Decode 阶段（$N_q = 1$）的瓶颈落在反复读取历史 KV Cache，详见 [DeepSeek MLA 推理机制拆解：低秩 KV 压缩、解耦 RoPE 与矩阵吸收](/post/deepseek-mla-kv-compression-weight-absorption)。
-- **动态稀疏注意力与硬件共享访存**：结合 MLA 吸收态把 Top-$k$ 离散采样压回高复用 SRAM 访存的算子设计，详见 [DeepSeek Sparse Attention 拆解：为什么动态稀疏注意力必须落在 MLA 的 MQA 模式下](/post/deepseek-sparse-attention-mla-kernel)。
-- **线性注意力的分块矩阵化**：如果去掉 Softmax、改用逐通道遗忘门控维护固定尺寸状态，如何通过 Chunkwise 并行与 WY/UT 变换把递推拉回 Tensor Core GEMM，详见 [KDA 为什么能跑得像 GDN 一样快：逐通道门控、DPLR 特化与分块并行算子拆解](/post/kda-chunkwise-hardware-efficiency)。
+- **动态稀疏注意力与硬件共享访存**：结合 MLA 吸收态把 Top-$k$ 离散采样压回高复用 SRAM 访存的算子设计，详见 [DeepSeek Sparse Attention（DSA）在 MLA 的 MQA 模式下的访存与算子设计](/post/deepseek-sparse-attention-mla-kernel)。
+- **线性注意力的分块矩阵化**：如果去掉 Softmax、改用逐通道遗忘门控维护固定尺寸状态，如何通过 Chunkwise 并行与 WY/UT 变换把递推拉回 Tensor Core GEMM，详见 [Kimi Delta Attention（KDA）的逐通道门控与 Chunkwise 硬件高效实现](/post/kda-chunkwise-hardware-efficiency)。
 - **跨卡超长上下文序列并行**：当单卡显存即便开启 FlashAttention 仍装不下百万级序列激活时，Ulysses 与 Ring Attention 如何把单卡分块算子扩展到多卡集群，详见 [集合通信的反向传播推导与 DeepSpeed-Ulysses 序列并行](/post/collective-comm-autograd-and-ulysses)。
 
 ---

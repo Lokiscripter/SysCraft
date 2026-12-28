@@ -208,7 +208,7 @@ $$
 \hat{A}_{i,t}\,\log \pi_\theta(y_{i,t} \mid x, y_{i,<t})\right]
 $$
 
-MiniMax-M4 的实践去掉了下界裁剪，只保留单侧上界 $\operatorname{sg}[\min(r_{i,t}(\theta), c)]$。相比 PPO / DAPO 在关键反思词（如 `Wait`、`However`）超过 $1 + \varepsilon$ 后直接置零梯度，CISPO 只限制权重幅度，保留梯度方向。如 [MiniMax-M4 后训练与 RL 体系拆解](/post/minimax-m4-rl-mopd-forge) 第 2.1 节所述，CISPO 的无停步特性以**低训推偏移和低权重滞后**为前提；若直接用于未对齐的高滞后异步框架，发散速度可能快于硬裁剪方法。
+MiniMax-M4 的实践去掉了下界裁剪，只保留单侧上界 $\operatorname{sg}[\min(r_{i,t}(\theta), c)]$。相比 PPO / DAPO 在关键反思词（如 `Wait`、`However`）超过 $1 + \varepsilon$ 后直接置零梯度，CISPO 只限制权重幅度，保留梯度方向。如 [MiniMax-M4 后训练与 RL 设计](/post/minimax-m4-rl-mopd-forge) 第 2.1 节所述，CISPO 的无停步特性以**低训推偏移和低权重滞后**为前提；若直接用于未对齐的高滞后异步框架，发散速度可能快于硬裁剪方法。
 
 ### 3.5 DPPO（Binary-KL / Binary-TV）：从比率空间切回概率散度空间
 
@@ -389,7 +389,7 @@ Batch-invariant 算子与逐比特对齐已从实验原型进入主流推理库�
 
 - **开源 batch-invariant 算子与推理引擎**：Thinking Machines Lab 开源了 `batch_invariant_ops`，改造了三类归约算子：RMSNorm（单核单行数据并行归约）、Matmul（固定分块、禁用动态 Split-K / Stream-K）与 Attention（固定 Split-KV 块长与确定性 KV 写入顺序）。在温度为 $0$ 时，该实现跑满 1000 次无分歧，算子耗时增加约 `~20%`。随后 **vLLM**、**SGLang** 与 **FlashInfer** 陆续合入确定性注意力与 batch-invariant 执行模式，供开源 RL 栈按需开启。
 - **DeepSeek-V4（`arXiv:2606.19348`）**：面向百万上下文与稀疏 MoE，团队在 RL Rollout 中直接采用原生 FP4 量化权重与定制 batch-invariant 算子库（覆盖混合注意力 CSA/HCA 与 MoE 路由块），实现前向 `train-infer KL = 0`。为保住训练吞吐，方案只强制前向逐比特一致，反向沿用高效代理算子，不追求逐比特量化导数。
-- **MiniMax-M4 / Forge V2.0（`arXiv:2612.11484` §5.4）**：团队将逐比特训推对齐设为 2.74T 模型默认配置，采用「保推理优先」原则。对占壁钟主体的重算子（如 `MegaMoE`），训练侧直接调用推理内核。对推理占比极低的轻量算子（如 `RMSNorm`），推理侧镜像训练实现，同时锁定 `split-k=1` GEMM 与固定归约树 TP All-Reduce。实测数据（详见 [MiniMax-M4 后训练与 RL 体系拆解](/post/minimax-m4-rl-mopd-forge) 第 5.4 节）显示，推理效率为 `97.25%`，训练效率为 `87.50%`，端到端仅损失 `4.36%` 吞吐即清零同权重数值失配。
+- **MiniMax-M4 / Forge V2.0（`arXiv:2612.11484` §5.4）**：团队将逐比特训推对齐设为 2.74T 模型默认配置，采用「保推理优先」原则。对占壁钟主体的重算子（如 `MegaMoE`），训练侧直接调用推理内核。对推理占比极低的轻量算子（如 `RMSNorm`），推理侧镜像训练实现，同时锁定 `split-k=1` GEMM 与固定归约树 TP All-Reduce。实测数据（详见 [MiniMax-M4 后训练与 RL 设计](/post/minimax-m4-rl-mopd-forge) 第 5.4 节）显示，推理效率为 `97.25%`，训练效率为 `87.50%`，端到端仅损失 `4.36%` 吞吐即清零同权重数值失配。
 
 ### 5.3 Bitwise 对齐能解决什么，解决不了什么
 

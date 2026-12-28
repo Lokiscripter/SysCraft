@@ -1,11 +1,11 @@
 ---
-title: "DeepSeek Sparse Attention 拆解：为什么动态稀疏注意力必须落在 MLA 的 MQA 模式下"
-subtitle: "从 HBM 访存带宽与算术强度出发，拆解 Lightning Indexer、共享潜向量 Top-k 选择、四阶段稀疏迁移训练与开源算子栈"
+title: "DeepSeek Sparse Attention（DSA）在 MLA 的 MQA 模式下的访存与算子设计"
+subtitle: "基于 HBM 带宽与算术强度，分析 Lightning Indexer、共享潜向量 Top-k 选择、四阶段稀疏迁移训练与开源算子"
 date: "2026-12-11"
 updated: "2026-12-11"
 category: "model-architecture"
 keywords: ["DSA", "MLA", "稀疏注意力", "Lightning Indexer", "FlashMLA"]
-summary: "动态 Top-k 稀疏注意力如果在标准 MHA 上按头独立筛选历史 token，离散访存会迅速打满 HBM 带宽。本文从 Roofline 访存账本出发，拆解 DeepSeek-V3.2-Exp 如何将 DeepSeek Sparse Attention（DSA）实例化在 MLA 的 MQA 模式下，并梳理 Lightning Indexer 的 FP8 计算细节、两阶段 KL 梯度解耦训练及 FlashMLA/DeepGEMM 开源算子落地。"
+summary: "动态 Top-k 稀疏注意力如果在标准 MHA 上按头独立筛选历史 token，离散访存会迅速打满 HBM 带宽。本文基于 Roofline 访存核算，分析 DeepSeek-V3.2-Exp 如何将 DeepSeek Sparse Attention（DSA）实例化在 MLA 的 MQA 模式下，并说明 Lightning Indexer 的 FP8 计算细节、两阶段 KL 梯度解耦训练及 FlashMLA/DeepGEMM 开源算子实现。"
 featured: false
 ---
 

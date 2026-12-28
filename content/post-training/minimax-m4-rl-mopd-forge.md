@@ -1,11 +1,11 @@
 ---
-title: "MiniMax-M4 后训练与 RL 体系拆解：先扩后收、MOPD 收敛与 Forge V2.0 工程设计"
-subtitle: "从 28 个领域专家并行强化学习与 MOPD 蒸馏动力学，到 MSynth/Mill 任务精炼和万卡集群调度权衡"
+title: "MiniMax-M4 后训练与 RL 设计：先扩后收、MOPD 蒸馏与 Forge V2.0 调度"
+subtitle: "分析 28 个领域专家并行 RL、MOPD 蒸馏动力学、MSynth/Mill 任务精炼及万卡集群调度取舍"
 date: "2026-12-16"
 updated: "2026-12-16"
 category: "post-training"
 keywords: ["MOPD", "CISPO", "Async RL", "训推一致性", "Muon"]
-summary: "MiniMax-M4 在 2.74T 参数与 1M 上下文规模下，用预训练 21% 的算力完成多领域强化学习。本文按范式拓扑、优化数值、任务合成与集群引擎四条主线，拆解 28 专家先扩后收、CISPO、FP4 与 Muon 稳态修复、MOPD 分阶段视界扩展、MSynth/Mill 自动精炼及 Forge V2.0 协同调度，并评估各模块向中小集群迁移的边界。"
+summary: "MiniMax-M4 在 2.74T 参数与 1M 上下文规模下，用预训练 21% 的算力完成多领域强化学习。本文按范式拓扑、优化数值、任务合成与集群引擎四条主线，分析 28 专家先扩后收、CISPO、FP4 与 Muon 稳态修复、MOPD 分阶段视界扩展、MSynth/Mill 自动精炼及 Forge V2.0 协同调度，并评估各模块向中小集群迁移的适用条件。"
 featured: false
 ---
 

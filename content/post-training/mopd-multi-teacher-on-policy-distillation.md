@@ -1,11 +1,11 @@
 ---
-title: "在线策略蒸馏（OPD）到多教师 MOPD：主流方法谱系、Delta OPD 与分布式系统"
-subtitle: "从标准反向 KL 策略梯度、Delta OPD（OPD²）与 ExOPD，到 MiMo-V2-Flash / GLM-5 / DeepSeek-V4 / Kimi K3 / MiniMax-M4 的多教师收口与工程拓扑"
+title: "On-Policy 蒸馏（OPD）与多教师 MOPD：算法变体、Delta OPD 与分布式打分"
+subtitle: "对比反向 KL 策略梯度、Delta OPD（OPD²）、ExOPD，以及 MiMo-V2-Flash、GLM-5、DeepSeek-V4、Kimi K3、MiniMax-M4 的多教师收口方案"
 date: "2026-12-16"
 updated: "2026-12-16"
 category: "post-training"
 keywords: ["MOPD", "On-Policy Distillation", "KL 散度", "Async RL", "训推一致性"]
-summary: "梳理大语言模型后训练中主流且已进入旗舰落地的在线策略蒸馏体系：从标准反向 KL 策略梯度与 Qwen3 强到弱蒸馏，到 MiMo-V2-Flash、GLM-5、DeepSeek-V4、Kimi K3 与 MiniMax-M4 的多教师收口（MOPD），深入拆解剥离教师底座先验的 Delta OPD（OPD²）与 ExOPD，以及 Hybrid OPD+RLVR、OPSD 与分布式打分系统设计。"
+summary: "介绍大语言模型后训练中主流的 On-Policy 蒸馏方法：涵盖标准反向 KL 策略梯度、Qwen3 强到弱蒸馏，以及 MiMo-V2-Flash、GLM-5、DeepSeek-V4、Kimi K3 与 MiniMax-M4 的多教师收口（MOPD），并分析剥离教师底座先验的 Delta OPD（OPD²）与 ExOPD、Hybrid OPD+RLVR、OPSD 及分布式打分系统设计。"
 featured: false
 ---
 
@@ -14,7 +14,7 @@ featured: false
 与此同时，随着 OPD 被推广到更广泛的强推理学生压缩与跨代迁移场景，标准 OPD「强制学生拟合教师全部分布」的局限暴露出来，催生了以 **Delta OPD（$\text{OPD}^2$）** 和 **ExOPD** 为代表的增量信号变体，以及 **Hybrid OPD + RLVR**、**上下文自蒸馏（OPSD）** 等工程组合方案。本文只聚焦已被主流旗舰模型训练采纳或具备明确工程共识的核心方法，按「标准单教师 OPD → 旗舰多教师 MOPD → Delta OPD 增量迁移 → 混合与自蒸馏变体 → 分布式系统与开源生态」的脉络展开拆解。
 
 > [!NOTE] 与站内关联文章的分工
-> 本站已在 [MiniMax-M4 后训练与 RL 体系拆解](#/post/minimax-m4-rl-mopd-forge) 中完整剖析了单个旗舰模型的端到端工程细节（包括 28 专家配置、CISPO、FP4 量化死区、Muon $\beta = 0.80$、分阶段视界扩展实测曲线以及 Forge V2.0 的 Delta-RDMA 热切换）。本文不重复该单一模型案例，而是立足**跨实验室的主流 OPD / MOPD 方法谱系、Delta OPD 数学机制与通用分布式系统设计**，并在关键机制处与 M4 及站内异步 RL 文章交叉对照。
+> 本站已在 [MiniMax-M4 后训练与 RL 设计](#/post/minimax-m4-rl-mopd-forge) 中完整剖析了单个旗舰模型的端到端工程细节（包括 28 专家配置、CISPO、FP4 量化死区、Muon $\beta = 0.80$、分阶段视界扩展实测曲线以及 Forge V2.0 的 Delta-RDMA 热切换）。本文不重复该单一模型案例，而是立足**跨实验室的主流 OPD / MOPD 方法谱系、Delta OPD 数学机制与通用分布式系统设计**，并在关键机制处与 M4 及站内异步 RL 文章交叉对照。
 
 ---
 
@@ -145,7 +145,7 @@ $$
 
 5. **MiniMax-M4（`arXiv:2612.11484` §3 & §5）**
    - **定位**：2.74T 参数、28 领域专家多轮滚动「先扩后收」体系。
-   - **关键配方**：依托严格同源 SFT 起步与全链路比特级训推一致，采用极简裁剪单采样标量优势直接代入 CISPO，主要工程设计集中在 **Muon $\beta = 0.80$ 抑制半异步动量过冲**、**32K → 64K/128K+ 分阶段视界扩展** 以及 **Forge V2.0 的 40 教师 Delta-RDMA 10 秒热切换**（详参 [MiniMax-M4 后训练与 RL 体系拆解](#/post/minimax-m4-rl-mopd-forge)）。
+   - **关键配方**：依托严格同源 SFT 起步与全链路比特级训推一致，采用极简裁剪单采样标量优势直接代入 CISPO，主要工程设计集中在 **Muon $\beta = 0.80$ 抑制半异步动量过冲**、**32K → 64K/128K+ 分阶段视界扩展** 以及 **Forge V2.0 的 40 教师 Delta-RDMA 10 秒热切换**（详参 [MiniMax-M4 后训练与 RL 设计](#/post/minimax-m4-rl-mopd-forge)）。
 
 将上述主流单教师、多教师旗舰与增量/自蒸馏方法置于同一张对照表，可以对照看出整个技术谱系的定位与取舍：
 
@@ -353,5 +353,5 @@ DeepSeek-V4 的设计值得单拎出来看：所有万亿级教师权重常态�
 10. Wenhan Ma, Jianyu Wei, Liang Zhao, Hailin Zhang, Bangjun Xiao, Lei Li, Qibin Yang, Bofei Gao, Yudong Wang, Rang Li, Jinhao Dong, Zhifang Sui, and Fuli Luo. **[MOPD: Multi-Teacher On-Policy Distillation for Capability Integration in LLM Post-Training](https://arxiv.org/abs/2606.30406)**. arXiv:2606.30406, 2026. — 在 `Qwen3-30B-A3B` 上系统消融 MOPD 对比 Mix-RL、Cascade RL、Off-Policy SFT 与 Param-Merge 的综合优势与能力保留率。
 11. Byeongho Heo, Jaehui Hwang, Sangdoo Yun, and Dongyoon Han (NAVER AI Lab). **[On-Policy Delta Distillation](https://arxiv.org/abs/2607.15161)**. arXiv:2607.15161, 2026（开源实现 [`naver-ai/opd2`](https://github.com/naver-ai/opd2)）. — 提出 Delta Signal（$\log \pi_{T_{\mathrm{post}}} - \log \pi_{T_{\mathrm{base}}}$）、期望中心化与方向一致门控构成的 $\text{OPD}^2$，在 Qwen3 双模式与 Gemma-4 上显著优于标准 OPD 与 ExOPD。
 12. Kimi Team. **[Kimi K3: Open Frontier Intelligence](https://arxiv.org/abs/2607.24653)**. arXiv:2607.24653, 2026. — 披露 2.8T-A104B 模型的 9 领域×推理强度专家 MOPD 收口公式（§4.1.3 Eq. 15）、Partial Rollout 兼容性与 MXFP4/MXFP8 一致 QAT（§4.1.4）。
-13. MiniMax. **[MiniMax-M4: Scaling Model Intelligence Under Compute Constraints](https://arxiv.org/abs/2612.11484)**. arXiv:2612.11484, 2026. — 披露 2.74T 规模 28 专家先扩后收、单标量 CISPO-MOPD、Muon $\beta = 0.80$、分阶段视界扩展与 Forge V2.0 Delta 热切换，详见本站 [MiniMax-M4 后训练与 RL 体系拆解](#/post/minimax-m4-rl-mopd-forge)。
+13. MiniMax. **[MiniMax-M4: Scaling Model Intelligence Under Compute Constraints](https://arxiv.org/abs/2612.11484)**. arXiv:2612.11484, 2026. — 披露 2.74T 规模 28 专家先扩后收、单标量 CISPO-MOPD、Muon $\beta = 0.80$、分阶段视界扩展与 Forge V2.0 Delta 热切换，详见本站 [MiniMax-M4 后训练与 RL 设计](#/post/minimax-m4-rl-mopd-forge)。
 14. 开源后训练框架代码库：[**THUDM/slime**](https://github.com/THUDM/slime/tree/main/examples/on_policy_distillation)、[**verl-project/verl-recipe**](https://github.com/verl-project/verl-recipe)、[**PrimeIntellect-ai/prime-rl**](https://github.com/PrimeIntellect-ai/prime-rl/blob/main/docs/algorithms.md)、[**thinking-machines-lab/tinker-cookbook**](https://github.com/thinking-machines-lab/tinker-cookbook/tree/main/tinker_cookbook/recipes/distillation) 与 [**naver-ai/opd2**](https://github.com/naver-ai/opd2)。 — 本文第 5.3 节开源实现核对依据。

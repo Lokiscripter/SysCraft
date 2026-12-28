@@ -1,8 +1,8 @@
 ---
-title: "From On-Policy Distillation (OPD) to Multi-Teacher MOPD: Core Methods, Delta OPD, and Distributed Systems"
-subtitle: "From reverse-KL policy gradients, Delta OPD (OPD²), and ExOPD to multi-teacher consolidation and system topologies in MiMo-V2-Flash, GLM-5, DeepSeek-V4, Kimi K3, and MiniMax-M4"
+title: "On-Policy Distillation (OPD) and Multi-Teacher MOPD: Variants, Delta OPD, and Distributed Scoring"
+subtitle: "Reverse-KL policy gradients, Delta OPD (OPD²), ExOPD, and multi-teacher consolidation topologies in MiMo-V2-Flash, GLM-5, DeepSeek-V4, Kimi K3, and MiniMax-M4"
 keywords: ["MOPD", "On-Policy Distillation", "KL Divergence", "Async RL", "Train-Infer Consistency"]
-summary: "A synthesis of mainstream on-policy distillation methods deployed in frontier LLM post-training: from standard reverse-KL policy gradients and Qwen3 strong-to-weak distillation to multi-teacher consolidation (MOPD) in MiMo-V2-Flash, GLM-5, DeepSeek-V4, Kimi K3, and MiniMax-M4, plus Delta OPD (OPD²), ExOPD, Hybrid OPD+RLVR, OPSD, and distributed scoring infrastructure."
+summary: "Covers mainstream on-policy distillation methods in LLM post-training: reverse-KL policy gradients, Qwen3 strong-to-weak distillation, multi-teacher consolidation (MOPD) in MiMo-V2-Flash, GLM-5, DeepSeek-V4, Kimi K3, and MiniMax-M4, plus Delta OPD (OPD²), ExOPD, Hybrid OPD+RLVR, OPSD, and distributed scoring infrastructure."
 sourceUpdated: "2026-12-16"
 ---
 

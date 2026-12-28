@@ -1,8 +1,8 @@
 ---
-title: "Why KDA Runs as Fast as GDN: Channel-Wise Gating, DPLR Specialization, and Chunkwise Parallel Kernel Analysis"
-subtitle: "Tracing linear attention's memory management evolution, the numerical cost of channel-wise decay, Key-bound simplification, and WY / UT chunkwise matrixization"
+title: "Hardware-Efficient Kimi Delta Attention (KDA) with Channel-Wise Gating and Chunkwise Kernels"
+subtitle: "Linear attention memory evolution, the numerical cost of channel-wise decay, Key-bound simplification, and WY / UT chunkwise matrixization"
 keywords: ["KDA", "Linear Attention", "Gated DeltaNet", "Chunkwise Parallelism", "Tensor Core"]
-summary: "Kimi Delta Attention (KDA) introduces channel-wise diagonal forget gating, which is inherently less hardware-friendly than scalar-gated Gated DeltaNet. This post traces linear attention from additive memory to the gated Delta rule, derives the numerical and compute bottlenecks of channel-wise decay under chunkwise parallelism, and breaks down how KDA uses Key binding and WY/UT transforms to pull the math back into Tensor Core GEMMs."
+summary: "Kimi Delta Attention (KDA) introduces channel-wise diagonal forget gating, which is less hardware-friendly than scalar-gated Gated DeltaNet by itself. This note traces linear attention from additive memory to the gated Delta rule, derives the numerical and compute bottlenecks of channel-wise decay under chunkwise parallelism, and explains how KDA uses Key binding and WY/UT transforms to recover Tensor Core GEMMs."
 sourceUpdated: "2026-12-09"
 ---
 

@@ -102,7 +102,7 @@
   <text x="828" y="252" fill="#1f1e1c" font-size="9" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Backward + RS</text>
   <text x="828" y="268" fill="#a64b2c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">2× weight AllGather</text>
 
-  <text x="200" y="302" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Canonical TorchTitan / FSDP2 setup order: TP → AC (NO_REENTRANT) → torch.compile → fully_shard</text>
+  <text x="200" y="302" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Standard TorchTitan / FSDP2 setup order: TP → AC (NO_REENTRANT) → torch.compile → fully_shard</text>
 
   <!-- BOTTOM PANEL: Left = PP 1F1B Stage-Asymmetric AC, Right = MoE EP Redline -->
   <rect x="32" y="336" width="548" height="224" rx="8" fill="#faf9f5" stroke="#d4cfc4" stroke-width="1"/>
@@ -140,7 +140,7 @@
   <text x="620" y="362" fill="#6b675e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.12em">MOE EP &amp; TP+SP BOUNDARY RULES</text>
 
   <rect x="620" y="380" width="288" height="68" rx="6" fill="#a64b2c" fill-opacity="0.06" stroke="#a64b2c" stroke-width="1"/>
-  <text x="636" y="400" fill="#a64b2c" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">EP REDLINE: NO ALL-TO-ALL REPLAY</text>
+  <text x="636" y="400" fill="#a64b2c" font-size="9.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">EP RULE: DO NOT REPLAY ALL-TO-ALL</text>
   <text x="636" y="418" fill="#1f1e1c" font-size="9.5" font-family="'Geist', system-ui, sans-serif">Lock Top-K routing + Dispatch output;</text>
   <text x="636" y="434" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">recompute local w13 / SwiGLU only.</text>
 

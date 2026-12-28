@@ -1,8 +1,8 @@
 ---
-title: "LLM Serving Engine Architecture and TTFT/TPOT Optimization: From nano-vLLM and mini-SGLang to Cluster Scheduling"
-subtitle: "Building end-to-end execution intuition from minimalist engines, then attributing mainstream serving optimizations to TTFT, TPOT, and goodput across the Roofline and serving stack"
+title: "LLM Serving Engine Architecture and Layered TTFT/TPOT Optimization"
+subtitle: "Tracing the core execution loop in nano-vLLM and mini-SGLang, then mapping scheduling, memory, compute, and cluster optimizations to TTFT, TPOT, and goodput"
 keywords: ["vLLM", "SGLang", "KV Cache", "Prefill-Decode Disaggregation", "Continuous Batching"]
-summary: "Large open-source inference engines span hundreds of thousands of lines, making their core execution loop hard to trace directly. This guide starts with two minimalist engines—nano-vLLM and mini-SGLang—to dissect scheduling, paged KV pools, dual-stream overlap scheduling, and CUDA Graph replay, then maps every mainstream serving optimization across scheduling, memory, compute, and cluster layers onto explicit TTFT, TPOT, and goodput trade-offs."
+summary: "Large open-source inference engines span hundreds of thousands of lines, making their core execution loop hard to trace directly. This note uses two minimalist engines—nano-vLLM and mini-SGLang—to explain scheduling, paged KV pools, dual-stream overlap scheduling, and CUDA Graph replay, then maps mainstream serving optimizations across scheduling, memory, compute, and cluster layers onto TTFT, TPOT, and goodput trade-offs."
 sourceUpdated: "2026-12-23"
 ---
 

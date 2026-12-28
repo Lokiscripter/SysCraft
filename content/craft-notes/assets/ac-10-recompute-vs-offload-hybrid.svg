@@ -2,7 +2,7 @@
 <svg viewBox="0 0 960 564" width="960" height="564" xmlns="http://www.w3.org/2000/svg"
      role="img" aria-labelledby="ac-10-recompute-vs-offload-hybrid-title ac-10-recompute-vs-offload-hybrid-desc" id="ac-10-recompute-vs-offload-hybrid-root">
   <title id="ac-10-recompute-vs-offload-hybrid-title">Quantitative Recompute vs CPU Offload and NPU Swap Decision Flow</title>
-  <desc id="ac-10-recompute-vs-offload-hybrid-desc">Decision gate comparing recompute compute latency vs exposed offload transfer latency, followed by a three-tier hybrid memory optimization pipeline.</desc>
+  <desc id="ac-10-recompute-vs-offload-hybrid-desc">Decision gate comparing recompute compute latency vs exposed offload transfer latency, followed by a layered recompute and offload pipeline.</desc>
   <defs>
       <style>#ac-10-recompute-vs-offload-hybrid-root { --paper: #faf9f5;
     --paper-2: #f2efe7;
@@ -84,8 +84,8 @@
         </defs>
   <rect x="0" y="0" width="960" height="564" rx="8" fill="#faf9f5"/>
 
-  <text x="32" y="36" fill="#6b675e" font-size="9" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">MEMORY OPTIMIZATION CO-DESIGN · RECOMPUTE VS. OFFLOAD / SWAP</text>
-  <text x="32" y="60" fill="#1f1e1c" font-size="16" font-weight="600" font-family="'Geist', system-ui, sans-serif">Quantitative Selection Gate &amp; Three-Tier Hybrid Memory Pipeline</text>
+  <text x="32" y="36" fill="#6b675e" font-size="9" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">RECOMPUTE VS. ASYNC OFFLOAD / SWAP SELECTION</text>
+  <text x="32" y="60" fill="#1f1e1c" font-size="16" font-weight="600" font-family="'Geist', system-ui, sans-serif">Quantitative Selection Gate &amp; Layered Recompute + Offload Pipeline</text>
   <line x1="32" y1="76" x2="928" y2="76" stroke="#d4cfc4" stroke-width="1"/>
 
   <!-- TOP PANEL: Quantitative Decision Flow (y=92..312) -->
@@ -126,36 +126,36 @@
   <text x="652" y="256" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', system-ui, sans-serif">Attn Out, Heavy GEMMs, Block Input</text>
   <text x="652" y="274" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, monospace">Zero extra FLOPs; Gen5 / MindSpeed Swap</text>
 
-  <!-- BOTTOM PANEL: 3-Tier Hybrid Defense Pipeline (y=336..544) -->
+  <!-- BOTTOM PANEL: Layered Recompute + Offload Pipeline (y=336..544) -->
   <rect x="32" y="336" width="896" height="208" rx="8" fill="#faf9f5" stroke="#d4cfc4" stroke-width="1"/>
-  <text x="52" y="362" fill="#6b675e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.12em">THREE-TIER HYBRID MEMORY PIPELINE FOR LONG-CONTEXT / MOE TRAINING</text>
+  <text x="52" y="362" fill="#6b675e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.12em">LAYERED RECOMPUTE + OFFLOAD PIPELINE FOR LONG-CONTEXT / MOE TRAINING</text>
 
-  <!-- Horizontal arrows between 3 tiers -->
+  <!-- Horizontal arrows between 3 layers -->
   <line x1="316" y1="452" x2="348" y2="452" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#ac-10-recompute-vs-offload-hybrid-arrow)"/>
   <line x1="612" y1="452" x2="644" y2="452" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#ac-10-recompute-vs-offload-hybrid-arrow)"/>
 
-  <!-- Tier 1 -->
+  <!-- Layer 1 -->
   <rect x="52" y="384" width="264" height="136" rx="6" fill="#a64b2c" fill-opacity="0.06" stroke="#a64b2c" stroke-width="1.2"/>
-  <text x="68" y="406" fill="#a64b2c" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">TIER 1 · ALWAYS-ON FOUNDATION</text>
+  <text x="68" y="406" fill="#a64b2c" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">LAYER 1 · DEFAULT (CHEAP-OP SAC)</text>
   <text x="68" y="426" fill="#1f1e1c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif">FlashAttn + Cheap-Op SAC</text>
   <text x="68" y="448" fill="#4e4b45" font-size="9.5" font-family="'Geist', system-ui, sans-serif">Eliminate O(s²) + Norm / SwiGLU /</text>
   <text x="68" y="464" fill="#4e4b45" font-size="9.5" font-family="'Geist', system-ui, sans-serif">MLA up-proj (~5% compute cost).</text>
   <text x="68" y="496" fill="#a64b2c" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">Target: 50-70% activation drop</text>
 
-  <!-- Tier 2 -->
+  <!-- Layer 2 -->
   <rect x="352" y="384" width="260" height="136" rx="6" fill="#2b4c7e" fill-opacity="0.06" stroke="#2b4c7e" stroke-width="1"/>
-  <text x="368" y="406" fill="#2b4c7e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">TIER 2 · FREE-BW OVERLAP</text>
+  <text x="368" y="406" fill="#2b4c7e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">LAYER 2 · BW-HIDDEN OVERLAP</text>
   <text x="368" y="426" fill="#1f1e1c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif">Async Offload / NPU Swap</text>
   <text x="368" y="448" fill="#4e4b45" font-size="9.5" font-family="'Geist', system-ui, sans-serif">Offload retained GEMM/Attn outputs</text>
   <text x="368" y="464" fill="#4e4b45" font-size="9.5" font-family="'Geist', system-ui, sans-serif">via dual stream + NUMA pinning.</text>
-  <text x="368" y="496" fill="#2b4c7e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">Guard: B_act ≤ BW_D2H · T_fwd</text>
+  <text x="368" y="496" fill="#2b4c7e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">Check: B_act ≤ BW_D2H · T_fwd</text>
 
-  <!-- Tier 3 -->
+  <!-- Layer 3 -->
   <rect x="648" y="384" width="260" height="136" rx="6" fill="#f2efe7" stroke="#4e4b45" stroke-width="1"/>
-  <text x="664" y="406" fill="#4e4b45" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">TIER 3 · EXTREME CONTEXT (64K+)</text>
+  <text x="664" y="406" fill="#4e4b45" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">LAYER 3 · EXTREME CONTEXT (64K+)</text>
   <text x="664" y="426" fill="#1f1e1c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif">Full AC + Input Offload / FP8</text>
   <text x="664" y="448" fill="#4e4b45" font-size="9.5" font-family="'Geist', system-ui, sans-serif">Combine Full/Partial AC with</text>
   <text x="664" y="464" fill="#4e4b45" font-size="9.5" font-family="'Geist', system-ui, sans-serif">offload_block_input or FP8 storage.</text>
-  <text x="664" y="496" fill="#6b675e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">Guard: respect_saved_tensors_hooks</text>
+  <text x="664" y="496" fill="#6b675e" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">Check: respect_saved_tensors_hooks</text>
 
 </svg>

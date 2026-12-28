@@ -1,11 +1,11 @@
 ---
-title: "Harbor、Harbor Hub 与 Agentic RL 接入生态：环境契约、TITO 网关与主流框架拆解"
-subtitle: "从零依赖容器 Task 规范与分离式 Verifier 沙箱出发，拆解 verl、NeMo RL、Miles、slime 与 MiniMax-M4 的接入拓扑与工程暗礁"
+title: "Harbor 与 Agentic RL 环境接入：任务契约、TITO 网关与框架适配"
+subtitle: "对照零依赖容器 Task 规范、分离式 Verifier 沙箱，以及 verl、NeMo RL、Miles、slime 与 MiniMax-M4 的接入拓扑与常见问题"
 date: "2026-12-16"
 updated: "2026-12-16"
 category: "post-training"
 keywords: ["Harbor", "Agentic RL", "verl", "Async RL", "训推一致性"]
-summary: "本文拆解 Harbor 与 Harbor Hub 的零依赖任务契约、分离式 Verifier、ATIF 与 Relay 机制，并横向对比 verl、NeMo RL、Miles、slime 与 MiniMax-M4 等框架的接入拓扑、TITO 捕获方案及五类工程暗礁。"
+summary: "本文说明 Harbor 与 Harbor Hub 的零依赖任务契约、分离式 Verifier、ATIF 与 Relay 机制，并横向对比 verl、NeMo RL、Miles、slime 与 MiniMax-M4 的接入拓扑、TITO 捕获方案及五类常见集成故障。"
 featured: false
 ---
 
@@ -15,7 +15,7 @@ featured: false
 
 > [!NOTE] 与站内关联文章的分工
 > 本站后训练专题已有多篇底层专题与本文互补：
-> - [MiniMax-M4 后训练与 RL 体系拆解](#/post/minimax-m4-rl-mopd-forge) 已完整拆解 MSynth/Mill 四阶段精炼与 Forge V2.0 调度内核，本文不再重复内部流程，仅聚焦 M4 如何将 Harbor 作为声明式 Task 契约和 Oracle 校验门禁并替换其运行时编排器。
+> - [MiniMax-M4 后训练与 RL 设计](#/post/minimax-m4-rl-mopd-forge) 已完整拆解 MSynth/Mill 四阶段精炼与 Forge V2.0 调度内核，本文不再重复内部流程，仅聚焦 M4 如何将 Harbor 作为声明式 Task 契约和 Oracle 校验门禁并替换其运行时编排器。
 > - [MoE 强化学习中的 Routing Replay（R2 / R3）](#/post/moe-rl-routing-replay-r2-r3) 与 [Score Centering](#/post/score-centering-off-policy-rl-gradient) 负责异步与低精度下的训推数值对齐；[SGLang RadixAttention 与 Radix KV Cache](#/post/sglang-radix-kv-cache) 拆解多轮共享前缀缓存机制；[在线策略蒸馏（OPD）到多教师 MOPD](#/post/mopd-multi-teacher-on-policy-distillation) 覆盖多领域 RL 专家的收口蒸馏。本文在讨论 TITO 捕获、KV 抖动与 TIM 叠乘时直接引用上述结论。
 
 ---
@@ -404,7 +404,7 @@ Miles 团队在 8–32 张 MI355X 上用 `Qwen3-30B-A3B` 跑满 384 路并发 SW
 
 ### 2.5 MiniMax-M4：超大规模集群如何「用 Harbor 契约，换掉 Python 编排器」
 
-本站 [MiniMax-M4 后训练与 RL 体系拆解](#/post/minimax-m4-rl-mopd-forge) 的 §4.1–§4.2 和 §5.5 已写过 MSynth 的四通道合成、Mill 的四阶段上下文隔离精炼以及 Forge V2.0 底座细节。放到 Harbor 接入拓扑里看，M4 代表**拓扑 C 在万卡集群下的落地形态**：**只采纳 Harbor 的声明式任务格式与 Oracle 校验语义，完全替换上游 Python 编排层**。
+本站 [MiniMax-M4 后训练与 RL 设计](#/post/minimax-m4-rl-mopd-forge) 的 §4.1–§4.2 和 §5.5 已写过 MSynth 的四通道合成、Mill 的四阶段上下文隔离精炼以及 Forge V2.0 底座细节。放到 Harbor 接入拓扑里看，M4 代表**拓扑 C 在万卡集群下的落地形态**：**只采纳 Harbor 的声明式任务格式与 Oracle 校验语义，完全替换上游 Python 编排层**。
 
 结合技术报告（`arXiv:2612.11484`）与 *Forge V2.0*（2026 年 12 月 4 日）披露的设计，这套分工落在三个层面上：
 

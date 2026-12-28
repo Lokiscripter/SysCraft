@@ -15,7 +15,7 @@ featured: false
 
 > [!NOTE] 与站内关联文章的分工
 > - [Harbor、Harbor Hub 与 Agentic RL 接入生态](#/post/harbor-agentic-rl-harness-ecosystem)：覆盖容器 Task 契约、分离式 Verifier 与 TITO 入口；本文承接网关捕获后的建树、选叶与损失计算。
-> - [MiniMax-M4 后训练与 RL 体系拆解](#/post/minimax-m4-rl-mopd-forge)：覆盖 M4 训练范式、MOPD 与 Forge V2.0；本文仅取其 AFlow 旁路摘要与 Tree-MSA 做横向对照。
+> - [MiniMax-M4 后训练与 RL 设计](#/post/minimax-m4-rl-mopd-forge)：覆盖 M4 训练范式、MOPD 与 Forge V2.0；本文仅取其 AFlow 旁路摘要与 Tree-MSA 做横向对照。
 > - [GRPO 算法机制与工程实现](#/post/grpo-algorithm-mechanics)：已推导基础 GRPO、Schulman $k_3$ KL 与非对称裁剪；本文直接分析单会话拆多行后的统计与聚合修正。
 > - [Score Centering](#/post/score-centering-off-policy-rl-gradient) 与 [SGLang RadixAttention 与 Radix KV Cache](#/post/sglang-radix-kv-cache)：分别讨论 retokenization 引起的训推失配（TIM）与推理侧 Radix 前缀共享，下文直接引用。
 

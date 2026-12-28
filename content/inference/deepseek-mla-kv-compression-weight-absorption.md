@@ -331,7 +331,7 @@ def mla_dual_mode_step(
 
 MLA 的吸收态 MQA-128 结构不仅解决了稠密长上下文的 Decode 带宽墙，也是 DeepSeek 后续稀疏注意力与百万上下文架构的直接前提：
 
-- **动态稀疏注意力如何复用吸收态 MLA**：在 [DeepSeek Sparse Attention 拆解：为什么动态稀疏注意力必须落在 MLA 的 MQA 模式下](/post/deepseek-sparse-attention-mla-kernel) 中，我们分析了 DeepSeek-V3.2 如何基于吸收态 MLA 的单槽共享 KV 缓存，使 128 个查询头共享同一份 Top-$k$ gather 流量，避免离散稀疏访问打满 HBM 带宽。
+- **动态稀疏注意力如何复用吸收态 MLA**：在 [DeepSeek Sparse Attention（DSA）在 MLA 的 MQA 模式下的访存与算子设计](/post/deepseek-sparse-attention-mla-kernel) 中，我们分析了 DeepSeek-V3.2 如何基于吸收态 MLA 的单槽共享 KV 缓存，使 128 个查询头共享同一份 Top-$k$ gather 流量，避免离散稀疏访问打满 HBM 带宽。
 - **从潜空间吸收走向原生共享 K=V 与百万上下文**：在 [DeepSeek-V4 混合注意力机制拆解：CSA、HCA 与百万上下文 KV Cache 压缩](/post/deepseek-v4-csa-hca-hybrid-attention) 中，可以对照 DeepSeek-V4 如何进一步去掉 $\mathbf{W}^{UK}/\mathbf{W}^{UV}$ 的展开与吸收切换，直接以原生单头 `K=V` 底座叠加序列维重叠压缩。
 - **前缀缓存命中如何与 MLA 双路径协作**：在 [SGLang RadixAttention 与 Radix KV Cache 机制拆解](/post/sglang-radix-kv-cache) 中，详细梳理了基数树如何在主机侧管理分页物理槽位与引用计数锁，正是它提供了上文 SGLang 根据命中前缀长度在吸收态 `MLA` 与 `MHA_CHUNKED_KV` 间切换的输入元数据。
 

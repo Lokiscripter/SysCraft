@@ -1,8 +1,8 @@
 ---
-title: "RL ChunkLoss Design and Implementation: Solving the LM Head Memory Bottleneck in Large-Vocabulary Long-Sequence Post-Training"
-subtitle: "Dissecting chunked forward, leaf-gradient coefficient extraction with early backward, Float16Module precision boundaries, and orthogonal CP sharding in verl and Megatron-Core"
+title: "RL ChunkLoss Design and Implementation: Reducing LM Head Memory in Long-Sequence Post-Training"
+subtitle: "Chunked forward, leaf-gradient coefficient extraction with early backward, Float16Module precision limits, and orthogonal CP sharding in verl and Megatron-Core"
 keywords: ["ChunkLoss", "verl", "Megatron", "Memory Optimization", "Policy Gradient"]
-summary: "In large-vocabulary, long-sequence RL training, LM Head logits and FP32 log-softmax/entropy saved tensors on the last pipeline stage frequently trigger OOM. Built on verl and Megatron-Core, this article details the mathematical basis, implementation, and engineering boundaries of the author's original two-level design: chunked forward (Level 1) and leaf-gradient coefficient extraction with early backward (Level 2)."
+summary: "In large-vocabulary, long-sequence RL training, LM Head logits and FP32 log-softmax/entropy saved tensors on the last pipeline stage frequently trigger OOM. Built on verl and Megatron-Core, this note presents the math, implementation, and applicability limits of the author's original two-level design: chunked forward (Level 1) and leaf-gradient coefficient extraction with early backward (Level 2)."
 sourceUpdated: "2026-12-17"
 originalNote: "The two-level RL ChunkLoss scheme and the 'leaf-gradient coefficient extraction' early backward mechanism presented in this article are original designs by the author from engineering work on verl and Megatron-Core. Feedback, reproduction, and citation are welcome with attribution."
 ---

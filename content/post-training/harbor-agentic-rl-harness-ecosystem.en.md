@@ -1,8 +1,8 @@
 ---
-title: "Harbor, Harbor Hub, and the Agentic RL Integration Ecosystem: Environment Contracts, TITO Gateways, and Major Frameworks"
-subtitle: "From zero-dependency container task specs and separate verifier sandboxes to integration topologies and production pitfalls across verl, NeMo RL, Miles, slime, and MiniMax-M4"
+title: "Harbor and Agentic RL Integration: Task Contracts, TITO Gateways, and Framework Adapters"
+subtitle: "Zero-dependency container task specs, separate verifier sandboxes, and integration topologies with common failure modes across verl, NeMo RL, Miles, slime, and MiniMax-M4"
 keywords: ["Harbor", "Agentic RL", "verl", "Async RL", "Train-Infer Consistency"]
-summary: "This post breaks down Harbor and Harbor Hub's zero-dependency task contract, separate verifiers, ATIF, and Relay architecture, and compares integration topologies, TITO capture designs, and five recurring engineering pitfalls across verl, NeMo RL, Miles, slime, and MiniMax-M4."
+summary: "Explains Harbor and Harbor Hub's zero-dependency task contract, separate verifiers, ATIF, and Relay architecture, and compares integration topologies, TITO capture designs, and five common integration failures across verl, NeMo RL, Miles, slime, and MiniMax-M4."
 sourceUpdated: "2026-12-16"
 ---
 
@@ -12,7 +12,7 @@ By late 2026, centered on **Harbor** (released in November 2025 by Stanford and 
 
 > [!NOTE] Scope Across Related Posts on This Site
 > Several deep-dive posts in the Post-Training section complement this one:
-> - [Dissecting MiniMax-M4 Post-Training and RL](#/post/minimax-m4-rl-mopd-forge) covers MSynth/Mill's four-stage refinement and Forge V2.0's scheduling kernel in full; this post focuses specifically on how M4 adopts Harbor as a declarative task contract and Oracle gate while replacing its runtime orchestrator.
+> - [MiniMax-M4 Post-Training and RL](#/post/minimax-m4-rl-mopd-forge) covers MSynth/Mill's four-stage refinement and Forge V2.0's scheduling kernel in full; this post focuses specifically on how M4 adopts Harbor as a declarative task contract and Oracle gate while replacing its runtime orchestrator.
 > - [Routing Replay (R2 / R3) in MoE RL](#/post/moe-rl-routing-replay-r2-r3) and [Score Centering](#/post/score-centering-off-policy-rl-gradient) cover asynchronous and low-precision train-inference numerical alignment; [SGLang RadixAttention and Radix KV Cache](#/post/sglang-radix-kv-cache) examines multi-turn shared prefix caching; [From On-Policy Distillation (OPD) to Multi-Teacher MOPD](#/post/mopd-multi-teacher-on-policy-distillation) covers merging multi-domain RL experts. Those results are referenced directly below when discussing TITO capture, KV thrashing, and compounding TIM.
 
 ---
@@ -401,7 +401,7 @@ Because community posts often blur `THUDM/slime` and its forks, checking Decembe
 
 ### 2.5 MiniMax-M4: Using the Harbor Contract While Replacing the Python Orchestrator at 10K-GPU Scale
 
-Sections 4.1–4.2 and 5.5 of [Dissecting MiniMax-M4 Post-Training and RL](#/post/minimax-m4-rl-mopd-forge) detail MSynth's four channels, Mill's four-stage isolated refinement, and Forge V2.0. Viewed through the Harbor topology lens, M4 exemplifies **Topology C at 10,000-GPU scale**: **adopting Harbor's declarative task spec and Oracle semantics while completely replacing the upstream Python orchestrator**.
+Sections 4.1–4.2 and 5.5 of [MiniMax-M4 Post-Training and RL](#/post/minimax-m4-rl-mopd-forge) detail MSynth's four channels, Mill's four-stage isolated refinement, and Forge V2.0. Viewed through the Harbor topology lens, M4 exemplifies **Topology C at 10,000-GPU scale**: **adopting Harbor's declarative task spec and Oracle semantics while completely replacing the upstream Python orchestrator**.
 
 Combining the technical report (`arXiv:2612.11484`) and the *Forge V2.0* blog (December 4, 2026), this split spans three layers:
 
