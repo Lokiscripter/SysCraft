@@ -35,4 +35,4 @@
    - 站点多数笔记均为作者原创撰写，但核心方法来自业界论文或框架；仅当核心方法本身为作者原创提出时在 Frontmatter 标记 `original: true`（可选 `originalNote`），界面使用英文学术极简标签 `Original Method` 并在文末自动生成原创方法说明与一键复制 BibTeX 卡片，避免误导。
 9. **Rule / Script / Skill 三层解耦与 4 个正交内容 Skill（`publish` / `visual-asset` / `review` / `translate`）**
    - 早期将规则细则与内联检查脚本散落在多个 Skill 中，导致规则变更后多处滞后（如示例模板与禁词表漂移）及 `proofread` / `content-audit` 职责重影。
-   - 统一收敛为三层：**规则层**（`content-authoring.md` 作为唯一静态规范源）、**脚本层**（`scripts/{i18n-status,content-audit,style-audit}.mjs` + `scripts/style-baseline.json` 构成 `npm run check` 确定性硬门槛，并对 6 篇历史冻结 P3 基准文章施加棘轮保护）、**Skill 层**（4 个零重叠工作流，将交互式 HTML 三协议代码模板下沉至 `syscraft-visual-asset/references/interactive-html-protocol.md` 按需加载）。
+   - 统一收敛为三层：**规则层**（`content-authoring.md` 作为唯一静态规范源）、**脚本层**（`scripts/{i18n-status,content-audit,style-audit}.mjs` + `scripts/style-baseline.json` 构成 `npm run check` 确定性硬门槛，并对历史冻结 P3 基准文章施加棘轮保护）、**Skill 层**（4 个零重叠工作流，将交互式 HTML 三协议代码模板下沉至 `syscraft-visual-asset/references/interactive-html-protocol.md` 按需加载）。

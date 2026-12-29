@@ -40,7 +40,7 @@ SysCraft/
 │   ├── i18n-status.mjs                 # 双语覆盖率、时效性、结构对齐与残留中文巡检（npm run i18n:status）
 │   ├── content-audit.mjs               # 元数据、配图/死链/孤儿资产、Mermaid 与交互式 HTML 体检（npm run content:audit）
 │   ├── style-audit.mjs                 # AI 味 0-100 量化评分、ASD-STE100 硬门禁、SVG 标签校验与事实留存校验（npm run style:audit）
-│   └── style-baseline.json             # ASD-STE100 硬门槛阈值与 6 篇历史冻结 P3 棘轮基线
+│   └── style-baseline.json             # ASD-STE100 硬门槛阈值与历史冻结 P3 棘轮基线
 ├── workers/
 │   └── views/index.mjs                 # 独立 Cloudflare Worker + D1 阅读量计数服务（/api/views*）
 ├── src/

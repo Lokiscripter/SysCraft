@@ -66,7 +66,7 @@ description: SysCraft 技术文章深度审校与全站内容体检统一入口�
    ```bash
    npm run check
    ```
-   - 仅严查本次 `git` 新增/修改文件并核验留存（对被触碰的 6 篇历史 P3 文件自动取消棘轮豁免）：
+   - 仅严查本次 `git` 新增/修改文件并核验留存（对被触碰的历史冻结 P3 文件自动取消棘轮豁免）：
      ```bash
      npm run style:audit -- --strict --changed --retention
      ```

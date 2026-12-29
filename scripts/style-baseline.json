@@ -41,10 +41,6 @@
     "content/pre-training/veomni-fsdp2-ep-devicemesh-design.md": {
       "frozenMaxScore": 29.0,
       "reason": "Frozen P3 benchmark (kept untouched by author decision; editing triggers full strict gate via --changed/--file)"
-    },
-    "content/post-training/rl-importance-ratio-grpo-variants-consistency.md": {
-      "frozenMaxScore": 24.5,
-      "reason": "Frozen P3 benchmark (kept untouched by author decision; editing triggers full strict gate via --changed/--file)"
     }
   }
 }

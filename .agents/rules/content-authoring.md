@@ -342,6 +342,6 @@ rg "^keywords:" content/
 3. **常用校验模式与事实留存保护**：
    - **单篇/中文初稿实时校准**：`npm run style:audit -- --strict --file content/<pillar>/<slug>.md`（自动联动检查配对 `.en.md` 与引用的 `./assets/*.svg`；尚未翻译时亦支持单测中文初稿）
    - **增量变更 + 事实留存校验**：`npm run style:audit -- --strict --changed --retention`（自动扫描 `git` 变更/新增文件，并在修改存量文章时比对 `HEAD` 确保 arXiv ID、URL、`./assets/`、`/post/` 链接、代码块、块级公式与不可变 Frontmatter 字段零丢失）
-   - **全站门禁与历史 6 篇 P3 棘轮**：`npm run style:audit -- --strict` 对全部非豁免文章与**所有未来新文章**强制执行上述红线；`scripts/style-baseline.json` 中登记的 6 篇冻结 P3 历史基准文章仅受评分上限棘轮保护（防止退化），但只要通过 `--changed` 或 `--file` 主动编辑其中任一篇，豁免自动失效并立即按新文章全量硬门槛验收。
+   - **全站门禁与历史冻结 P3 棘轮**：`npm run style:audit -- --strict` 对全部非豁免文章与**所有未来新文章**强制执行上述红线；`scripts/style-baseline.json` 中登记的冻结 P3 历史基准文章仅受评分上限棘轮保护（防止退化），但只要通过 `--changed` 或 `--file` 主动编辑其中任一篇，豁免自动失效并立即按新文章全量硬门槛验收。
 
 
