@@ -1,44 +1,47 @@
 ---
 title: "Context Parallelism 与 Sequence Packing 下的 LogP 显存优化：先算后聚与对齐边界"
-subtitle: "从消除 [S, V] 全词表 All-Gather 峰值出发，拆解因果移位隔离、Ulysses 与 Zigzag 双布局对齐及 verl 上游实现"
+subtitle: "消除 [S, V] 全词表 All-Gather 峰值：因果移位隔离、Ulysses 与 Zigzag 双布局对齐及 verl 上游实现"
 date: "2026-12-10"
-updated: "2026-12-10"
+updated: "2026-12-29"
 category: "post-training"
 keywords: ["Context Parallelism", "Sequence Packing", "verl", "显存优化"]
-summary: "在长上下文、大词表的强化学习训练中，若在 Context Parallelism 前向后先对完整 [S, V] logits 执行 all-gather 再计算 log_probs，会直接吞噬 CP 的显存收益。本文阐明「本地先算 logp、再聚标量」的数学等价性、量化显存与通信收益，并结合 verl 主干源码拆解因果移位隔离、Ulysses/Zigzag 双布局对齐以及与 TP、ChunkLoss 的正交叠加。"
+summary: "在长上下文、大词表的强化学习训练中，若在 Context Parallelism 前向后先对完整 [S, V] logits 执行 all-gather 再计算 log_probs，会抵消 CP 的显存收益。本文证明「本地先算 logp、再聚标量」的数学等价性，量化显存与通信降幅，并结合 verl 主干源码说明因果移位隔离、Ulysses 与 Zigzag 双布局对齐以及与 TP、ChunkLoss 的正交叠加。"
 featured: false
 ---
 
-在长思维链强化学习（PPO / [GRPO](#/post/grpo-algorithm-mechanics) 等）训练中，Actor 与 Reference 模型在每个步长都需要为整批生成序列计算逐 token 的对数概率 `log_probs`（以及可选的策略熵 `entropy`）。当上下文长度扩展到 $32\text{K}$–$128\text{K}$、词表规模达到 $128\text{K}$–$256\text{K}$ 时，训练系统通常会同时开启 **Context Parallelism（CP）** 与 **Sequence Packing（去填充打包）**，将变长样本拼成紧凑的一维序列并沿序列维切分到多张卡上。
+在长思维链强化学习训练（如 PPO 与 [GRPO](/post/grpo-algorithm-mechanics)）中，Actor 与 Reference 模型每步都要为整批生成序列计算逐 token 的 `log_probs`（对数概率）及可选的策略熵 `entropy`。上下文长度扩到 $32\text{K}$–$128\text{K}$、词表规模达到 $128\text{K}$–$256\text{K}$ 后，训练系统通常会同时开启 **Context Parallelism（CP）** 与 **Sequence Packing**。系统先把变长样本拼成无填充的一维序列，再沿序列维切分到多张 GPU 上。
 
-如果 LM Head 之后仍然沿用直观的收集顺序——先在 CP 通信组内对各卡输出做 `all_gather`，拼出完整形状 `[S, V]` 的 `logits`，再统一计算 `log_probs`——单卡在聚齐瞬间就必须同时容纳本地分片与全序列全词表 `logits`。这种写法不仅让单卡显存峰值重新回到 $\mathcal{O}(S \cdot V)$、抵消掉 CP 在序列维分摊显存的收益，还会在 CP 通信域内传输十余 GiB 的全词表浮点张量。
+如果 LM Head 之后沿用直观的收集顺序，各卡会在 CP 通信组内先执行 `all_gather` 拼出完整 `[S, V]` 形状的 `logits`，再统一计算 `log_probs`。聚齐瞬间，单卡必须同时容纳本地分片与全序列全词表 `logits`。这种做法让单卡显存峰值回到 $\mathcal{O}(S \cdot V)$，抵消 CP 在序列维分摊显存的效果，并在 CP 通信域内传输十余 GiB 的全词表浮点张量。
 
-将计算顺序反过来——**先在每个 CP rank 本地结合对齐切分好的 `label` 算完标量 `log_probs`，再对不含词表维度的标量做 `all_gather` 并还原变长样本**——可以在严格保持数值等价的前提下，将单卡 `logits` 峰值压回 $1/\text{CP}$，并把 CP 收集阶段的通信量缩减 $V$ 倍（FP32 口径下 $V = 128{,}256$ 时约 $12.8\text{ 万倍}$）。
+将顺序反过来可以消除这一峰值。每个 CP rank 先在本地用同步切分的 `label` 算完标量 `log_probs`，随后再对不含词表维度的标量执行 `all_gather` 并还原变长样本。这一改动保持严格数值等价，把单卡 `logits` 峰值压回 $1/\text{CP}$，并将 CP 收集阶段的通信量缩减 $V$ 倍。在 FP32 口径下，词表 $V = 128{,}256$ 时通信量下降约 $12.8\text{ 万倍}$。
 
 ---
 
-## 一、核心矛盾：为什么先 Gather Logits 会吞噬 CP 收益
+## 1. 核心矛盾：为什么先 Gather Logits 会抵消 CP 显存收益
 
-在启用 CP（并行度为 $\text{CP}$）与 Sequence Packing 后，一条总长度为 $S$ 的 packed 序列会被切分为 $\text{CP}$ 份，每张卡仅对长度 $S / \text{CP}$ 的本地分片执行 Transformer 层与 LM Head 投影，得到本地 `logits_local`，形状为 `[1, S/CP, V/TP]`（未开 TP 时为 `[1, S/CP, V]`）。
+开启并行度为 $\text{CP}$ 的上下文并行与 Sequence Packing 后，总长度为 $S$ 的 packed 序列被切分为 $\text{CP}$ 份。每张卡只对长度为 $S / \text{CP}$ 的本地分片执行 Transformer 层与 LM Head 投影，输出本地张量 `logits_local`。开启 TP 时其形状为 `[1, S/CP, V/TP]`，未开 TP 时为 `[1, S/CP, V]`。
 
-问题出在 LM Head 与策略损失之间的衔接方式：
+问题出在 LM Head 与策略损失之间的衔接顺序。
 
-1. **基线顺序（先 Gather Logits，再算 LogP）**：
-   - 各 CP rank 先把 `[1, S/CP, V]` 的 `logits_local` 在 CP 组内执行 `all_gather`，并在序列维拼接为完整 `[1, S, V]`；
-   - 在聚合完成、旧张量尚未释放的窗口内，单卡同时驻留 `logits_local` 与 `gathered_logits`（若实现先分配 `output_list` 再 `torch.cat`，瞬态峰值还会进一步放大）；
-   - 随后在完整 `[1, S, V]` 上调用 `log_softmax` 与目标 token 索引，最终仅保留 `[1, S]` 的标量 `log_probs`（仅几十到几百 KiB）。
-2. **优化顺序（先算本地 LogP，再 Gather 标量）**：
-   - 将同样按 CP 布局切分好的 `label_shard`（以及 `temperature`、`label_mask` 等逐 token 辅助张量）直接送入各卡本地的 `logits_processor`；
-   - 每张卡在本地完成 `log_softmax` 与目标词索引，立刻将 `[1, S/CP, V]` 降维为 `[1, S/CP]` 的标量 `log_probs_local`，词表维 $V$ 在本地消除；
-   - CP 组仅对标量 `log_probs_local` 执行 `all_gather` 拼成 `[1, S]`，最后按打包元数据 unpad 还原回各条变长样本。
+#### 基线顺序：先 Gather Logits，再算 LogP
+
+1. 各 CP rank 对形状 `[1, S/CP, V]` 的 `logits_local` 在 CP 组内执行 `all_gather`，并在序列维拼成完整 `[1, S, V]`。
+2. 聚合完成且旧张量释放之前，单卡同时驻留 `logits_local` 与 `gathered_logits`。若实现先分配 `output_list` 再执行 `torch.cat`，瞬态峰值还会进一步放大。
+3. 系统在完整 `[1, S, V]` 上执行 `log_softmax` 与目标 token 索引，最终仅保留 `[1, S]` 标量 `log_probs`，体积只有几十到几百 KiB。
+
+#### 优化顺序：本地先算 LogP，再 Gather 标量
+
+1. 调度层把按相同 CP 布局切分好的 `label_shard` 以及 `temperature`、`label_mask` 等逐 token 辅助张量送入各卡本地 `logits_processor`。
+2. 每张卡在本地执行 `log_softmax` 与目标词索引，立刻将 `[1, S/CP, V]` 降维成 `[1, S/CP]` 标量 `log_probs_local`，在通信前消去词表维 $V$。
+3. CP 组仅对标量 `log_probs_local` 执行 `all_gather` 拼成 `[1, S]`，再按打包元数据 unpad 还原为各条变长样本。
 
 ![Context Parallelism 场景下「先 Gather 全词表 Logits」与「本地先算 LogP 再 Gather 标量」的显存峰值与通信量动态对比](./assets/cp-packing-logp-comparison.gif)
 
-这两种顺序的输入完全相同，最终产出的 `log_probs` 也完全一致，区别仅在于**在跨卡通信之前还是之后消掉词表维度 $V$**。
+两种顺序接收完全相同的输入，输出完全一致的 `log_probs`。唯一区别在于**在跨卡通信之前还是之后消去词表维度 $V$**。
 
 ---
 
-## 二、数学等价性与显存、通信量化算账
+## 2. 数学等价性与显存、通信量化分析
 
 ### 2.1 逐 Token 独立性与梯度等价性
 
@@ -52,9 +55,9 @@ $$
 H_t = -\sum_{v=0}^{V-1} p_{t, v} \log p_{t, v}, \qquad p_{t, v} = \frac{\exp(Z_{t, v})}{\sum_{u=0}^{V-1} \exp(Z_{t, u})}
 $$
 
-从定义可以直接看出，无论是 $\ell_t$ 还是 $H_t$，所有归约（`max`、`sum-exp`、`gather`）都严格局限在词表维 $V$ 内部，**序列维 $S$ 上任意两个位置 $t_1 \neq t_2$ 之间不存在任何数据依赖**。
+从公式可见，计算 $\ell_t$ 与 $H_t$ 的所有归约（`max`、`sum-exp`、`gather`）都局限在词表维 $V$ 内部。**序列维 $S$ 上任意两个位置 $t_1 \neq t_2$ 之间不存在数据依赖**。
 
-记 $\mathcal{P}_{\text{CP}}$ 为任意双射的 CP 序列重排与切分映射（无论是连续切分还是 Zigzag 头尾配对切分），其逆重排与聚合映射为 $\mathcal{P}_{\text{CP}}^{-1}$。当 $Z$ 与 $y$ 经由同一映射 $\mathcal{P}_{\text{CP}}$ 同步切分到各 CP rank 时，逐 token 算子 $\Phi \in \{\operatorname{LogP}, \operatorname{Entropy}\}$ 与 $\mathcal{P}_{\text{CP}}$ 严格可交换：
+记 $\mathcal{P}_{\text{CP}}$ 为任意双射 CP 序列重排与切分映射（连续切分或 Zigzag 头尾配对切分），其逆重排与聚合映射记为 $\mathcal{P}_{\text{CP}}^{-1}$。当 $Z$ 与 $y$ 经同一映射 $\mathcal{P}_{\text{CP}}$ 同步切分到各 CP rank 时，逐 token 算子 $\Phi \in \{\operatorname{LogP}, \operatorname{Entropy}\}$ 与 $\mathcal{P}_{\text{CP}}$ 严格可交换：
 
 $$
 \mathcal{P}_{\text{CP}}^{-1}\!\Big(\Phi\big(\mathcal{P}_{\text{CP}}(Z),\, \mathcal{P}_{\text{CP}}(y)\big)\Big)
@@ -62,11 +65,11 @@ $$
 \Phi(Z,\, y)
 $$
 
-在训练态的反向传播中，设下游策略损失为 $L = f(\boldsymbol{\ell}, \boldsymbol{H})$。由于所有 CP rank 在标量 `all_gather` 后得到相同的完整 $(\boldsymbol{\ell}, \boldsymbol{H})$ 并计算出相同的标量损失 $L$，只要在 CP `all_gather` 时**仅保留当前 `cp_rank` 分片的 autograd 计算图，对其余 rank 传回的分片执行 `.detach()`**（或在自定义 `torch.autograd.Function` 的 `backward` 中仅按 `cp_rank` 切出本卡对应的 `grad_output` 片段），本卡本地 `logits_local` 收到的梯度就恰好是 $\partial L / \partial Z_{\text{local}}$，既不会丢失梯度，也不会对远端分片重复反传。
+在训练态反向传播中，设下游策略损失为 $L = f(\boldsymbol{\ell}, \boldsymbol{H})$。标量 `all_gather` 结束后，每个 CP rank 都拿到完整的 $(\boldsymbol{\ell}, \boldsymbol{H})$ 并算出相同的标量损失 $L$。因此 CP `all_gather` 只需**保留当前 `cp_rank` 分片的 autograd 计算图，并对远端 rank 传回的分片调用 `.detach()`**。也可以通过自定义 `torch.autograd.Function`，在 `backward` 中仅按 `cp_rank` 切出本卡对应的 `grad_output` 片段。这样本卡 `logits_local` 收到的梯度恰好等于 $\partial L / \partial Z_{\text{local}}$，既不丢梯度，也不会对远端分片重复反传。
 
 ### 2.2 显存峰值与通信量对比
 
-设打包后总序列长度为 $S$，词表大小为 $V$，Context Parallel 并行度为 $\text{CP}$，Tensor Parallel 并行度为 $\text{TP}$，单个元素字节数为 $b$（BF16 取 $b = 2$，FP32 取 $b = 4$）。在混合精度训练中，LM Head 产出的 BF16 `logits` 通常在进入 `log_softmax` / `vocab_parallel_cross_entropy` 前升宽为 FP32（如 Megatron-Core `Float16Module` 的输出边界），因此下表同时给出通用符号公式以及 **$S = 32{,}768$、$V = 128{,}256$、$\text{CP} = 8$、$\text{TP} = 1$** 下的 BF16 与 FP32 精确数值（$1\text{ GiB} = 2^{30}\text{ B}$，$1\text{ KiB} = 2^{10}\text{ B}$）：
+设打包后总序列长度为 $S$，词表大小为 $V$，上下文并行度为 $\text{CP}$，张量并行度为 $\text{TP}$，单元素字节数为 $b$（BF16 取 $b = 2$，FP32 取 $b = 4$）。混合精度训练中，LM Head 输出的 BF16 `logits` 通常在进入 `log_softmax` 或 `vocab_parallel_cross_entropy` 前升宽为 FP32，例如 Megatron-Core 的 `Float16Module` 输出边界。下表给出通用公式，以及 **$S = 32{,}768$、$V = 128{,}256$、$\text{CP} = 8$、$\text{TP} = 1$** 下的 BF16 与 FP32 精确数值（$1\text{ GiB} = 2^{30}\text{ B}$，$1\text{ KiB} = 2^{10}\text{ B}$）：
 
 | 指标 | 基线（先 Gather Logits） | 优化（先算 LogP 再 Gather） | 典型值：BF16（$b=2$） | 典型值：FP32（$b=4$） | 优化幅度 |
 | :--- | :--- | :--- | :---: | :---: | :---: |
@@ -77,61 +80,87 @@ $$
 | CP Ring All-Gather 单卡发送量 | $\dfrac{\text{CP}-1}{\text{CP}} S \cdot \dfrac{V}{\text{TP}} \cdot b$ | $\dfrac{\text{CP}-1}{\text{CP}} \cdot 4 S$ | `6.85 GiB` → `112 KiB` | `13.70 GiB` → `112 KiB` | 缩减 $64{,}128\times$（BF16）/ **$128{,}256\times$（$V\times$，FP32）** |
 
 > [!NOTE] 核算口径说明
-> 1. 上表中的基线峰值按「`logits_local` 与 `gathered_logits` 至少同时存活」计算下界（即 $1 + 1/\text{CP}$ 倍全量 `logits`）。如果代码采用 `output_list = [torch.empty_like(x) for _ in range(cp_size)]` 再接 `torch.cat(output_list, dim=1)`，在 `cat` 返回前还会多出一份完整 `gathered_logits` 缓冲区，峰值会升至 $(2 + 1/\text{CP}) \cdot S \cdot (V/\text{TP}) \cdot b$。
-> 2. 若开启训练态反向传播，基线路径下 `vocab_parallel_cross_entropy` 还会把整份 FP32 `exp_logits`（$4 S V / \text{TP}$）保存到反向结束；优化路径下仅保留本地分片（$4 (S/\text{CP}) (V/\text{TP})$），常驻激活同样按 $1/\text{CP}$ 等比下降。
-> 3. 开启 $\text{TP} > 1$ 时（且 LM Head 保持词表并行，不提前 `full_tensor()`），本地与全量 `logits` 的显存与通信量均同步除以 $\text{TP}$，但优化前后**比例关系保持不变**。
+> 1. 表中基线峰值按 `logits_local` 与 `gathered_logits` 同时存活的下界计算，即全量 `logits` 的 $1 + 1/\text{CP}$ 倍。如果实现先分配 `output_list = [torch.empty_like(x) for _ in range(cp_size)]` 再接 `torch.cat(output_list, dim=1)`，`cat` 返回前会额外占一份完整缓冲区，峰值升至 $(2 + 1/\text{CP}) \cdot S \cdot (V/\text{TP}) \cdot b$。
+> 2. 开启训练态反向传播时，基线路径下的 `vocab_parallel_cross_entropy` 还会把整份 FP32 `exp_logits`（$4 S V / \text{TP}$）保留到反向结束。优化路径只保留本地分片 $4 (S/\text{CP}) (V/\text{TP})$，常驻激活同样按 $1/\text{CP}$ 下降。
+> 3. 开启 $\text{TP} > 1$ 且 LM Head 保持词表并行（不提前调用 `full_tensor()`）时，本地与全量 `logits` 的显存与通信量均除以 $\text{TP}$，优化前后的比例关系保持不变。
 
 ---
 
-## 三、工程落地最易踩坑的三条边界
+## 3. 工程落地中的三条对齐边界
 
-数学上「先算后聚」只有一行交换律，但在真实的 Sequence Packing + Context Parallelism 训练链路中，只要任意一处索引或掩码错位，模型就会出现静默的 `log_probs` 偏移甚至发散。下图拆解了从变长样本打包到最终 unpad 还原的完整对齐链路。
+数学上「先算后聚」只有一行交换律。但在真实的 Sequence Packing 加 Context Parallelism 训练链路中，只要任意一处索引或掩码错位，模型就会在无报错情况下产生 `log_probs` 偏移甚至训练发散。下图展示从变长样本打包到最终 unpad 还原的完整对齐链路。
 
 ![变长 Sequence Packing 与 Context Parallelism 对齐全链路：切分前因果移位、Ulysses 连续切分与 Megatron Zigzag 切分及标量聚合还原](./assets/cp-packing-label-alignment.svg)
 
 ### 3.1 边界一：Sequence Packing 下的因果移位与双 CP 布局对齐
 
-自回归语言模型中，位置 $t$ 的 `logits` 预测的是位置 $t + 1$ 的 token，即 `label[t] = input_ids[t + 1]`。将多条变长样本拼成一维 packed 序列并叠加 CP 后，因果移位面临两层错位风险：
+自回归语言模型中，位置 $t$ 的 `logits` 预测位置 $t + 1$ 的 token，即 `label[t] = input_ids[t + 1]`。把多条变长样本拼成一维 packed 序列并叠加 CP 后，因果移位存在两类错位风险。
 
-1. **切分后移位导致的跨 CP Rank 断链**：如果先把 `input_ids` 切到各 CP rank，再在每个 rank 本地对分片执行 `torch.roll(local_ids, shifts=-1)`，那么 Rank 0 最后一个 token 的 `label` 就会回绕成 Rank 0 的第 0 个 token，而不是 Rank 1 的第 0 个 token。上游 `verl` 在融合算子接入 Ulysses SP 时就曾遇到此类缺陷（issue `#6068`），修复方式是在切分之前对全局序列完成移位，再把移位后的 `shift_labels` 同步切分给各 rank。
-2. **跨样本边界串味与两种 CP 切分格局的差异**：
-   - **Contiguous 连续切分（Ulysses SP/CP 及 Megatron `cp_layout="contiguous"`）**：全局 packed 缓冲区按顺序等分为 $\text{CP}$ 段。此时有两种边界处理习惯：
-     - **全局 `roll(-1)` + 下游 `response_mask` 屏蔽**：先对整条全局 packed 序列做 `torch.roll(input_ids_rmpad, shifts=-1, dims=1)`，再统一填充与切片。此时样本 $A$ 的最后一个 token 会暂时拿到样本 $B$ 的第 0 个 token 作为 `label`；在纯 RL 损失中，下游按 `response_mask` 或 `[-response_length - 1 : -1]` 截取回复区时天然会跳过每条样本的末尾位置，因此不影响策略梯度。但如果下游用于 SFT 全序列交叉熵或 MTP（Multi-Token Prediction）损失，则必须显式屏蔽每条样本的尾位。
-     - **逐样本取模移位（`cu_seqlens` 隔离）**：对第 $i$ 条长度为 $L_i$ 的样本，按 `(idx + 1) % L_i` 构造局部标签索引并配合 `label_mask` 将 $t = L_i - 1$ 置为无效。这样样本 $A$ 的末尾绝不会跨样本读取样本 $B$ 的首 token，同时索引仍合法落在 $[0, V-1]$ 内。
-   - **Zigzag 负载均衡切分（Megatron-Core / Ring Attention 默认布局）**：在因果注意力下，序列后半段的计算量远大于前半段。为了均衡各卡的 Attention 算力，Megatron-Core 将每条样本填充至 $2 \cdot \text{TP} \cdot \text{CP}$ 的倍数后切成 $2 \cdot \text{CP}$ 个等长小块，让 Rank $r$ 同时持有第 $r$ 块（靠前）与第 $2\text{CP} - 1 - r$ 块（靠后）。
-     - 在这种非连续布局下，同一张卡内的两段数据在原序列中**并不相邻**。如果在切分后的局部缓冲区直接做 `torch.roll(-1)`，前半块的最后一个位置会错误地拿到后半块的第一个 token，而后半块的最后一个位置会错误地拿到下一条样本的开头。
-     - 正确做法有两种等价实现：其一是**先对每条样本的原始序列完成移位（必要时先填充再移位或先移位再补零），再将 `labels` 用与 `input_ids` 完全相同的 Zigzag 索引规则切片**；其二是如 `verl` 的 `preprocess_thd_engine` 所做，先按 Zigzag 拷贝并记录每个块尾的真实后继 token（`saved_roll_dict`），执行 `torch.roll(-1)` 后再将所有块尾位置精确覆写回原序列的真实下一个 token。
+#### 切分后移位导致的跨 CP Rank 断链
+
+如果先把 `input_ids` 切到各 CP rank，再在每个 rank 本地执行 `torch.roll(local_ids, shifts=-1)`，Rank 0 最后一个 token 的 `label` 会回绕到 Rank 0 的第 0 个 token，而不是 Rank 1 的第 0 个 token。上游 `verl` 在融合算子接入 Ulysses SP 时曾遇到这一缺陷（issue `#6068`）。修复方式是在切分前先对全局序列完成移位，再把移位后的 `shift_labels` 同步切分给各 rank。
+
+#### Contiguous 连续切分的样本边界处理
+
+在 Ulysses SP/CP 以及 Megatron `cp_layout="contiguous"` 下，全局 packed 缓冲区按顺序等分为 $\text{CP}$ 段。工程上有两种常见的样本边界处理习惯。
+
+第一种是全局 `roll(-1)` 配合下游 `response_mask` 屏蔽。代码先对整条全局 packed 序列执行 `torch.roll(input_ids_rmpad, shifts=-1, dims=1)`，再统一填充与切片。此时样本 $A$ 的最后一个 token 会暂时取到样本 $B$ 的第 0 个 token 作为 `label`。在纯 RL 损失中，下游按 `response_mask` 或 `[-response_length - 1 : -1]` 截取回复区时会跳过每条样本的末尾位置，因此不影响策略梯度。但如果下游用于 SFT 全序列交叉熵或 MTP（Multi-Token Prediction）损失，必须显式屏蔽每条样本的尾位。
+
+第二种是逐样本取模移位（`cu_seqlens` 隔离）。对第 $i$ 条长度为 $L_i$ 的样本，代码按 `(idx + 1) % L_i` 构造局部标签索引，同时通过 `label_mask` 将 $t = L_i - 1$ 置为无效。这样样本 $A$ 的末尾绝不会跨样本读取样本 $B$ 的首 token，且每个标签索引都合法落在 $[0, V-1]$ 内。
+
+#### Zigzag 负载均衡切分的块尾移位
+
+因果注意力下，序列后半段的计算量远高于前半段。为了均衡各卡的 Attention 算力，Megatron-Core 与 Ring Attention 默认采用 Zigzag 布局。系统先把每条样本填充到 $2 \cdot \text{TP} \cdot \text{CP}$ 的倍数，再切成 $2 \cdot \text{CP}$ 个等长小块，让 Rank $r$ 同时持有靠前的第 $r$ 块与靠后的第 $2\text{CP} - 1 - r$ 块。
+
+在这种非连续布局下，同一张卡内的两段数据在原序列中**并不相邻**。若直接在切分后的局部缓冲区调用 `torch.roll(-1)`，前半块末尾会错误取到后半块的首个 token，后半块末尾则会取到下一条样本的开头。
+
+有两种等价的正确实现。其一是**先对每条样本的原始序列完成移位**（先填充再移位，或先移位再补零），再按与 `input_ids` 完全相同的 Zigzag 索引规则切分 `labels`。其二是采用 `verl` 的 `preprocess_thd_engine` 做法：按 Zigzag 拷贝分块时记录每个块尾的真实后继 token（`saved_roll_dict`），执行 `torch.roll(-1)` 后再把每个块尾精确覆写回原序列的真实下一个 token。
 
 ### 3.2 边界二：长度对齐填充、动态 Batch Size 与 Unpad 还原
 
-CP 组内的 `torch.distributed.all_gather` 要求所有参与 rank 的本地张量形状完全一致，因此 Packing 阶段必须引入受控的填充（Padding），并在聚合后精准剥离：
+CP 组内的 `torch.distributed.all_gather` 要求所有参与 rank 的本地张量形状完全一致。因此 Packing 阶段必须施加受控填充，并在聚合后准确剥离。
 
-1. **对齐模数因布局与量化配方而异**：
-   - FSDP + Ulysses 路径：对整条全局 packed 序列尾部补齐 `pad_size = (sp_size - total_nnz % sp_size) % sp_size`（若开启静态分桶 `pad_to_length`，需在全局 `roll` 之后、SP 切分之前先补齐到桶长，再补齐 `sp_size` 倍数）。
-   - Megatron-Core THD 路径：`contiguous` 布局按 `tp_size * cp_size` 逐样本对齐，`zigzag` 布局按 `tp_size * cp_size * 2` 逐样本对齐；如果开启了 FP8 / NVFP4 低精度训练，每条样本还需进一步对齐到 $\operatorname{lcm}(\text{quant\_align\_size}, \text{align\_size})$，总长度对齐到 `align_size * 128` 以满足 TransformerEngine 的内核约束。
-   - 当启用 Dynamic Batch Size（`use_dynamic_bsz=True`）时，打包调度器按 token 总预算（如 `max_packing_token_size * cp_size`）把样本动态分箱，使同一 micro-batch 在各 CP rank 上拿到严格等长的局部序列，避免 `all_gather` 发生 shape mismatch 或 NCCL 卡死。
-2. **辅助张量同步填充与数值安全**：
-   - `label` 的填充位应填合法词表 ID（如 `0`），防止 `gather` 或 `vocab_parallel_cross_entropy` 出现越界访存；
-   - `temperature` 的填充位**严禁填 `0`**，否则 `logits / temperature` 会产生 `inf` / `NaN` 并污染梯度。工程上应填充 `1.0`（或在除之前做 `temperature[temperature <= 0] = 1e-8` 兜底）；
-   - `label_mask` 在填充位与样本尾位统一置 `False`，将对应 `log_probs` / `entropy` 显式清零。
-3. **按原布局 Unpad 与存储连续性**：
-   - `contiguous` 布局在 `all_gather` 拼接后只需切除末尾 `pad_size` 个元素，再按 `cu_seqlens` 切回各样本；
-   - `zigzag` 布局必须对每条样本逐一从 $\text{CP}$ 个 rank 的返回切片中拆出前半块与后半块、放回各自原始区间，再截断到未填充的原始长度 `seq_len`；
-   - 若最终组装为 PyTorch Jagged `NestedTensor`（`as_nested_tensor`），各条切片建议显式 `.contiguous()`，避免部分加速器后端在 view 上保留底层大缓冲区导致 `values.numel()` 校验失败。
+#### 不同布局与量化配方的对齐模数
+
+在 FSDP + Ulysses 路径下，系统对全局 packed 序列尾部补齐 `pad_size = (sp_size - total_nnz % sp_size) % sp_size`。若开启静态分桶 `pad_to_length`，需在全局 `roll` 之后、SP 切分之前先补齐到桶长，再对齐到 `sp_size` 的倍数。
+
+在 Megatron-Core THD 路径下，`contiguous` 布局按 `tp_size * cp_size` 逐样本对齐，`zigzag` 布局按 `tp_size * cp_size * 2` 逐样本对齐。开启 FP8 或 NVFP4 低精度训练时，每条样本还需对齐到 $\operatorname{lcm}(\text{quant\_align\_size}, \text{align\_size})$，总长度对齐到 `align_size * 128` 以满足 TransformerEngine 内核要求。
+
+开启 Dynamic Batch Size（`use_dynamic_bsz=True`）后，打包调度器按 token 总预算（如 `max_packing_token_size * cp_size`）对样本动态分箱。这样同一 micro-batch 在各 CP rank 上拿到严格等长的局部序列，避免 `all_gather` 触发 shape mismatch 或 NCCL 卡死。
+
+#### 辅助张量同步填充与数值安全
+
+填充所有逐 token 辅助张量时，必须遵守三条数值安全规则：
+
+1. 将 `label` 填充位设为合法词表 ID（如 `0`），防止 `gather` 或 `vocab_parallel_cross_entropy` 越界访存。
+2. **禁止将 `temperature` 填充位设为 `0`**，否则 `logits / temperature` 会产生 `inf` 或 `NaN` 并破坏梯度。应填充 `1.0`，或在除法前将 `temperature[temperature <= 0]` 钳位到 `1e-8`。
+3. 将填充位与样本尾位的 `label_mask` 统一置为 `False`，把对应位置的 `log_probs` 与 `entropy` 显式清零。
+
+#### 按原布局 Unpad 与存储连续性
+
+聚合标量后，还原步骤必须与切分格局严格对应。`contiguous` 布局在 `all_gather` 拼接后切除末尾 `pad_size` 个元素，再按 `cu_seqlens` 切回各条样本。`zigzag` 布局需要逐条样本从 $\text{CP}$ 个 rank 的切片中拆出前半块与后半块，放回各自原始区间，再截断到未填充的原始长度 `seq_len`。
+
+若最终组装为 PyTorch Jagged `NestedTensor`（`as_nested_tensor`），应对每条切片显式调用 `.contiguous()`。这可以防止部分加速器后端在 view 上保留底层大缓冲区而导致 `values.numel()` 校验失败。
 
 ### 3.3 边界三：与 Tensor Parallel 及 ChunkLoss 的正交叠加
 
-实际大规模 RL 训练往往同时叠加 **TP、CP 与单卡显存削峰技术**，需要厘清它们各自作用的张量维度与协作顺序：
+大规模 RL 训练通常同时开启 **TP、CP 与单卡显存削峰技术**。理清它们各自作用的张量维度与执行顺序，就能无冲突叠加。
 
-1. **TP × CP 双维正交**：
-   - 当同时开启 $\text{TP} > 1$ 与 $\text{CP} > 1$ 时，`logits_local` 的形状为 `[1, S/CP, V/TP]`——序列维切在 CP 组，词表维切在 TP 组。
-   - 计算本地 `log_probs` 时，调用 `vocab_parallel_log_probs_from_logits`（底层为 Megatron-Core 的 `vocab_parallel_cross_entropy`），它只在 TP 组内对标量统计量 `logits_max` 与 `sum_exp` 做极轻量的 `all_reduce`，直接返回 `[1, S/CP]` 标量，**从不跨 TP 聚合全词表 `logits`**，也**从不跨 CP 聚合 `logits`**。
-   - 计算完本地标量后，再在 CP 组内对 `[1, S/CP]` 执行标量 `all_gather`。两条通信路径完全正交、互不干扰。
-   - 需要注意一个框架差异：在 Megatron-Core 引擎中，TP 默认保持词表并行（不物化全词表）；而在 FSDP2 + DTensor TP 路径中，如果 `logits_rmpad` 是沿词表维切分的 `DTensor` 且未接 vocab-parallel loss，框架会在本地调用 `logits_rmpad.full_tensor()` 先聚齐 TP 词表维再算 `log_softmax`——这依然避免了跨 CP 的 `all_gather`，但单卡显存按完整 $V$ 而非 $V/\text{TP}$ 计。
-2. **与 RL ChunkLoss 的两级叠加**：
-   - 本文讨论的「CP 本地先算 logp 再 gather」解决的是**跨卡维度**的显存爆炸，把峰值从 $\mathcal{O}(S \cdot V/\text{TP})$ 降到单卡本地的 $\mathcal{O}((S/\text{CP}) \cdot (V/\text{TP}))$。
-   - 当单卡本地序列 $S/\text{CP}$ 依然很长（例如 $16\text{K}$），或开启可微熵正则（`entropy_coeff > 0`）导致单卡仍需保留 3 份 FP32 词表张量时，可以在本文基础上进一步叠加 **[RL ChunkLoss](#/post/rl-chunkloss-design)**：在每个 CP rank 内部，沿序列维将本地 `hidden_states` 与对齐后的 `label_shard` 继续切为 $N$ 个 chunk，逐块过 LM Head、算本地 `logp`（Level 2 下逐块提前反向释放 saved tensors），最后在 CP 组聚合标量 `log_probs` 并通过同参 `repack_fn` 零通信回流梯度系数。
-   - 两者串联后的单卡瞬态词表显存进一步收敛为：
+#### TP 与 CP 双维正交
+
+同时开启 $\text{TP} > 1$ 与 $\text{CP} > 1$ 时，`logits_local` 的形状为 `[1, S/CP, V/TP]`，序列维切在 CP 组，词表维切在 TP 组。计算本地 `log_probs` 时，系统调用 `vocab_parallel_log_probs_from_logits`（底层为 Megatron-Core 的 `vocab_parallel_cross_entropy`）。该算子仅在 TP 组内对标量统计量 `logits_max` 与 `sum_exp` 做轻量 `all_reduce`，直接返回 `[1, S/CP]` 标量，**既不跨 TP 聚合全词表 `logits`，也不跨 CP 聚合 `logits`**。
+
+拿到本地标量后，CP 组对 `[1, S/CP]` 执行标量 `all_gather`。两条集合通信路径作用于正交维度，互不干扰。
+
+需要注意一处框架差异。Megatron-Core 引擎默认保持词表并行，不会物化完整词表。而在 FSDP2 + DTensor TP 路径中，如果 `logits_rmpad` 是沿词表维切分的 `DTensor` 且未接入 vocab-parallel loss，引擎会在本地先调用 `logits_rmpad.full_tensor()` 聚齐 TP 词表维再算 `log_softmax`。这依然避免了跨 CP 的 `all_gather`，但单卡显存按完整 $V$ 而非 $V/\text{TP}$ 计算。
+
+#### 与 RL ChunkLoss 的两级叠加
+
+CP 下「本地先算 logp 再 gather」消除的是**跨卡维度**的显存峰值，将单卡占用从 $\mathcal{O}(S \cdot V/\text{TP})$ 降到本地的 $\mathcal{O}((S/\text{CP}) \cdot (V/\text{TP}))$。
+
+当单卡本地序列 $S/\text{CP}$ 依然较长（例如 $16\text{K}$），或开启可微熵正则（`entropy_coeff > 0`）使单卡仍需保留 3 份 FP32 词表张量时，可以在本文基础上叠加 **[RL ChunkLoss](/post/rl-chunkloss-design)**。每个 CP rank 内部沿序列维把本地 `hidden_states` 与对齐的 `label_shard` 继续切分为 $N$ 个 chunk，逐块执行 LM Head 并计算本地 `logp`（Level 2 下逐块提前反向释放 saved tensors）。随后在 CP 组内聚合标量 `log_probs`，再经同参 `repack_fn` 零通信回流梯度系数。
+
+三层优化串联后，单卡瞬态词表显存逐级缩减为：
 
 $$
 \mathcal{O}(S \cdot V)
@@ -145,33 +174,35 @@ $$
 
 ---
 
-## 四、上游 `volcengine/verl` 主干实现校对与退化排查
+## 4. 上游 `volcengine/verl` 主干实现校对与退化排查
 
-核对 `volcengine/verl` `main` 分支（commit `24385f9`，`2026-12-09`），FSDP 与 Megatron-Core 两条主流训练引擎在 packed 模式下都已落地「本地先算 `log_probs` / `entropy`，再跨 CP 聚合标量」，但在布局选择、移位时机与梯度回传细节上存在清晰差异：
+核对 `volcengine/verl` `main` 分支（commit `24385f9`，`2026-12-09`），FSDP 与 Megatron-Core 两条训练引擎在 packed 模式下均已实现本地计算 `log_probs` / `entropy` 后再跨 CP 聚合标量。两者在布局选择、移位时机与梯度回传细节上存在以下差异：
 
 | 对比维度 | FSDP + Ulysses 路径 | Megatron-Core CP 路径 |
 | :--- | :--- | :--- |
 | 核心源码位置 | `verl/workers/engine/fsdp/transformer_impl.py`（`FSDPEngineWithLMHead`）、`verl/workers/engine/fsdp/utils/ulysses.py` | `verl/workers/engine/megatron/transformer_impl.py`（`MegatronEngineWithLMHead`）、`models/model_forward.py`、`models/util.py` |
 | Packing 格式 | 强制 `use_remove_padding=True`，输入为 Jagged `NestedTensor`，展平为 `[1, total_nnz]` | 强制 `data_format="thd"`，使用 `PackedSeqParams` 维护 `cu_seqlens_q_padded` |
 | CP 切分格局 | 连续切分（`ulysses_pad_and_slice_inputs` + `slice_input_tensor`） | 支持 `cp_layout="zigzag"`（默认）与 `cp_layout="contiguous"` 双模式 |
-| 因果移位时机 | 在全局打包序列上先 `torch.roll(input_ids_rmpad, -1, dim=1)`，再补齐并切片 | 由 `preprocess_thd_engine(..., need_roll=(k == "label"))` 在切片阶段按布局完成：`contiguous` 用 `(idx + 1) % L_i` 隔离样本边界，`zigzag` 用 `saved_roll_dict` 修正每个块尾后继 |
-| 本地消 $V$ 算子 | `logprobs_from_logits`、`entropy_from_logits(_with_chunking)`（若开启 DTensor TP 先 `full_tensor()`） | `_lm_head_logits_processor` 内调 `vocab_parallel_log_probs_from_logits` 与 `vocab_parallel_entropy(_with_chunking)`（TP 内归约，不聚齐 $V$） |
+| 因果移位时机 | 在全局打包序列上先执行 `torch.roll(input_ids_rmpad, -1, dim=1)`，再补齐并切片 | 由 `preprocess_thd_engine(..., need_roll=(k == "label"))` 在切片阶段按布局完成。`contiguous` 用 `(idx + 1) % L_i` 隔离样本边界，`zigzag` 用 `saved_roll_dict` 修正每个块尾后继 |
+| 本地消 $V$ 算子 | `logprobs_from_logits`、`entropy_from_logits(_with_chunking)`（开启 DTensor TP 时先 `full_tensor()`） | `_lm_head_logits_processor` 内调 `vocab_parallel_log_probs_from_logits` 与 `vocab_parallel_entropy(_with_chunking)`（TP 内归约，不聚齐 $V$） |
 | 标量 CP Gather 与反向图 | `gather_outputs_and_unpad` → 自定义 `Gather.apply`，反向按 `sp_rank` 切片并按 `grad_scaler` 缩放 | `postprocess_thd_engine` → `dist.all_gather(output_list, output.detach())` 后覆写 `output_list[cp_rank] = output`，仅本地分片保留 autograd 图 |
-| Unpad 还原方式 | 切除全局末尾 `pad_size` 后经 `nested_tensor_from_jagged(v, cu_seqlens)` 还原 | `contiguous` 直接 `cat` 按偏移切片；`zigzag` 逐样本拼接头尾两段后截断至原始长度，再 `as_nested_tensor` |
+| Unpad 还原方式 | 切除全局末尾 `pad_size` 后经 `nested_tensor_from_jagged(v, cu_seqlens)` 还原 | `contiguous` 直接 `cat` 按偏移切片。`zigzag` 逐样本拼接头尾两段后截断至原始长度，再 `as_nested_tensor` |
 
-### 哪些场景容易静默退化回「先 Gather 全词表 Logits」？
+### 4.1 容易退化回「先 Gather 全词表 Logits」的三类场景
 
-即便框架主干已经支持本地计算 `log_probs`，二次开发或接入新模型时，以下三类场景仍经常意外退化回基线路径并触发 OOM：
+即使框架主干已经支持本地计算 `log_probs`，二次开发或接入新模型时，以下三类场景仍常退化回基线路径并触发 OOM。
 
-1. **外部化 `logits_processor` 或关闭 Packing 分支**：检视 `verl/workers/engine/megatron/models/model_forward.py` 中的 `gptmodel_forward_model_engine` 可见，只有同时满足 `post_process and logits_processor is not None` 时，才会在本地执行 `logits_processor(output_orig, **args)` 再对标量调用 `postprocess_thd_engine`。如果调用方把 `logits_processor` 留在外层（传入 `logits_processor=None`），代码会直接落入 `else` 分支对完整词表的 `output_orig` 调用 `postprocess_thd_engine`，瞬间在 CP 组内触发 `[1, packed_len, V/TP]` 的全词表 `all_gather`。早期自定义分支中非 packed（`pack_seqs=False`）路径出现 OOM 往往源于同一原因。
-2. **全词表消费者（Full-Vocab Distillation / Logits Export）**：如果任务需要每个 token 在完整词表 $V$ 上的分布（例如全词表 KL 蒸馏或导出全量 logits 做离线分析），单靠标量归约无法满足需求，只能保留词表维或改用分块/融合蒸馏算子。但若是 **Top-$K$ 蒸馏**（如 `verl` 的 `distillation_use_topk`），只需像 `label` 一样将 `teacher_ids` 按相同 CP 布局同步切分到各卡，在本地取出 Top-$K$ 对数概率（形状 `[S/CP, K]`，$K \ll V$）后再聚合，依然完全不需要跨 CP 传输完整 logits。
-3. **自定义多模态（VLM）前向包装**：视觉语言模型在嵌入阶段需要插入图像/视频 token。若自定义包装在语言模型前向结束后先执行全局 gather 还原文本位置，再计算 `log_probs`，就会退化回 $\mathcal{O}(S \cdot V)$ 峰值；正确做法是像 `verl` 的 `preprocess_vlm_thd_engine` 一样在语言模型前向之前完成对齐打包，LM Head 之后仍走同一套本地 `logits_processor` + 标量 `postprocess` 通路。
+第一类是外部化 `logits_processor` 或关闭 Packing 分支。查看 `verl/workers/engine/megatron/models/model_forward.py` 中的 `gptmodel_forward_model_engine` 可见，只有同时满足 `post_process and logits_processor is not None` 时，引擎才会在本地执行 `logits_processor(output_orig, **args)` 再对标量调用 `postprocess_thd_engine`。若调用方传入 `logits_processor=None` 而在外层算损失，代码会落入 `else` 分支，对完整词表的 `output_orig` 执行 `postprocess_thd_engine`，立刻在 CP 组内触发 `[1, packed_len, V/TP]` 全词表 `all_gather`。早期自定义分支中非 packed（`pack_seqs=False`）路径触发 OOM 往往源于同一问题。
+
+第二类是全词表消费者（全词表蒸馏或全量 Logits 导出）。全词表 KL 蒸馏或离线导出原始 logits 需要每个 token 在完整词表 $V$ 上的分布。本地标量归约无法满足这类任务，系统只能保留词表维或改用分块/融合蒸馏算子。但对于 **Top-$K$ 蒸馏**（如 `verl` 的 `distillation_use_topk`），只需像 `label` 一样把 `teacher_ids` 按相同 CP 布局同步切分到各卡。各卡在本地取出形状 `[S/CP, K]`（$K \ll V$）的 Top-$K$ 对数概率后再跨 CP 聚合，依然无需传输完整 logits。
+
+第三类是自定义多模态（VLM）前向包装。视觉语言模型在嵌入阶段插入图像或视频 token。若自定义包装在语言模型前向结束后先执行全局 gather 还原文本位置再计算 `log_probs`，显存峰值会重新回到 $\mathcal{O}(S \cdot V)$。正确做法是参考 `verl` 的 `preprocess_vlm_thd_engine`，在语言模型前向之前完成对齐打包，使 LM Head 之后仍沿用本地 `logits_processor` 加标量 `postprocess` 通路。
 
 ---
 
-## 五、最小可验证 PyTorch 实现与数值等价性测试
+## 5. 最小可验证 PyTorch 实现与数值等价性测试
 
-下面给出一份无外部分布式依赖的最小 PyTorch 参考实现，完整覆盖**变长多序列打包、逐样本因果移位与尾位屏蔽、`contiguous`（Ulysses 风格）与 `zigzag`（Megatron CP 风格）两种切分与还原算法**，并同时验证 `log_probs` 与 `entropy` 在「先 Gather Logits 再计算」与「本地先计算再 Gather 标量」两种顺序下的严格数值等价性。
+下面给出一份无外部分布式依赖的最小 PyTorch 参考实现。它覆盖**变长多序列打包、逐样本因果移位与尾位屏蔽**，以及 **`contiguous`（Ulysses 风格）与 `zigzag`（Megatron CP 风格）两种切分与还原算法**。脚本同时验证 `log_probs` 与 `entropy` 在两种执行顺序下的严格数值等价性。
 
 ```python title="cp_packing_logp_ref.py"
 """Minimal verifiable PyTorch reference implementation for CP + Sequence Packing local logp/entropy."""
@@ -355,14 +386,14 @@ if __name__ == "__main__":
     verify_cp_packing_equivalence()
 ```
 
-因为 `log_softmax` 与熵归约在词表维 $V$ 内部逐行执行，改变序列维切片顺序不会改变任何单个 token 内部的浮点累加次序。在 FP32 下，上述测试中 `contiguous` 与 `zigzag` 两种布局的 `log_probs` 与 `entropy` 相对于基线及未切分参考实现的最大绝对误差均为 `0.00e+00`。
+`log_softmax` 与熵归约在词表维 $V$ 内部逐行执行，改变序列维切片顺序不会改变任何单个 token 内部的浮点累加次序。在 FP32 下，`contiguous` 与 `zigzag` 两种布局的 `log_probs` 与 `entropy` 相对于基线及未切分参考实现的最大绝对误差均为 `0.00e+00`。
 
 > [!TIP] 线上集成自检清单
-> 在真实集群把自定义模型或新并行布局接入「先算后聚」路径前，建议依次核对四项：
-> 1. 确认 `logits_processor` 注入到了模型前向内部（而非先 gather 完整 `logits` 再在外部调用）；
-> 2. 确认所有与 token 对齐的输入（`label`、`temperature`、`label_mask`、`topk_labels`）与 `input_ids` 共用同一套 CP 切分函数与对齐参数；
-> 3. 确认单测覆盖不能被 `2 * cp_size` 整除的变长序列、跨样本尾 token 掩码以及 `temperature` 填充位非零校验；
-> 4. 用显存打点（`torch.cuda.max_memory_allocated()` 或异构后端等价接口）验证尾 PP Stage 峰值确实不再随 `cp_size` 回弹，若单卡本地 `[S/CP, V/TP]` 仍是瓶颈，再叠加 [RL ChunkLoss](#/post/rl-chunkloss-design) 或融合线性交叉熵。
+> 在真实集群把自定义模型或新并行布局接入「先算后聚」路径前，依次核对以下四项：
+> 1. 确认 `logits_processor` 已注入模型前向内部，而不是先 gather 完整 `logits` 再在外部调用。
+> 2. 确认所有与 token 对齐的输入（`label`、`temperature`、`label_mask`、`topk_labels`）与 `input_ids` 共用同一套 CP 切分函数与对齐参数。
+> 3. 确认单测覆盖不能被 `2 * cp_size` 整除的变长序列、跨样本尾 token 掩码以及 `temperature` 填充位非零校验。
+> 4. 用 `torch.cuda.max_memory_allocated()` 或异构后端等价接口验证尾 PP Stage 峰值不再随 `cp_size` 回弹。若单卡本地 `[S/CP, V/TP]` 仍是瓶颈，再叠加 [RL ChunkLoss](/post/rl-chunkloss-design) 或融合线性交叉熵。
 
 ---
 

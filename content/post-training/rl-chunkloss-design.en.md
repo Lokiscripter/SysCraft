@@ -3,25 +3,25 @@ title: "RL ChunkLoss Design and Implementation: Reducing LM Head Memory in Long-
 subtitle: "Chunked forward, leaf-gradient coefficient extraction with early backward, Float16Module precision limits, and orthogonal CP sharding in verl and Megatron-Core"
 keywords: ["ChunkLoss", "verl", "Megatron", "Memory Optimization", "Policy Gradient"]
 summary: "In large-vocabulary, long-sequence RL training, LM Head logits and FP32 log-softmax/entropy saved tensors on the last pipeline stage frequently trigger OOM. Built on verl and Megatron-Core, this note presents the math, implementation, and applicability limits of the author's original two-level design: chunked forward (Level 1) and leaf-gradient coefficient extraction with early backward (Level 2)."
-sourceUpdated: "2026-12-17"
+sourceUpdated: "2026-12-29"
 originalNote: "The two-level RL ChunkLoss scheme and the 'leaf-gradient coefficient extraction' early backward mechanism presented in this article are original designs by the author from engineering work on verl and Megatron-Core. Feedback, reproduction, and citation are welcome with attribution."
 ---
 
-In reinforcement learning (RL) training with large vocabularies ($128\text{K}$–$256\text{K}$) and long chain-of-thought sequences ($16\text{K}$–$64\text{K}$), the last Pipeline Parallel (PP) stage is often the first to hit OOM during the policy update step (`update_actor`). Inspecting the memory allocation stack typically reveals that the culprit is neither decoder activations nor optimizer states, but the LM Head and `log_probs` / `entropy` computation path at the tail of the model.
+In RL training with large vocabularies ($128\text{K}$–$256\text{K}$) and long chain-of-thought sequences ($16\text{K}$–$64\text{K}$), the last Pipeline Parallel (PP) stage often hits OOM first during `update_actor`. Memory stack traces usually point away from decoder activations or optimizer states. The actual bottleneck sits in the LM Head and the `log_probs` / `entropy` path at the tail of the model.
 
-A standard forward pass materializes full-vocabulary `logits` for the entire sequence at once and retains FP32 `softmax` and `entropy` intermediates in the autograd graph until the backward pass finishes. To address this bottleneck, **this article presents the author's original two-level RL ChunkLoss architecture and 'leaf-gradient coefficient extraction' early backward mechanism, developed through engineering practice on `verl` and `Megatron-Core`**. It breaks the monolithic full-sequence head computation into **Level 1 (chunked forward)** and **Level 2 (leaf-gradient coefficient extraction + per-chunk early backward)** along the sequence dimension. Without modifying any RL policy loss function or the Megatron pipeline scheduler, it cuts vocabulary-dimension memory residency on the last stage by an order of magnitude.
+A standard forward pass materializes full-vocabulary `logits` for the entire sequence at once. It also keeps FP32 `softmax` and `entropy` intermediates in the autograd graph until backward finishes. **This article presents the author's original two-level RL ChunkLoss design and 'leaf-gradient coefficient extraction' early backward mechanism from engineering work on `verl` and `Megatron-Core`**. Along the sequence axis, it splits the head path into **Level 1 (chunked forward)** and **Level 2 (leaf-gradient coefficient extraction with early backward)**. It changes zero lines in any RL policy loss or Megatron scheduler. On the last stage, it cuts vocabulary-dimension memory residency by an order of magnitude.
 
 ---
 
-## 1. Why the LM Head Blows Up Last-Stage Memory in RL
+## 1. Why the LM Head Exhausts Last-Stage Memory in RL
 
-### 1.1 What Is ChunkLoss: Concept Clarification and Memory Leverage
+### 1.1 What ChunkLoss Does: Concept Definition and Memory Leverage
 
-ChunkLoss is not a new loss function. It is a systems paradigm that turns monolithic full-sequence LM Head projection and loss computation into slicing the sequence into $N$ chunks, executing the LM Head and post-processing chunk by chunk, and—in Level 2—running early backward per chunk to release saved tensors immediately.
+ChunkLoss is not a new loss function. It is a sequence-chunking mechanism for the LM Head path. Instead of processing the full sequence at once, the driver splits it into $N$ chunks and runs the LM Head per chunk. Under Level 2, each chunk runs backward right away and frees its saved tensors before the next chunk starts.
 
-All of the memory savings come from the **order-of-magnitude gap between the vocabulary dimension and the hidden dimension**. Take a typical open-weight large-vocabulary model configuration: vocabulary size $V = 151{,}936$, tensor parallelism $\text{TP} = 4$, giving a per-rank local vocabulary dimension $V/\text{TP} = 37{,}984$, while the hidden dimension is $h = 5120$—a **$7.42\times$** difference.
+All memory savings come from the **order-of-magnitude gap between the vocabulary dimension and the hidden dimension**. Consider a typical open-weight model with vocabulary size $V = 151{,}936$ and tensor parallelism $\text{TP} = 4$. Each rank holds a local vocabulary width of $V/\text{TP} = 37{,}984$, while the hidden dimension is $h = 5120$. That ratio is **$7.42\times$**.
 
-The baseline path keeps $\mathcal{O}(s_{\text{cp}} \cdot V/\text{TP})$ resident tensors on the last stage, where $s_{\text{cp}}$ is the packed sequence length held by the current Context Parallel (CP) rank. ChunkLoss reshapes that memory footprint into:
+The baseline path holds $\mathcal{O}(s_{\text{cp}} \cdot V/\text{TP})$ resident tensors on the last stage, where $s_{\text{cp}}$ is the packed sequence length on the current Context Parallel (CP) rank. ChunkLoss changes that memory footprint to:
 
 $$
 \underbrace{\mathcal{O}\!\left(s_{\text{cp}} \cdot \frac{V}{\text{TP}}\right)}_{\text{full-sequence vocab-dim resident}}
@@ -31,39 +31,42 @@ $$
 \underbrace{\mathcal{O}\!\left(s_{\text{cp}} \cdot h\right)}_{\text{hidden-dim resident}}
 $$
 
-Whenever $V/\text{TP} \gg h$, trading lightweight hidden-dimension residency for shrinking vocabulary-dimension buffers by $1/N$ yields multi-GiB net memory savings.
+Whenever $V/\text{TP} \gg h$, shrinking vocabulary buffers by $1/N$ at the cost of hidden-dimension residency yields multi-GiB net savings per GPU.
 
-### 1.2 Four Sources of Memory Amplification (verl + Megatron-Core Path)
+### 1.2 Four Sources of Memory Amplification (verl and Megatron-Core Path)
 
-Tracing the standard training path in open-source `verl` (`verl/workers/engine/megatron/transformer_impl.py` and `utils/tensor_parallel.py`) and `Megatron-Core` (`megatron/core/transformer/module.py` and `ops/loss/cross_entropy.py`), peak memory on the last PP stage comes from four stacked sources:
+Tracing open-source `verl` (`verl/workers/engine/megatron/transformer_impl.py` and `utils/tensor_parallel.py`) and `Megatron-Core` (`megatron/core/transformer/module.py` and `ops/loss/cross_entropy.py`) reveals four stacked sources of peak memory on the last PP stage.
 
-1. **Transient Coexistence of BF16 Logits and FP32 Upcast**: `ColumnParallelLinear` at the tail of `GPTModel` outputs BF16 `logits` ($2 s_{\text{cp}} V/\text{TP}$ bytes). The wrapping `Float16Module.forward` on the last PP stage then calls `float16_to_fp32(outputs)`, allocating a new FP32 `logits` buffer ($4 s_{\text{cp}} V/\text{TP}$ bytes). Until the upcast finishes and the old tensor is freed, both full-vocabulary tensors coexist.
-2. **FP32 Softmax Saved by `VocabParallelCrossEntropy`**: `verl`'s `vocab_parallel_log_probs_from_logits` invokes Megatron-Core's `vocab_parallel_cross_entropy`. That op overwrites FP32 `logits` in place with normalized probabilities `exp_logits` and keeps it alive until backward via `ctx.save_for_backward(exp_logits, ...)`, holding $4 s_{\text{cp}} V/\text{TP}$ bytes throughout.
-3. **3x FP32 Residency Under Differentiable Entropy Regularization**: When `calculate_entropy=True` and entropy gradients are required (`entropy_coeff > 0`), cross-entropy's in-place mutation forces `verl`'s `_lm_head_logits_processor` to execute `logits_bak = logits.clone()` first. `_VocabParallelEntropy.forward` then calls `ctx.save_for_backward(vocab_parallel_logits, softmax_logits, ...)`, saving two full-vocabulary FP32 tensors. Combined with `exp_logits` from cross-entropy, **3 full FP32 vocabulary tensors** ($12 s_{\text{cp}} V/\text{TP}$ bytes) stay resident until the backward pass finishes.
-4. **Multi-Stream MTP (Multi-Token Prediction) View Retention**: In architectures with $m$-stream MTP heads, slicing out the main stream `logits[:, :b, :]` *after* the LM Head returns a PyTorch view sharing the underlying storage. The entire $m$-stream `logits` buffer ($2m \cdot s_{\text{cp}} V/\text{TP}$ bytes) remains pinned until backward completes, while $(m-1)/m$ of the head GEMM compute is discarded.
+The first source is transient coexistence of BF16 `logits` and the FP32 upcast. `ColumnParallelLinear` at the tail of `GPTModel` outputs BF16 `logits` ($2 s_{\text{cp}} V/\text{TP}$ bytes). On the last PP stage, `Float16Module.forward` then calls `float16_to_fp32(outputs)` and allocates a new FP32 `logits` buffer ($4 s_{\text{cp}} V/\text{TP}$ bytes). Both full-vocabulary tensors coexist until the upcast finishes and the BF16 buffer frees.
+
+The second source is the FP32 softmax saved by `VocabParallelCrossEntropy`. `verl`'s `vocab_parallel_log_probs_from_logits` invokes Megatron-Core's `vocab_parallel_cross_entropy`. That operator overwrites FP32 `logits` in place with normalized probabilities `exp_logits`. It then calls `ctx.save_for_backward(exp_logits, ...)` and keeps $4 s_{\text{cp}} V/\text{TP}$ bytes alive until backward completes.
+
+The third source is 3x FP32 residency under differentiable entropy regularization. When `calculate_entropy=True` and `entropy_coeff > 0`, the in-place cross-entropy mutation forces `verl`'s `_lm_head_logits_processor` to run `logits_bak = logits.clone()` first. `_VocabParallelEntropy.forward` then calls `ctx.save_for_backward(vocab_parallel_logits, softmax_logits, ...)` and keeps two full-vocabulary FP32 tensors. Together with `exp_logits` from cross-entropy, **3 full FP32 vocabulary tensors** ($12 s_{\text{cp}} V/\text{TP}$ bytes) remain live until backward ends.
+
+The fourth source is view retention in multi-stream MTP (Multi-Token Prediction). Suppose a model has $m$-stream MTP heads and slices the main stream `logits[:, :b, :]` after the LM Head. PyTorch returns a view over the original storage. That view pins the entire $m$-stream `logits` buffer ($2m \cdot s_{\text{cp}} V/\text{TP}$ bytes) until backward finishes, while discarding $(m-1)/m$ of the head GEMM compute.
 
 ### 1.3 Byte-Level Memory Model, Chunk Count $N$ Sensitivity, and Three Accounting Rules
 
-Consider a configuration representative of 32B–72B / MoE large-vocabulary long-context RL training: $s_{\text{cp}} = 16{,}384$, $V/\text{TP} = 37{,}984$ ($V = 151{,}936, \text{TP} = 4$), $h = 5120$, BF16 weights, and $N = 8$ chunks. Individual tensor sizes ($1\text{ GiB} = 2^{30}\text{ B}$) are:
+Consider a representative 32B–72B or MoE large-vocabulary RL setup: $s_{\text{cp}} = 16{,}384$, $V/\text{TP} = 37{,}984$ ($V = 151{,}936, \text{TP} = 4$), $h = 5120$, BF16 weights, and $N = 8$ chunks. With $1\text{ GiB} = 2^{30}\text{ B}$, individual tensor sizes are:
 
 - Single-stream BF16 `logits`: $16384 \times 37984 \times 2\text{ B} = 1.159\text{ GiB}$
 - Single-stream FP32 `logits` / `exp_logits`: $16384 \times 37984 \times 4\text{ B} = 2.318\text{ GiB}$
 - Single-stream BF16 `hidden_states`: $16384 \times 5120 \times 2\text{ B} = 0.156\text{ GiB}$
-- FP32 `GradAccumulator` buffer (added resident buffer in Level 2): $16384 \times 5120 \times 4\text{ B} = 0.312\text{ GiB}$
-- Full-sequence FP32 `log_probs` / gradient coefficients `coeff`: $16384 \times 4\text{ B} \approx 0.062\text{ MiB}$ (negligible at GiB scale)
+- Added Level 2 resident FP32 `GradAccumulator` buffer: $16384 \times 5120 \times 4\text{ B} = 0.312\text{ GiB}$
+- Full-sequence FP32 `log_probs` or gradient coefficients `coeff`: $16384 \times 4\text{ B} \approx 0.062\text{ MiB}$ (negligible at GiB scale)
 
 ![Per-GPU LM Head peak memory comparison on the last PP stage (Level 0 vs Level 1 vs Level 2)](./assets/rl-chunkloss-memory-lifecycle.svg)
 
-Per-GPU, single micro-batch peak memory on the last stage across RL training scenarios (in GiB, $N=8$):
+The table below summarizes single-GPU, single-micro-batch peak memory on the last stage across RL scenarios (in GiB, $N=8$):
 
-| Training Scenario | Level 0 (Baseline, $N=1$) | Level 1 (Chunked Forward, $N=8$) | Level 2 (Early Backward, $N=8$) | Mechanism Breakdown |
+| Training Scenario | Level 0 (Baseline, $N=1$) | Level 1 (Chunked Forward, $N=8$) | Level 2 (Early Backward, $N=8$) | Mechanism Summary |
 | :--- | :---: | :---: | :---: | :--- |
-| Single-stream ($m=1$, no entropy reg) | `3.48` | `2.46` (saves `1.01`) | `0.75` (saves `2.73`) | L1 eliminates BF16+FP32 coexistence peak; L2 shrinks `2.32 GiB` CE saved tensor to a `1/N` transient |
-| Single-stream ($m=1$, `entropy_coeff > 0`) | `6.96` | `7.10` (no savings) | `1.33` (saves `5.63`) | L1 keeps the full autograd graph so all 3 FP32 saved tensors persist; L2 per-chunk backward is required |
-| Multi-stream MTP, main stream only ($m=4$, no entropy reg) | `6.96` | `2.62` (saves `4.34`) | `0.90` (saves `6.05`) | L1 slices the main stream before the head, eliminating 4-stream view retention and 75% of LM Head GEMM FLOPs |
-| Inference-style forward (`forward_only=True`, `m=1`) | `3.48` | `0.43` (saves `3.04`) | — | No saved tensors under `no_grad`; L1 alone delivers roughly an $8\times$ peak reduction |
+| Single-stream ($m=1$, no entropy reg) | `3.48` | `2.46` (saves `1.01`) | `0.75` (saves `2.73`) | L1 removes the BF16+FP32 coexistence peak. L2 shrinks the `2.32 GiB` CE saved tensor to a `1/N` transient |
+| Single-stream ($m=1$, `entropy_coeff > 0`) | `6.96` | `7.10` (no savings) | `1.33` (saves `5.63`) | L1 keeps the full autograd graph so all 3 FP32 saved tensors persist. L2 per-chunk backward is required |
+| Multi-stream MTP, main stream only ($m=4$, no entropy reg) | `6.96` | `2.62` (saves `4.34`) | `0.90` (saves `6.05`) | L1 slices the main stream before the head, removing 4-stream view retention and 75% of LM Head GEMM FLOPs |
+| Inference-style forward (`forward_only=True`, `m=1`) | `3.48` | `0.43` (saves `3.04`) | — | No saved tensors exist under `no_grad`. L1 alone achieves roughly an $8\times$ peak drop |
 
-Let $s = s_{\text{cp}}$, $V_{\text{local}} = V/\text{TP}$, and $k_{\text{saved}} \in \{1, 3\}$ be the number of full-vocabulary FP32 tensors retained for backward ($1$ without entropy regularization, $3$ with differentiable entropy). The general approximate peak memory formulas for the two levels are:
+Let $s = s_{\text{cp}}$ and $V_{\text{local}} = V/\text{TP}$. Let $k_{\text{saved}} \in \{1, 3\}$ be the count of full-vocabulary FP32 tensors saved for backward ($1$ without entropy regularization, $3$ with differentiable entropy). Approximate peak memory for both levels is:
 
 $$
 M_{\text{L1}}(N) \approx s \cdot V_{\text{local}} \cdot \left(\frac{2}{N} + 4 k_{\text{saved}}\right) + \mathbb{I}_{m > 1} \cdot 2 s h
@@ -73,7 +76,7 @@ $$
 M_{\text{L2}}(N) \approx s \cdot V_{\text{local}} \cdot \frac{2 + 4 k_{\text{saved}}}{N} + 4 s h + \mathbb{I}_{m > 1} \cdot 2 s h
 $$
 
-Evaluating $N \in \{4, 8, 16\}$ illustrates the diminishing marginal returns (for $m=1$ without/with entropy and $m=4$ MTP):
+Evaluating $N \in \{4, 8, 16\}$ shows the diminishing marginal returns for $m=1$ without entropy, $m=1$ with differentiable entropy, and $m=4$ MTP:
 
 | Chunk Count $N$ | $m=1$ No Entropy L2 Peak (Net Saved) | $m=1$ Differentiable Entropy L2 Peak (Net Saved) | $m=4$ MTP L2 Peak (Net Saved) |
 | :---: | :---: | :---: | :---: |
@@ -81,68 +84,79 @@ Evaluating $N \in \{4, 8, 16\}$ illustrates the diminishing marginal returns (fo
 | `8` | `0.75 GiB` (saves `2.73 GiB`) | `1.33 GiB` (saves `5.63 GiB`) | `0.90 GiB` (saves `6.05 GiB`) |
 | `16` | `0.53 GiB` (saves `2.95 GiB`) | `0.82 GiB` (saves `6.14 GiB`) | `0.69 GiB` (saves `6.27 GiB`) |
 
-Because the transient term decays as $1/N$, increasing $N$ from `4` to `8` yields a clear drop, whereas going from `8` to `16` saves under `0.25 GiB` (about `0.5 GiB` with differentiable entropy) while increasing Python loop iterations and kernel launches. As a result, **`N = 8` is typically the practical sweet spot for large-vocabulary models**.
+The transient term decays as $1/N$. Increasing $N$ from `4` to `8` yields a clear drop. Moving from `8` to `16` saves less than `0.25 GiB` (about `0.5 GiB` with differentiable entropy) while adding Python loop iterations and kernel launches. For large-vocabulary models, **`N = 8` is typically the practical balance point**.
 
 > [!NOTE] Three Easy-to-Miss Accounting Rules
-> 1. **Baseline `hidden_states` Cancellation**: In the baseline path, `hidden_states` entering the LM Head must already be saved to compute the weight gradient of `output_layer.weight`. Both paths hold this tensor, so it cancels in the diff and must not be double-counted as ChunkLoss overhead; only the main-stream `.contiguous()` copy ($2sh$) is charged under multi-stream MTP slicing.
-> 2. **Scope Across Parallelism Dimensions**: The formulas use local per-rank quantities ($s_{\text{cp}}, V/\text{TP}$) and directly measure per-GPU savings. Along PP, **only the last PP stage benefits** (other stages have no LM Head); within the last stage, every TP and CP rank receives equal savings; DP replicates them.
-> 3. **In-Flight Micro-Batch Multiplier**: Under non-overlapping single micro-batch backward, only 1 micro-batch of head tensors resides on the last stage at once. If a pipeline schedule holds multiple unreleased in-flight micro-batches on the last stage, both baseline usage and chunking savings scale linearly with the in-flight count.
+> 1. Baseline `hidden_states` cancels out in the diff. The baseline path already saves `hidden_states` entering the LM Head to compute `output_layer.weight` gradients. Do not double-count it as ChunkLoss overhead. Only multi-stream MTP slicing adds the main-stream `.contiguous()` copy ($2sh$).
+> 2. The formulas use local per-rank sizes ($s_{\text{cp}}$ and $V/\text{TP}$) and measure per-GPU savings directly. Along PP, **only the last PP stage benefits** because other stages have no LM Head. Every TP and CP rank in the last stage gets equal savings, and DP replicates them.
+> 3. Under non-overlapping single micro-batch backward, only 1 micro-batch of head tensors resides on the last stage at once. If multiple in-flight micro-batches stay live on the last stage, baseline usage and savings both scale linearly with that count.
 
 ---
 
-## 2. Why RL Cannot Simply Copy Pre-Training Chunked CE or Rely Solely on Fused Kernels
+## 2. Why RL Cannot Copy Pre-Training Chunked CE or Rely Only on Fused Kernels
 
 ### 2.1 Three Structural Differences Between Pre-Training CE and RL Policy Losses
 
-Chunked Cross-Entropy is already standard in pre-training: the model forward skips the LM Head to return `hidden_states`, and `loss_func` computes cross-entropy and triggers backward independently per chunk. RL policy optimization differs in three structural ways that prevent directly reusing that pattern:
+Pre-training already uses Chunked Cross-Entropy widely. The model forward skips the LM Head to return `hidden_states`, and `loss_func` computes cross-entropy and triggers backward per chunk. RL policy training differs in three structural ways that block direct reuse of that pattern.
 
-1. **Different Consumption Interface**: Pre-training reduces `logits` directly to a scalar cross-entropy loss. RL training (such as [GRPO Algorithm Mechanics and Single-Step Implementation](/post/grpo-algorithm-mechanics)) first passes vocabulary-dimension `logits` through a `logits_processor` to produce compact per-token `log_probs` (shape `[b, s]`) and optional `entropy`, which are then consumed by the policy loss. Simply returning `hidden_states` from the model without refactoring the post-processing boundary causes downstream `logits_processor` code to treat hidden states as vocabulary logits, failing or producing silent corruption.
-2. **Large, Rapidly Evolving Policy Loss Family**: In `verl/trainer/ppo/core_algos.py`, the built-in policy loss registry already spans `vanilla` (PPO / GRPO clip), `gspo`, `dppo_tv`, `dppo_kl`, `sapo`, `clip_cov`, `kl_cov`, `geo_mean`, `cispo`, and `bypass_mode` (`ppo_clip` / `reinforce` combinations), plus `kl_penalty` and `entropy_loss`. Hand-writing a custom chunked gradient formula per loss is unsustainable.
-3. **Cross-Token and Cross-Sequence Global Statistics Break Decomposability**: Pre-training cross-entropy is naturally token-additive, $L = \sum_t w_t \cdot \mathrm{ce}_t$, so each chunk can form a local scalar $\sum_{t \in \text{chunk}} w_t \cdot \mathrm{ce}_t$ and run backward immediately. Modern RL losses routinely depend on sequence-wide or batch-wide statistics, for example:
-   - **GSPO (Group Sequence Policy Optimization)**: `verl`'s `compute_policy_loss_gspo` first computes the sequence-mean log-ratio $\bar{\delta}_i = \frac{1}{|y_i|}\sum_t (\log \pi_\theta - \log \pi_{\text{old}})$ over the full response, then constructs per-token sequence importance ratios via a straight-through estimator. No single chunk can compute $\bar{\delta}_i$ before seeing the entire response.
-   - **Bypass Mode Off-Policy Correction**: `verl`'s `compute_policy_loss_bypass_mode` computes sequence-level importance sampling weights, batch-wide normalization factors (`rollout_is_batch_normalize`), rejection sampling masks, and token veto masks under `torch.no_grad()` using current `log_probs` and inference `rollout_log_probs` before dispatching to the underlying loss.
-   - **Covariance and Quantile-Filtered Losses (e.g., `clip_cov` / `kl_cov`)**: These require gathering the full sequence or batch `log_probs` distribution to decide which tokens participate in gradient updates.
+#### Difference 1: Different Consumption Interface
+
+Pre-training reduces `logits` straight to a scalar cross-entropy loss. RL training (such as [GRPO Algorithm Mechanics and Implementation](/post/grpo-algorithm-mechanics)) first passes `logits` through `logits_processor`. That step outputs compact `[b, s]` `log_probs` and optional `entropy` for the policy loss. If the model returns `hidden_states` without updating this boundary, downstream `logits_processor` code treats hidden states as logits. That causes a crash or invalid values with no error raised.
+
+#### Difference 2: Large and Evolving Policy Loss Family
+
+In `verl/trainer/ppo/core_algos.py`, the policy loss registry already spans `vanilla` (PPO / GRPO clip), `gspo`, `dppo_tv`, `dppo_kl`, `sapo`, `clip_cov`, `kl_cov`, `geo_mean`, and `cispo`. It also includes `bypass_mode` (`ppo_clip` / `reinforce`), `kl_penalty`, and `entropy_loss`. Writing and maintaining custom chunked gradient code for every loss is unsustainable.
+
+#### Difference 3: Cross-Token and Cross-Sequence Statistics Break Decomposability
+
+Pre-training cross-entropy is token-additive, $L = \sum_t w_t \cdot \mathrm{ce}_t$. Each chunk can form a local scalar $\sum_{t \in \text{chunk}} w_t \cdot \mathrm{ce}_t$ and run backward at once. Modern RL losses routinely depend on sequence-wide or batch-wide statistics.
+
+In GSPO (Group Sequence Policy Optimization), `verl`'s `compute_policy_loss_gspo` first computes the sequence-mean log-ratio $\bar{\delta}_i = \frac{1}{|y_i|}\sum_t (\log \pi_\theta - \log \pi_{\text{old}})$ over the full response. It then builds per-token sequence importance ratios via a straight-through estimator. No single chunk can compute $\bar{\delta}_i$ before seeing the entire response.
+
+In Bypass Mode off-policy correction, `verl`'s `compute_policy_loss_bypass_mode` runs under `torch.no_grad()` using current `log_probs` and inference `rollout_log_probs`. It computes sequence-level importance weights, batch normalization factors (`rollout_is_batch_normalize`), rejection sampling masks, and token veto masks before calling the underlying loss.
+
+Covariance and quantile-filtered losses such as `clip_cov` and `kl_cov` also need the full sequence or batch `log_probs` distribution before choosing which tokens receive gradients.
 
 ### 2.2 Positioning and Trade-Offs of Four Memory Optimization Approaches
 
-The open-source ecosystem uses four main approaches to tackle the LM Head memory bottleneck. The table below compares their roles and trade-offs on the `verl + Megatron-Core` stack:
+Open-source systems use four approaches for the LM Head memory bottleneck. The table below compares their roles and limits on the `verl + Megatron-Core` stack:
 
 | Approach | Representative Implementation | Eliminates Full Logits | Eliminates FP32 Saved | Extra Head Compute | Ecosystem & Operator Constraints |
 | :--- | :--- | :---: | :---: | :---: | :--- |
-| Chunked entropy only | `verl` `vocab_parallel_entropy_with_chunking` | No | Mitigates entropy intermediates only | Negligible | Full `logits` still materialized; cannot eliminate CE saved tensor or multi-stream view retention |
-| Fused linear cross-entropy | `verl` `use_fused_kernels` (Triton / TileLang / Liger, inspired by Cut Cross-Entropy) | Yes | Yes | Impl-dependent (typically none or very low) | Tightly coupled to supported head variants; hard to compose with custom `logits_processor` hooks (e.g. `verl` forbids combining with `calculate_sum_pi_squared`); high porting cost for new hardware or multi-stream heads |
-| **RL ChunkLoss Level 1** | Chunked forward (intact autograd graph) | Yes | No | None (saves 75% on multi-stream MTP) | Pure PyTorch / Megatron primitives, hardware-agnostic, forward matches baseline bitwise; strong savings on `forward_only` and multi-stream paths |
-| **RL ChunkLoss Level 2** | Leaf-gradient coefficient extraction + per-chunk early backward | Yes | Yes | 1 extra LM Head forward | Pure PyTorch / Megatron primitives, **zero intrusion on any differentiable RL loss**; requires `dropout = 0`, trades away bitwise identity with baseline |
+| Chunked entropy only | `verl` `vocab_parallel_entropy_with_chunking` | No | Mitigates entropy intermediates only | Negligible | Full `logits` are still materialized. Cannot remove the CE saved tensor or multi-stream view retention |
+| Fused linear cross-entropy | `verl` `use_fused_kernels` (Triton / TileLang / Liger, inspired by Cut Cross-Entropy) | Yes | Yes | Impl-dependent (typically none or very low) | Tightly coupled to supported head shapes. Hard to combine with custom `logits_processor` hooks (for example, `verl` forbids combining with `calculate_sum_pi_squared`). High porting cost for new hardware or multi-stream heads |
+| **RL ChunkLoss Level 1** | Chunked forward (intact autograd graph) | Yes | No | None (saves 75% on multi-stream MTP) | Pure PyTorch and Megatron primitives, hardware-agnostic, bitwise forward match with baseline. Strong savings on `forward_only` and multi-stream paths |
+| **RL ChunkLoss Level 2** | Leaf-gradient coefficient extraction + per-chunk early backward | Yes | Yes | 1 extra LM Head forward | Pure PyTorch and Megatron primitives, **zero intrusion on any differentiable RL loss**. Requires `dropout = 0` and gives up bitwise identity with baseline |
 
-When hardware and model architecture fall squarely inside the `use_fused_kernels` support matrix and no custom `logits_processor` hooks are needed, fused kernels should be the first choice. Once custom logits processing (sampling masks, Top-K distillation, multi-stream MTP slicing) or heterogeneous accelerators enter the picture, RL ChunkLoss offers a far more general system-level solution.
+When hardware and model architecture fit inside the `use_fused_kernels` support matrix with no custom `logits_processor` hooks, enable fused kernels first. When workloads need custom logits processing (sampling masks, Top-K distillation, multi-stream MTP slicing) or heterogeneous accelerators, RL ChunkLoss provides a more general system-level solution.
 
 ---
 
 ## 3. Core Architecture: Two-Level Chunking and Leaf-Gradient Coefficient Extraction
 
-Inspecting `ppo_loss` in `verl/workers/utils/losses.py` and the entirety of `core_algos.py` reveals a clean structural invariant:
+Inspecting `ppo_loss` in `verl/workers/utils/losses.py` and `core_algos.py` reveals one clear structural invariant:
 
 > [!IMPORTANT] The Sole Precondition for a Loss-Agnostic Design
-> Every RL policy loss (including PPO/GRPO, GSPO, DPPO, Bypass Mode, KL penalties, and entropy regularization) has the form $L = f(\boldsymbol{\ell}[, \boldsymbol{e}])$, where **the only tensors requiring gradients are the per-token $\boldsymbol{\ell} = \log p$ (and entropy $\boldsymbol{e}$ when `entropy_coeff > 0`)**. All other inputs (`old_log_probs`, `advantages`, `response_mask`, `rollout_is_weights`, `ref_log_prob`) are already detached in the computation graph.
+> Every RL policy loss (including PPO/GRPO, GSPO, DPPO, Bypass Mode, KL penalties, and entropy regularization) has the form $L = f(\boldsymbol{\ell}[, \boldsymbol{e}])$. **The only tensors requiring gradients are per-token $\boldsymbol{\ell} = \log p$ and entropy $\boldsymbol{e}$ when `entropy_coeff > 0`**. All other inputs (`old_log_probs`, `advantages`, `response_mask`, `rollout_is_weights`, `ref_log_prob`) are already detached in the computation graph.
 
-Because of this invariant, encapsulating chunking and early backward inside the `hidden_states` -> `log_probs` / `entropy` boundary requires **zero lines changed in policy loss functions and zero lines changed in the Megatron pipeline scheduler**.
+We can therefore place chunking and early backward inside the `hidden_states` to `log_probs` / `entropy` layer. This requires **zero edits to policy loss functions or the Megatron pipeline scheduler**.
 
 ### 3.1 Level 1: Chunked Forward
 
-When `chunk_seq_num > 1` and early backward is disabled (or during `forward_only=True` inference-style passes), the driver executes Level 1:
+When `chunk_seq_num > 1` and early backward is off (or during `forward_only=True` passes), the driver runs Level 1:
 
-1. In the `post_process` block of the last PP stage, the model skips the monolithic LM Head and returns `hidden_states` directly (gathering across Sequence Parallel first if enabled; slicing the main stream and calling `.contiguous()` if multi-stream MTP is present).
-2. The driver slices `hidden_states` and all sequence-aligned tensors in `logits_processor_args` (such as `label`, `temperature`, and any per-token masks or Top-K indices) along the packed sequence axis into $N$ chunks via `torch.chunk` (which naturally handles sequence lengths not divisible by $N$).
-3. Looping over $k = 1 \dots N$, it invokes `output_layer` and the original `_lm_head_logits_processor` chunk by chunk, collecting `log_probs_k` (and optional `entropy_k` or auxiliary fields).
-4. It concatenates the chunks via `torch.cat` in packed space, then calls the original `postprocess_packed_seqs` / `postprocess_thd_engine` to unpack back to `[b, s]` for downstream `ppo_loss`.
+1. In `post_process` on the last PP stage, the model skips the full LM Head and returns `hidden_states`. If Sequence Parallel is enabled, gather across SP first. If multi-stream MTP is enabled, slice the main stream and call `.contiguous()`.
+2. Slice `hidden_states` and all sequence-aligned tensors in `logits_processor_args` (`label`, `temperature`, masks, Top-K indices) into $N$ chunks with `torch.chunk`. This handles sequence lengths not divisible by $N$.
+3. Loop over $k = 1 \dots N$, run `output_layer` and `_lm_head_logits_processor` per chunk, and collect `log_probs_k` and optional `entropy_k`.
+4. Concatenate outputs with `torch.cat` in packed space, then unpack to `[b, s]` via `postprocess_packed_seqs` or `postprocess_thd_engine` for `ppo_loss`.
 
-Because LM Head GEMM, vocab-parallel `log_softmax` (TP `all_reduce` for max and sum-exp), entropy computation, and temperature scaling are all **token-independent operations**, sequence-dimension chunking is completely orthogonal to them. After fixing the `Float16Module` dtype boundary described in §5.1, Level 1 forward outputs are bitwise identical to the baseline under deterministic ops while keeping the full autograd graph intact.
+LM Head GEMM, vocab-parallel `log_softmax` (TP `all_reduce` for max and sum-exp), entropy computation, and temperature scaling are all **token-independent operations**. Sequence chunking is orthogonal to every one of them. After restoring the `Float16Module` dtype boundary (§5.1), Level 1 matches baseline forward outputs bitwise under deterministic ops while keeping the full autograd graph intact.
 
 ### 3.2 Level 2: Mathematical Basis for Early Backward — Chain-Rule Decoupling
 
-Level 1 still leaves the training-mode FP32 `exp_logits` and `_VocabParallelEntropy` saved tensors resident until backward. To compute a chunk, immediately run backward, and free all of its saved tensors, we need to resolve the obstacle from §2.1: policy losses contain cross-token statistics, so a single chunk cannot form a self-contained local loss.
+Level 1 still retains FP32 `exp_logits` and `_VocabParallelEntropy` saved tensors until backward during training. Running backward per chunk to free them hits the §2.1 obstacle. Policy losses depend on cross-token statistics, so one chunk cannot form a local loss alone.
 
-By the multivariable chain rule, no matter how many cross-sequence reductions, conditional clips, or batch normalizations live inside $L = f(\boldsymbol{\ell}, \boldsymbol{e})$, its gradients with respect to hidden states $H \in \mathbb{R}^{s_{\text{cp}} \times h}$ and LM Head weight $W$ decompose strictly linearly across tokens:
+By the multivariable chain rule, gradients of $L = f(\boldsymbol{\ell}, \boldsymbol{e})$ with respect to $H \in \mathbb{R}^{s_{\text{cp}} \times h}$ and LM Head weight $W$ decompose linearly across tokens. This holds regardless of cross-sequence reductions, clips, or batch normalizations inside $f$:
 
 $$
 \frac{\partial L}{\partial H}
@@ -154,7 +168,7 @@ $$
 + \sum_{t=1}^{s_{\text{cp}}} c_t^{e}\,\frac{\partial e_t}{\partial W}
 $$
 
-where the per-token gradient coefficients are defined as:
+Here, the per-token gradient coefficients are defined as:
 
 $$
 c_t^{\ell} := \frac{\partial L}{\partial \ell_t},
@@ -162,65 +176,67 @@ c_t^{\ell} := \frac{\partial L}{\partial \ell_t},
 c_t^{e} := \frac{\partial L}{\partial e_t}
 $$
 
-This decomposition gives two key properties:
+This decomposition yields two direct properties.
 
-1. **Coefficients decouple from the upstream graph**: $c_t^{\ell}$ and $c_t^{e}$ are purely numerical tensors determined solely by the *values* of the full-sequence $(\boldsymbol{\ell}, \boldsymbol{e})$ and the code path of $f$; they do not depend on whether the LM Head and decoder autograd graph are attached behind $\boldsymbol{\ell}$.
-2. **A local synthetic scalar reproduces exact full-graph backward**: Once the frozen constant vectors $(c^{\ell}, c^{e})$ are known, forming the synthetic scalar $s_k = \alpha \sum_{t \in \text{chunk } k} (c_t^{\ell}\,\hat{\ell}_t + c_t^{e}\,\hat{e}_t)$ for chunk $k$ and immediately calling `s_k.backward()` causes autograd to accumulate that chunk's exact partial-derivative contributions into $H_k$ and $W$.
+First, the coefficients decouple from the upstream graph. $c_t^{\ell}$ and $c_t^{e}$ are numerical tensors determined only by the *values* of full-sequence $(\boldsymbol{\ell}, \boldsymbol{e})$ and the code path of $f$. They do not depend on whether the LM Head and decoder autograd graph sit behind $\boldsymbol{\ell}$.
 
-Seen this way, pre-training Chunked CE—counting global valid tokens first and running weighted cross-entropy backward per chunk—is simply the special case where $c_t = -w_t / N_{\text{valid}}$. Leaf-gradient coefficient extraction generalizes that mechanism to arbitrary differentiable RL policy losses.
+Second, a local synthetic scalar reproduces exact full-graph backward. Once the frozen constant vectors $(c^{\ell}, c^{e})$ exist, the driver forms $s_k = \alpha \sum_{t \in \text{chunk } k} (c_t^{\ell}\,\hat{\ell}_t + c_t^{e}\,\hat{e}_t)$ for chunk $k$ and calls `s_k.backward()` immediately. Autograd accumulates that chunk's exact partial derivatives into $H_k$ and $W$.
+
+In this view, pre-training Chunked CE—counting valid tokens globally and running weighted cross-entropy backward per chunk—is the special case where $c_t = -w_t / N_{\text{valid}}$. Leaf-gradient coefficient extraction extends that mechanism to any differentiable RL policy loss.
 
 ### 3.3 Pass A and Pass B: Splitting One Monolithic Graph into Three Segments
 
-Level 2 breaks the monolithic `Decoder -> LM Head -> LogP -> Policy Loss` graph into three decoupled stages linked only by tiny coefficient tensors `coeff` and a `GradAccumulator`:
+Level 2 splits the monolithic `Decoder -> LM Head -> LogP -> Policy Loss` graph into three decoupled segments. Only compact coefficient tensors `coeff` and a `GradAccumulator` connect them.
 
 ![RL ChunkLoss Level 2: leaf-gradient coefficient extraction and early backward dataflow](./assets/rl-chunkloss-two-pass-architecture.svg)
 
-#### Pass A: No-Grad Full-Sequence Values + Artificial Leaf Gradient Extraction
+#### Pass A: No-Grad Full-Sequence Values and Artificial Leaf Gradient Extraction
 
-1. **No-grad chunked forward**: Inside `torch.no_grad()`, run `output_layer` and the original `_lm_head_logits_processor` chunk by chunk. Because no autograd graph is constructed, each chunk's BF16 `logits` and FP32 scratch buffers are freed as soon as the chunk finishes. Memory only retains the packed-and-unpacked full-sequence `log_probs` (plus optional `entropy` and monitoring metrics)—typically hundreds of KB to a few MB.
-2. **Full-sequence leaf wrapping**: On the unpacked `[b, s]` tensor `log_probs`, call `.detach().requires_grad_(True)` to create an **artificial leaf node with no upstream graph**. Only wrap `entropy` as a leaf when differentiable entropy gradients may be consumed (`entropy_coeff != 0`); monitoring-only entropy stays detached.
-3. **Unmodified policy loss + cheap backward**: Call the unmodified `ppo_loss(leaf_output, data)`. Every cross-token statistic (GSPO sequence means, Bypass batch normalization, rejection masks, `torch.maximum` / `clamp` branches) runs on exact full-sequence values, and logged `metrics` match baseline point for point. Calling `policy_loss.backward()` backpropagates solely through the lightweight policy loss ops and halts immediately at `leaf_logp` (no GEMMs, no vocabulary tensors), yielding the exact coefficient tensor $c^{\ell} = \texttt{leaf\_logp.grad}$ at negligible cost.
-4. **Retain and repack**: Pass A keeps only three small artifacts—the coefficient tensor `coeff` (mapped back into local packed CP layout via the exact same-parameter `repack_fn`), the detached scalar `policy_loss.detach()`, and the `metrics` dict. Pass A's lightweight graph is destroyed as soon as `backward()` returns.
+First, the driver runs a no-grad chunked forward pass. Inside `torch.no_grad()`, it calls `output_layer` and `_lm_head_logits_processor` chunk by chunk. Because autograd builds no graph, each chunk's BF16 `logits` and FP32 scratch buffers free right away. Memory keeps only the unpacked full-sequence `log_probs` plus optional `entropy` and monitoring metrics, usually hundreds of KB to a few MB.
+
+Second, the driver wraps the unpacked `[b, s]` `log_probs` via `.detach().requires_grad_(True)` to create an **artificial leaf node with no upstream graph**. It wraps `entropy` as a leaf only when differentiable entropy gradients may be used (`entropy_coeff != 0`). Monitoring-only entropy stays detached.
+
+Third, the driver calls the unmodified `ppo_loss(leaf_output, data)`. All cross-token statistics (GSPO sequence means, Bypass batch normalization, rejection masks, `torch.maximum` / `clamp` branches) run on exact full-sequence values. Logged `metrics` also match baseline point for point. Calling `policy_loss.backward()` traverses only the lightweight policy loss ops and stops at `leaf_logp`. With zero GEMMs and zero vocabulary tensors, this backward produces the exact coefficient tensor $c^{\ell} = \texttt{leaf\_logp.grad}$ at negligible cost.
+
+Fourth, Pass A keeps three small artifacts: `coeff`, `policy_loss.detach()`, and the `metrics` dict. The same-parameter `repack_fn` maps `coeff` back into local packed CP layout. Pass A's lightweight graph frees as soon as `backward()` returns.
 
 > [!TIP] Empty-Mask Short-Circuit Edge Case (`zero_loss`)
-> When `bypass_mode` rejection sampling filters out every valid token in a micro-batch, some policy loss implementations take a short-circuit branch (returning `log_prob.sum() * 0.0` or a non-differentiable constant `0.0`). In that case `policy_loss.requires_grad` may be `False` or `leaf_logp.grad` may be `None`. The driver should check `policy_loss.requires_grad` before calling backward, and when `.grad is None`, treat `coeff` as all zeros (or skip Pass B outright and construct the Bridge with zero gradients) to preserve exact baseline semantics.
+> When `bypass_mode` rejection sampling filters out every valid token in a micro-batch, some policy losses take a short-circuit branch and return `log_prob.sum() * 0.0` or a non-differentiable constant `0.0`. In that case `policy_loss.requires_grad` may be `False`, or `leaf_logp.grad` may be `None`. The driver must check `policy_loss.requires_grad` before calling backward. When `.grad is None`, treat `coeff` as zeros or skip Pass B and build the Bridge with zero gradients to match baseline semantics.
 
-#### Pass B: Local Leaf Recompute per Chunk + Immediate Backward and Release
+#### Pass B: Local Leaf Recompute per Chunk and Immediate Release
 
-Because Pass A ran under `no_grad`, Pass B recomputes the lightweight `hidden_chunk -> output_layer -> logp (+ entropy)` subgraph with gradients enabled for each chunk $k$:
+Because Pass A ran under `no_grad`, Pass B recomputes the minimal differentiable subgraph `hidden_chunk -> output_layer -> logp (+ entropy)` per chunk $k$ with gradients enabled.
 
-1. **Create a local hidden-state leaf**: Each slice returned by `torch.chunk(ctx.hidden_states, N, dim=0)` is still attached to the main decoder graph, so we must do:
-   ```python
-   hidden_leaf = hidden_chunk.detach().requires_grad_(True)
-   ```
-   Both calls are essential: omitting `detach()` would send local `backward()` straight through the entire decoder graph, defeating early backward and triggering double-backward errors; omitting `requires_grad_(True)` leaves `hidden_leaf.grad` as `None`, losing the hidden-state gradients.
-2. **Skip monitoring-only branches**: Pass B invokes only the minimal differentiable subgraph `logp_entropy_fn` (recomputing `log_probs`, and differentiable `entropy` only when `coeff_entropy` is non-`None`), skipping `no_grad` monitoring stats computed in Pass A (such as monitoring entropy under `bypass_mode` with `entropy_coeff=0`, or Top-K sampling diagnostics).
-3. **Form the scaled synthetic scalar and run backward immediately**: Compute $s_k = \alpha \cdot \sum_{t \in \text{chunk } k} (c_t^{\ell}\,\hat{\ell}_t + c_t^{e}\,\hat{e}_t)$ and call `s_k.backward()` immediately. Backward terminates at exactly two leaves:
-   - **Leaf 1 (`output_layer.weight`)**: The LM Head weight is a model parameter leaf, so its gradient scaled by $\alpha$ accumulates directly into `.grad` (or Megatron `main_grad`) without passing through the pipeline scheduler.
-   - **Leaf 2 (`hidden_leaf`)**: The gradient stops at the detached `hidden_leaf.grad`, is divided by $\alpha$, and is copied into `GradAccumulator`. At the end of the loop iteration, the chunk's BF16 `logits` and FP32 `exp_logits` / `softmax` buffers go out of scope and are freed immediately.
+First, the driver creates a local hidden-state leaf. Each slice from `torch.chunk(ctx.hidden_states, N, dim=0)` still points to the main decoder graph, so Pass B runs:
+
+```python
+hidden_leaf = hidden_chunk.detach().requires_grad_(True)
+```
+
+Both calls are required. Omitting `detach()` sends local `backward()` through the entire decoder graph, breaking early backward and triggering double-backward errors. Omitting `requires_grad_(True)` leaves `hidden_leaf.grad` as `None` and drops the hidden-state gradients.
+
+Second, Pass B skips monitoring-only branches. It calls only `logp_entropy_fn` to recompute `log_probs`, and recomputes differentiable `entropy` only when `coeff_entropy` is not `None`. It skips `no_grad` diagnostics already computed in Pass A, such as monitoring entropy under `bypass_mode` with `entropy_coeff=0` or Top-K sampling diagnostics.
+
+Third, Pass B computes the scaled synthetic scalar $s_k = \alpha \cdot \sum_{t \in \text{chunk } k} (c_t^{\ell}\,\hat{\ell}_t + c_t^{e}\,\hat{e}_t)$ and calls `s_k.backward()` immediately. Backward stops at exactly two leaves. For `output_layer.weight` (a model parameter leaf), the gradient scaled by $\alpha$ accumulates straight into `.grad` or Megatron `main_grad`, bypassing the pipeline scheduler. For the detached `hidden_leaf`, the driver divides `hidden_leaf.grad` by $\alpha$ and copies it into `GradAccumulator`. At the end of the loop iteration, the chunk's BF16 `logits` and FP32 `exp_logits` / `softmax` buffers go out of scope and free immediately.
 
 > [!NOTE] Why a Two-Pass Design Instead of Hand-Written Single-Pass Formulas per Loss?
-> Avoiding Pass A's extra LM Head forward would require splitting every policy loss into explicit cross-token numeric statistics and local differentiable gradient terms. Aside from the ongoing maintenance burden and derivative-bug risk whenever a new RL algorithm is added, non-causal statistics such as quantiles or sequence-mean ratios cannot produce an exact per-chunk scalar in a single streaming pass. The LM Head is just a single vocabulary projection GEMM; one extra forward typically adds only low-single-digit percent to end-to-end step time (and under multi-stream MTP, slicing to the main stream makes Level 2's 1 stream x 2 passes use *half* the head FLOPs of the baseline's 4 streams x 1 pass). Trading a small amount of compute for zero-change compatibility across all policy losses and exact gradients is a strong systems trade-off.
+> Avoiding Pass A's extra LM Head forward would force splitting every policy loss into cross-token numeric statistics and local differentiable gradient terms. That adds ongoing maintenance and derivative-bug risk for every new RL algorithm. Worse, non-causal statistics like quantiles or sequence-mean ratios cannot yield an exact per-chunk scalar in a single streaming pass. The LM Head is a single vocabulary projection GEMM, so one extra forward adds only low-single-digit percent to end-to-end step time. Under multi-stream MTP, slicing to the main stream makes Level 2's 1 stream x 2 passes use *half* the head FLOPs of the baseline's 4 streams x 1 pass. Trading a small compute cost for zero-change loss compatibility and exact gradients is a practical systems trade-off.
 
 ### 3.4 GradAccumulator, Bridge, and the Megatron Schedule Scaling Loop
 
-In Megatron-Core distributed training, backward passes are driven centrally by `megatron/core/pipeline_parallel/schedules.py` rather than user training scripts. The pipeline scheduler recognizes a single contract: `loss_func` returns a scalar loss attached to the model graph; `forward_step_calc_loss` applies normalization scaling; and `backward_step` applies `config.grad_scale_func`, then runs decoder backward, gradient reduction hooks, and inter-stage P2P gradient transfers.
+In Megatron-Core distributed training, `megatron/core/pipeline_parallel/schedules.py` drives backward passes centrally rather than letting user scripts call backward directly. The pipeline scheduler expects one contract. `loss_func` returns a scalar loss attached to the model graph. `forward_step_calc_loss` applies normalization scaling, and `backward_step` applies `config.grad_scale_func` before running decoder backward, gradient reduction hooks, and inter-stage P2P gradient transfers.
 
-Because Pass B runs the LM Head backward outside the main graph, there is a break between `hidden_states` and the policy loss. Two lightweight components reconnect gradients cleanly into the scheduler:
+Because Pass B runs LM Head backward outside the main graph, `hidden_states` disconnects from the policy loss. Two lightweight components reconnect gradients into the scheduler.
 
-1. **`GradAccumulator` (Pre-Allocated FP32 Gradient Buffer)**: Before entering the Pass B loop, allocate an FP32 buffer matching `hidden_states.shape` ($4sh$ bytes). After each chunk's backward finishes, copy `hidden_leaf.grad / alpha` in place into the corresponding slice and release the local gradient. Compared with appending $N$ chunks to a Python list and calling `torch.cat`, pre-allocation avoids a $2\times$ concatenation spike and preserves FP32 accumulation accuracy before `result()` casts back to `hidden_states.dtype`.
-2. **`_DecoderOutputGradientBackProp` (Autograd Bridge)**: A minimal `torch.autograd.Function`:
-   - **Forward**: Takes `(hidden_states, accumulated_grad, total_loss.detach())`, saves `accumulated_grad`, and returns `total_loss.detach()` unchanged. Because the inputs include the original non-detached `hidden_states`, the returned scalar re-attaches to the decoder graph. **`total_loss` must be explicitly detached**; otherwise the Bridge attaches to Pass A's already-freed graph and the scheduler immediately throws `Trying to backward through the graph a second time`.
-   - **Backward**: When the Megatron scheduler scales the returned scalar and calls `backward()`, the Bridge's `backward(ctx, grad_output)` receives `grad_output` carrying the scheduler's complete scaling factor and returns `accumulated_grad * grad_output` as the gradient for the original `hidden_states`, driving standard backward through the decoder and upstream PP stages from a single point.
+The first component is `GradAccumulator`, a pre-allocated FP32 buffer matching `hidden_states.shape` ($4sh$ bytes). After each chunk finishes backward, the driver copies `hidden_leaf.grad / alpha` in place into its slice and releases the local gradient. Compared with appending $N$ chunks and calling `torch.cat`, pre-allocation avoids a $2\times$ concatenation spike. It also preserves FP32 accumulation precision before `result()` casts back to `hidden_states.dtype`.
+
+The second component is `_DecoderOutputGradientBackProp` (Autograd Bridge), a minimal `torch.autograd.Function`. Its `forward` accepts `(hidden_states, accumulated_grad, total_loss.detach())`, saves `accumulated_grad`, and returns `total_loss.detach()` unchanged. Because the input includes the original non-detached `hidden_states`, the returned scalar re-attaches to the decoder graph. **`total_loss` must be explicitly detached**, or the Bridge attaches to Pass A's freed graph and the scheduler throws `Trying to backward through the graph a second time`. In `backward(ctx, grad_output)`, the Bridge receives `grad_output` carrying the scheduler's complete scaling factor. It returns `accumulated_grad * grad_output` for the original `hidden_states`, driving standard backward through the decoder and upstream PP stages from one point.
 
 #### Exact Scale Alignment with Megatron-Core and verl
 
-Why does Pass B multiply by $\alpha$, divide by $\alpha$ before writing to `GradAccumulator`, and then multiply by `grad_output` inside the Bridge backward? Because the two parameter groups follow different gradient paths:
+Pass B multiplies by $\alpha$, divides by $\alpha$ before writing to `GradAccumulator`, and then the Bridge multiplies by `grad_output` during backward. This round-trip exists because the two parameter groups follow different paths. LM Head weights receive gradients only in Pass B and never traverse `backward_step`, so Pass B must apply $\alpha$ once. Decoder parameters receive gradients through the Bridge and `backward_step`, which always multiplies by `grad_output`. Dividing by $\alpha$ before storing into `GradAccumulator` prevents double scaling.
 
-- **LM Head weights** receive gradients only in Pass B and never traverse the scheduler's `backward_step`, so Pass B must apply $\alpha$ once.
-- **Decoder parameters** receive gradients via the Bridge through the scheduler's `backward_step`, which always multiplies by `grad_output`; dividing by $\alpha$ before storing into `GradAccumulator` prevents double scaling.
-
-As long as $\alpha$ equals the exact in-graph scalar factor Megatron's scheduler applies between `loss_func` returning and `backward()`, both parameter groups align term for term:
+As long as $\alpha$ matches the exact in-graph scalar factor Megatron's scheduler applies between `loss_func` and `backward()`, both parameter groups align term for term:
 
 $$
 \alpha =
@@ -230,14 +246,15 @@ $$
 \end{cases}
 $$
 
-- **Megatron-Core 2-tuple path (`calculate_per_token_loss=False`)**: In `forward_step_calc_loss` and `backward_step` of `megatron/core/pipeline_parallel/schedules.py`, the scheduler applies `output_tensor *= cp_size; output_tensor /= num_microbatches`, followed by `config.grad_scale_func` (identity for BF16, dynamic `optimizer.scale_loss` for FP16). `verl`'s `postprocess_micro_batch_func` premultiplies the globally normalized `loss` by `num_microbatches` before returning to the scheduler. As long as Pass A differentiates this premultiplied `scaled_loss` (not the bare `loss`), `coeff` automatically incorporates `num_microbatches`, canceling cleanly with $\alpha$ above. If a customized Megatron scheduler folds `dp_cp` averaging into `schedules.py` (dividing by `num_microbatches * dp_cp_size / cp_size`), adjust $\alpha$ accordingly to $\mathrm{grad\_scale\_func}(\mathrm{cp\_size} / (\mathrm{num\_microbatches} \cdot \mathrm{dp\_cp\_size}))$.
-- **Megatron-Core 3-tuple path (`calculate_per_token_loss=True`, automatically enabled by `verl` when `CP > 1`)**: `forward_step_calc_loss` skips dividing `output_tensor`; all parameter gradients (LM Head and decoder alike) are divided by the global `total_num_tokens` during `finalize_model_grads`. Here the scheduler applies only `grad_scale_func`, and Pass A differentiates `verl`'s first returned tuple item `local_sum = loss * routed_num_tokens / dp_size`, embedding all global normalization factors directly into `coeff`.
+On the Megatron-Core 2-tuple path (`calculate_per_token_loss=False`), `forward_step_calc_loss` and `backward_step` in `megatron/core/pipeline_parallel/schedules.py` execute `output_tensor *= cp_size` and `output_tensor /= num_microbatches`, then apply `config.grad_scale_func` (identity for BF16, dynamic `optimizer.scale_loss` for FP16). `verl`'s `postprocess_micro_batch_func` premultiplies the globally normalized `loss` by `num_microbatches` before returning it. When Pass A differentiates this premultiplied `scaled_loss` instead of the bare `loss`, `coeff` carries `num_microbatches` and cancels exact factors with $\alpha$. If a custom Megatron scheduler folds `dp_cp` averaging into `schedules.py` (dividing by `num_microbatches * dp_cp_size / cp_size`), adjust $\alpha$ to $\mathrm{grad\_scale\_func}(\mathrm{cp\_size} / (\mathrm{num\_microbatches} \cdot \mathrm{dp\_cp\_size}))$.
+
+On the Megatron-Core 3-tuple path (`calculate_per_token_loss=True`, enabled automatically by `verl` when `CP > 1`), `forward_step_calc_loss` skips dividing `output_tensor`. All parameter gradients (both LM Head and decoder) are divided by the global `total_num_tokens` during `finalize_model_grads`. Here the scheduler applies only `grad_scale_func`. Pass A differentiates `verl`'s first returned tuple item `local_sum = loss * routed_num_tokens / dp_size`, embedding all global normalization factors into `coeff`.
 
 ---
 
 ## 4. Reference Implementation on verl and Megatron-Core
 
-Below is a modular reference implementation adhering strictly to open-source `verl` and `Megatron-Core` contracts. It splits into three focused modules without touching `verl/trainer/ppo/core_algos.py` or `megatron/core/pipeline_parallel/schedules.py`.
+Below is a modular reference implementation matching open-source `verl` and `Megatron-Core` contracts. It splits into three focused modules without editing `verl/trainer/ppo/core_algos.py` or `megatron/core/pipeline_parallel/schedules.py`.
 
 ### 4.1 Gradient Accumulation Buffer and Autograd Bridge
 
@@ -303,7 +320,7 @@ def build_chunked_loss_bridge(
 
 ### 4.2 Level 1 and Level 2 Core Drivers
 
-The drivers remain stateless, accepting decoupled pack/unpack closures and LM Head callbacks via `ChunkedRLContext` so unit tests can inject identity closures directly. The code explicitly handles both `Float16Module` dtype restoration and empty-mask `zero_loss` edge cases.
+The drivers are stateless and receive decoupled pack/unpack closures and LM Head callbacks through `ChunkedRLContext`. This lets unit tests inject identity closures directly. The implementation explicitly handles both `Float16Module` dtype restoration and empty-mask `zero_loss` edge cases.
 
 ```python title="chunked_rl_head.py"
 from dataclasses import dataclass
@@ -504,10 +521,11 @@ def run_chunked_training(
 
 ### 4.3 Integrating with the verl Engine and Megatron-Core GPTModel
 
-In Megatron-Core 0.18+, `GPTModel.forward` natively exposes an `output_processor` hook that intercepts `hidden_states` before `self.output_layer`. On earlier versions, a lightweight wrapper in `post_process` returns `hidden_states` instead. Only two thin adapters are needed on the `verl` side:
+In Megatron-Core 0.18+, `GPTModel.forward` exposes an `output_processor` hook that intercepts `hidden_states` before `self.output_layer`. On earlier versions, a thin wrapper in `post_process` returns `hidden_states` instead. Integration on the `verl` side needs only two thin adapters.
 
-1. **`gptmodel_forward_model_engine` (`verl/workers/engine/megatron/models/model_forward.py`)**: When `chunk_seq_num > 1` on the last PP stage for a non-`value_model`, intercept `hidden_states` and build `ChunkedRLContext`. Under Level 2 (`not forward_only and chunk_loss_early_backward`), pass `ctx` straight through to `postprocess_micro_batch_func`; otherwise execute `run_chunked_forward(ctx)` (Level 1) immediately and return the standard `dict`.
-2. **`postprocess_micro_batch_func` (`verl/workers/engine/megatron/transformer_impl.py`)**: Rename the original body to `_postprocess_micro_batch_impl` and add a thin dispatch wrapper keyed on `isinstance(output, ChunkedRLContext)`.
+First, in `gptmodel_forward_model_engine` (`verl/workers/engine/megatron/models/model_forward.py`), intercept `hidden_states` and build `ChunkedRLContext` whenever `chunk_seq_num > 1` on the last PP stage for a non-`value_model`. Under Level 2 (`not forward_only and chunk_loss_early_backward`), pass `ctx` straight to `postprocess_micro_batch_func`. Otherwise call `run_chunked_forward(ctx)` for Level 1 and return the standard `dict`.
+
+Second, in `postprocess_micro_batch_func` (`verl/workers/engine/megatron/transformer_impl.py`), rename the original body to `_postprocess_micro_batch_impl` and add a thin wrapper keyed on `isinstance(output, ChunkedRLContext)`.
 
 ```python title="verl_megatron_integration.py"
 import torch
@@ -573,109 +591,113 @@ def postprocess_micro_batch_with_chunkloss(
 
 ## 5. Key Engineering Boundaries and Distributed Parallelism
 
-When deploying RL ChunkLoss to large distributed clusters, the following three boundaries are the easiest to miss during single-node testing.
+When deploying RL ChunkLoss on distributed clusters, three boundaries are the easiest to miss in single-node tests.
 
 ![Two core engineering boundaries: Float16Module precision contract and Context Parallel layout mapping](./assets/rl-chunkloss-float16-cp-boundaries.svg)
 
-### 5.1 The Subtlest Precision Trap: `Float16Module`'s Implicit Dtype Boundary
+### 5.1 Hidden Precision Boundary: Implicit Dtype Conversion in `Float16Module`
 
-In Megatron-Core mixed-precision training, the model is always wrapped by `Float16Module` (`megatron/core/transformer/module.py`). Its `forward` casts inputs from FP32 to BF16/FP16 on the first PP stage and casts model outputs via `float16_to_fp32(outputs)` to FP32 on the last PP stage so downstream cross-entropy stays numerically stable in FP32.
+In Megatron-Core mixed-precision training, `Float16Module` (`megatron/core/transformer/module.py`) always wraps the model. Its `forward` casts inputs from FP32 to BF16/FP16 on the first PP stage. On the last PP stage, it calls `float16_to_fp32(outputs)` so downstream cross-entropy stays numerically stable in FP32.
 
-On the standard path (`chunk_seq_num = 1`), this boundary is completely consistent:
+On the baseline path (`chunk_seq_num = 1`), this boundary stays consistent:
 
-1. Inside `GPTModel`, `output_layer` runs in BF16 (BF16 hidden states x BF16 weights -> BF16 `logits`).
+1. Inside `GPTModel`, `output_layer` multiplies BF16 hidden states by BF16 weights to output BF16 `logits`.
 2. `Float16Module.forward` losslessly upcasts the returned `logits` from BF16 to FP32.
 3. `verl`'s `vocab_parallel_log_probs_from_logits` computes `log_probs` in FP32.
 
-With ChunkLoss enabled, the model returns `hidden_states` *before* the LM Head, moving the LM Head outside `Float16Module`. `Float16Module` does not distinguish `logits` from `hidden_states`, so it casts `hidden_states` to FP32. Feeding those FP32 `hidden_states` directly into a BF16 `ColumnParallelLinear` causes one of two outcomes:
+With ChunkLoss enabled, the model returns `hidden_states` before the LM Head, which moves the LM Head outside `Float16Module`. Because `Float16Module` does not distinguish `logits` from `hidden_states`, it casts `hidden_states` to FP32. Passing those FP32 `hidden_states` straight to a BF16 `ColumnParallelLinear` produces one of two outcomes.
 
-- **Standard CUDA `F.linear`**: Immediately raises `RuntimeError: expected scalar type Float but found BFloat16`.
-- **Custom or heterogeneous GEMM ops that accept mixed-dtype inputs**: No exception is raised and the graph structure stays unchanged, but the LM Head GEMM is silently promoted to FP32. Training `log_probs` then develop systematic rounding drift relative to BF16 inference engines (vLLM / SGLang), showing up as an anomalous drop in train-inference Pearson correlation and smooth $(1-p)$-modulated perturbations on every token.
+Under standard CUDA `F.linear`, PyTorch immediately throws `RuntimeError: expected scalar type Float but found BFloat16`.
 
-**Symmetric Fix (both steps are required)**:
+Under custom or heterogeneous GEMM ops that accept mixed-dtype inputs, execution raises no error and keeps the same graph. Instead, it promotes the LM Head GEMM to FP32. Training `log_probs` then drift from BF16 inference engines (vLLM / SGLang). This drift shows up as a drop in train-inference Pearson correlation and smooth $(1-p)$-modulated perturbations on every token.
 
-1. **Restore `params_dtype` before the head**: Unless FP32 LM Head is explicitly enabled, cast `hidden_chunk` back to `params_dtype` before `output_layer` (FP32 -> BF16 is a lossless round-trip of `float16_to_fp32`).
-2. **Reconstruct the FP32 boundary after the head**: Call `.float()` explicitly on the BF16 `logits_chunk` returned by `output_layer` before passing it into `vocab_parallel_cross_entropy`.
+The symmetric fix requires two steps:
+
+1. Unless FP32 LM Head is explicitly enabled, cast `hidden_chunk` back to `params_dtype` before `output_layer`. Casting FP32 back to BF16 is a lossless round-trip of `float16_to_fp32`.
+2. Call `.float()` on the BF16 `logits_chunk` returned by `output_layer` before passing it into `vocab_parallel_cross_entropy`.
 
 > [!WARNING] Unit Test Blind Spot
-> If a unit test constructs BF16 `hidden_states` directly and passes them to the driver—bypassing the outer `Float16Module` wrapper—it will never trigger this boundary. Always wrap the model in a real `Float16Module` when verifying bitwise alignment between Level 1 and baseline.
+> If a unit test constructs BF16 `hidden_states` directly and passes them to the driver, it bypasses `Float16Module` and never triggers this precision boundary. Always wrap the model in a real `Float16Module` when verifying bitwise alignment between Level 1 and baseline.
 
 ### 5.2 Orthogonal Coordination with Context Parallel (CP) and Sequence Parallel (SP)
 
 #### Zero Added Communication Between CP and Chunking
 
-Inspecting `preprocess_packed_seqs` / `postprocess_packed_seqs` in `verl/workers/engine/megatron/models/util.py` (and the engine variants `preprocess_thd_engine` / `postprocess_thd_engine`) shows that CP and ChunkLoss form two strictly orthogonal sharding levels:
+`preprocess_packed_seqs` / `postprocess_packed_seqs` in `verl/workers/engine/megatron/models/util.py` (and `preprocess_thd_engine` / `postprocess_thd_engine`) show that CP and ChunkLoss form two orthogonal sharding levels.
 
-- **Sharding order**: Input sequences are first split across CP into each rank's local packed segment `[1, s_cp]` (supporting both Megatron's load-balanced `zigzag` two-part layout and `contiguous` layout), and then `s_cp` is sliced locally into $N$ chunks per rank.
-- **No logit gathering**: In both baseline and ChunkLoss, vocabulary-dimension `logits` are created and consumed locally inside CP space and are **never `all_gather`ed across CP**.
-- **Only compact `log_probs` are gathered**: Inside `postprocess_packed_seqs`, the CP group runs `all_gather` only on scalar per-token `log_probs` (`total_tokens * 4 B`, usually a few hundred KB to 1 MB), with remote ranks detached and only the local shard carrying autograd history. Every CP rank redundantly computes the identical `ppo_loss` and `coeff` over `[b, s]`.
-- **Repacking rule (never hand-write slices)**: When Level 2 maps full-sequence `coeff [b, s]` back to local packed space, it **must call `preprocess_packed_seqs` / `preprocess_thd_engine` (`repack_fn`) with the exact same arguments as forward**—never hand-rolled index slicing. Reusing the same function automatically handles both `zigzag` and `contiguous` layouts via pure local indexing with **zero added communication**.
+In sharding order, CP first splits inputs into each rank's local packed segment `[1, s_cp]`, supporting both Megatron's `zigzag` two-part layout and `contiguous` layout. Each rank then slices `s_cp` locally into $N$ chunks. In both baseline and ChunkLoss, vocabulary-dimension `logits` exist only in local CP space and are **never `all_gather`ed across CP**.
 
-#### SP Backward Double-Reduction Trap (`tensor_parallel_output_grad`)
+Inside `postprocess_packed_seqs`, the CP group runs `all_gather` only on scalar per-token `log_probs` (`total_tokens * 4 B`, typically a few hundred KB to 1 MB). Remote ranks are detached so only the local shard keeps autograd history. Every CP rank then computes the identical `ppo_loss` and `coeff` over `[b, s]`.
 
-When Megatron-Core's `sequence_parallel=True` is enabled, the final layer's `hidden_states` are sharded along the sequence axis across TP ranks (shape `[s_cp / tp, b, h]`). Before chunking, they must be gathered into `[s_cp, b, h]` via `gather_from_sequence_parallel_region`; otherwise chunking independently on each TP rank scrambles token ordering.
+When Level 2 maps full-sequence `coeff [b, s]` back to local packed space, it **must call `preprocess_packed_seqs` or `preprocess_thd_engine` (`repack_fn`) with the exact same arguments as forward**. Never hand-write index slices. Reusing the same function supports both `zigzag` and `contiguous` layouts through local indexing with **zero added communication**.
 
-Inner and outer TP gradient communication semantics must match exactly, or decoder gradients will be silently inflated by a factor of $\text{TP}$:
+#### SP Backward Double-Reduction Risk (`tensor_parallel_output_grad`)
 
-- **Option A (Recommended, used in the code above)**: Call standard `ColumnParallelLinear` per chunk while temporarily setting `output_layer.sequence_parallel = False`. In Megatron-Core's `layers.py`, when `sequence_parallel`, `allreduce_dgrad`, and `disable_grad_reduce` are all `False`, `ColumnParallelLinear.forward` inserts `copy_to_tensor_model_parallel_region`, performing a TP `all_reduce` during each chunk's backward so `h_leaf.grad` is already fully reduced across TP. Therefore the outer `gather_from_sequence_parallel_region` must pass **`tensor_parallel_output_grad=False`** (so its backward performs only a local `split` without `reduce_scatter`).
-- **Option B (Merged single outer reduction)**: Run raw `F.linear(h_chunk, W_tp)` on the local vocabulary shard inside each chunk (or temporarily set `disable_grad_reduce=True` to skip `copy_to_tensor_model_parallel_region`), skipping per-chunk TP `all_reduce` so `GradAccumulator` collects each TP rank's local gradient. Then pass **`tensor_parallel_output_grad=True`** to the outer `gather_from_sequence_parallel_region` so its backward fuses TP summation and SP sharding into a single `reduce_scatter`.
+With Megatron-Core `sequence_parallel=True`, the final layer outputs `hidden_states` sharded across TP ranks along the sequence axis (`[s_cp / tp, b, h]`). Before chunking, the model must gather them into `[s_cp, b, h]` via `gather_from_sequence_parallel_region`. Otherwise independent chunking on each TP rank scrambles token order.
 
-`verl/workers/engine/megatron/models/model_forward_fused.py` toggles `tensor_parallel_output_grad` using the exact same principle when interfacing with Liger TP-FLSCE and Triton/TileLang backends.
+Inner and outer TP gradient communication must match exactly, or decoder gradients inflate by a factor of $\text{TP}$ with no error raised. Two valid configurations exist.
+
+Option A (recommended and used in the code above) calls standard `ColumnParallelLinear` per chunk while temporarily setting `output_layer.sequence_parallel = False`. In Megatron-Core `layers.py`, when `sequence_parallel`, `allreduce_dgrad`, and `disable_grad_reduce` are all `False`, `ColumnParallelLinear.forward` inserts `copy_to_tensor_model_parallel_region`. That op runs a TP `all_reduce` in each chunk's backward, so `h_leaf.grad` is already reduced across TP. The outer `gather_from_sequence_parallel_region` must therefore pass **`tensor_parallel_output_grad=False`**, making its backward perform only a local `split` with no `reduce_scatter`.
+
+Option B merges TP reduction into one outer collective. Each chunk runs raw `F.linear(h_chunk, W_tp)` on the local vocabulary shard, or sets `disable_grad_reduce=True` to skip `copy_to_tensor_model_parallel_region`. Because per-chunk TP `all_reduce` is skipped, `GradAccumulator` stores each TP rank's local gradient. The outer `gather_from_sequence_parallel_region` then passes **`tensor_parallel_output_grad=True`**, fusing TP summation and SP sharding into one `reduce_scatter`.
+
+`verl/workers/engine/megatron/models/model_forward_fused.py` toggles `tensor_parallel_output_grad` by the same rule for Liger TP-FLSCE and Triton/TileLang backends.
 
 ### 5.3 Compatibility Matrix for Complex RL Features
 
 | RL Feature | Compatibility | Mechanism & Integration Notes |
 | :--- | :---: | :--- |
-| **Bypass Mode** (`rollout_correction.bypass_mode=True`) | Compatible | Bypass reuses `rollout_log_probs` as `old_log_probs`, skipping actor `compute_log_prob` (one fewer call site, not a conflict), while ref and actor training forwards still benefit; if bypass forces monitoring entropy (`entropy_coeff=0`), Level 2 absorbs it into Pass A `no_grad` and skips recomputation in Pass B, saving an extra full-vocab tensor over baseline |
-| **Per-Token Logits Hooks** (sampling masks, Top-K distillation, `sum_pi_squared`) | Compatible | Vocabulary reductions/Top-K are orthogonal to sequence chunking; slicing every 2D/3D tensor in `logits_processor_args` along the same sequence axis keeps TP `all_gather`/`all_reduce` aligned chunk by chunk |
-| **Dynamic Batch Size** | Compatible | `num_microbatches` varies per step; Level 2 reads the current step's actual `num_microbatches` dynamically when computing $\alpha$ |
-| **MoE Router Replay (R2 / R3)** | Compatible | Routing record/replay operates inside decoder MoE layers and is fully orthogonal to moving the LM Head out |
-| **FP16 Dynamic Loss Scale** | Compatible | `_resolve_early_backward_scale` calls `config.grad_scale_func` directly, so Pass B and the scheduler read the exact same dynamic scale on every step |
-| **Critic / Value Model** | Force-disabled | `MegatronEngineWithValueHead` outputs scalar values rather than full-vocab `logits`; savings are near zero and there is no `logits_processor` |
-| **MTP Training Loss (`mtp_enable_train=True`)** | v1 fallback | Auxiliary streams still need full-stream cross-entropy, conflicting with pre-head main-stream slicing; a future extension can route the main stream through the RL driver and auxiliary streams through pre-training Chunked CE, summing both `GradAccumulator` buffers before the Bridge |
-| **1F1B Overlap / `overlap_grad_reduce` / `defer_embedding_wgrad_compute`** | Guarded (Fail-Fast) | Level 2 early backward bypasses the scheduler's unified backward timing; combining it directly with async grad reduction or deferred embedding `wgrad` causes grad-ready ordering errors unless deferred grad-ready registration hooks are explicitly ported |
+| **Bypass Mode** (`rollout_correction.bypass_mode=True`) | Compatible | Bypass reuses `rollout_log_probs` as `old_log_probs`, skipping actor `compute_log_prob` (one fewer call site, not a conflict). Ref and actor training forwards still benefit. When bypass forces monitoring entropy (`entropy_coeff=0`), Level 2 runs it in Pass A `no_grad` and skips Pass B recompute, saving an extra full-vocab tensor over baseline |
+| **Per-Token Logits Hooks** (sampling masks, Top-K distillation, `sum_pi_squared`) | Compatible | Vocabulary reductions and Top-K are orthogonal to sequence chunking. Slicing every 2D/3D tensor in `logits_processor_args` along the same sequence axis keeps TP `all_gather` and `all_reduce` aligned per chunk |
+| **Dynamic Batch Size** | Compatible | `num_microbatches` changes per step. Level 2 reads the current step's actual `num_microbatches` when computing $\alpha$ |
+| **MoE Router Replay (R2 / R3)** | Compatible | Routing record and replay run inside decoder MoE layers and stay orthogonal to moving the LM Head out |
+| **FP16 Dynamic Loss Scale** | Compatible | `_resolve_early_backward_scale` calls `config.grad_scale_func` directly, so Pass B and the scheduler read the same dynamic scale each step |
+| **Critic / Value Model** | Force-disabled | `MegatronEngineWithValueHead` outputs scalar values instead of full-vocab `logits`. Memory savings are near zero and there is no `logits_processor` |
+| **MTP Training Loss (`mtp_enable_train=True`)** | v1 fallback | Auxiliary streams still need full-stream cross-entropy, conflicting with pre-head main-stream slicing. A future extension can send the main stream to the RL driver and auxiliary streams to pre-training Chunked CE, summing both `GradAccumulator` buffers before the Bridge |
+| **1F1B Overlap / `overlap_grad_reduce` / `defer_embedding_wgrad_compute`** | Guarded (Fail-Fast) | Level 2 early backward bypasses the scheduler's unified backward timing. Combining it directly with async grad reduction or deferred embedding `wgrad` causes grad-ready ordering errors unless deferred grad-ready registration hooks are ported |
 
 ---
 
 ## 6. Engineering Governance, Selection Trade-Offs, and Production OOM Triage
 
-### 6.1 Config-Time Guards: Graceful Fallback vs. Fail-Fast
+### 6.1 Config-Time Guards: Automatic Fallback vs. Fail-Fast
 
-Do not defer every compatibility check to runtime. Pushing guards into **config injection time (before model initialization)** delivers two benefits: fallback combinations instantiate the untouched baseline model as if the feature were never enabled, and invalid combinations that would silently corrupt gradients fail before wasting hours of cluster compute.
+Do not defer every compatibility check to runtime. Checking guards at **config injection time (before model initialization)** brings two benefits. Fallback combinations build the unmodified baseline model as if the feature were off. Invalid combinations that corrupt gradients fail before wasting hours of cluster compute.
 
 | Trigger Condition | Policy | Rationale |
 | :--- | :--- | :--- |
-| `chunk_seq_num == 1` (default) | Complete bypass | Zero behavioral change, zero overhead |
-| Role is not Actor / Ref (e.g., Critic, Reward Model) | Force to `1` at config time + Warning | Value head is not full-vocabulary; preserves `value_model` semantics |
-| `use_fused_kernels=True` | Force to `1` at config time + Warning | Fused kernels already use a separate non-materializing path; mutually exclusive |
-| `mtp_enable_train=True` or non-packed (BSHD) path | Force to `1` at config time + Warning | Not yet adapted in v1; fall back for correctness |
-| **Level 2 + `dropout > 0`** | **Fail-Fast exception** | Different dropout masks between Pass A and Pass B mismatch coefficients against recomputed values, silently corrupting gradients |
+| `chunk_seq_num == 1` (default) | Complete bypass | Zero behavioral change and zero overhead |
+| Role is not Actor / Ref (e.g., Critic, Reward Model) | Force to `1` at config time + Warning | Value head is not full-vocabulary, preserving `value_model` semantics |
+| `use_fused_kernels=True` | Force to `1` at config time + Warning | Fused kernels already use a separate non-materializing path, so both are mutually exclusive |
+| `mtp_enable_train=True` or non-packed (BSHD) path | Force to `1` at config time + Warning | Not yet adapted in v1, so falling back preserves correctness |
+| **Level 2 + `dropout > 0`** | **Fail-Fast exception** | Different dropout masks between Pass A and Pass B mismatch coefficients against recomputed values, corrupting gradients without error |
 | **Level 2 + `overlap_grad_reduce` / `defer_embedding_wgrad_compute`** | **Fail-Fast exception** | Early backward alters grad-ready timing for `output_layer.weight`, risking missed gradient reductions without ported deferred hooks |
 
 ### 6.2 Numerical Alignment Stance and Layered Verification Suite
 
-RL ChunkLoss defines distinct numerical contracts for its two levels:
+RL ChunkLoss defines separate numerical contracts for its two levels. Under **Level 1**, restore the `Float16Module` dtype boundary and enable deterministic ops. Forward `log_probs` and `entropy` then match baseline **bitwise** (`torch.equal` or minimal FP tolerance). This makes Level 1 suitable for validation runs sensitive to train-inference consistency.
 
-- **Level 1**: With the `Float16Module` dtype boundary restored and deterministic ops enabled, forward `log_probs` / `entropy` must be **bitwise identical** to baseline (`torch.equal` or minimal FP tolerance), suitable for validation runs sensitive to train-inference consistency.
-- **Level 2**: **Mathematical equivalence over bitwise identity**. Because per-chunk early backward alters floating-point reduction ordering for weight and hidden-state gradients, Level 2 guarantees exact chain-rule and scaling equivalence rather than hex-level bit identity.
+Under **Level 2**, **mathematical equivalence takes priority over bitwise identity**. Per-chunk early backward alters floating-point reduction order for weight and hidden-state gradients. Level 2 therefore guarantees exact chain-rule and scaling equivalence rather than hex-level bit identity.
 
-Before production rollout, verify across four layers:
+Before production rollout, verify behavior across four layers.
 
-1. **Gradient unit test wrapped in `Float16Module`**: On a toy model, test cross-token statistics (e.g., GSPO sequence mean), `entropy_coeff > 0`, sequence lengths not divisible by $N$ (e.g., $s=35, N=4$), empty-mask branches, and simulated Megatron `cp_size / num_microbatches` plus dynamic `grad_scale_func`. Verify that both decoder gradients and LM Head weight gradients match baseline via `allclose` (~$10^{-6}$ in FP32, within $10^{-3}$ tolerance in BF16).
-2. **CP layout alignment unit test**: With `cp_size >= 2`, test both `zigzag` and `contiguous` layouts to confirm `repack_fn(coeff)` aligns local gradients position for position against baseline.
-3. **Small-model multi-step convergence check**: Run 100 steps of GRPO, GSPO, and Bypass on a 3B–7B model, comparing `N=1`, `N=8 (L1)`, and `N=8 (L2)` across `pg_loss` curves, `grad_norm` trajectories, and train-inference Pearson correlation.
-4. **Target-scale memory and throughput gate**: Measure peak memory on the last PP stage via `torch.cuda.max_memory_allocated()` (`torch.npu.max_memory_allocated()` on Ascend NPU) against the §1.3 analytical model, and confirm that Level 2 end-to-end step-time regression stays within budget (e.g., $\le 3\%$).
+First, run a gradient unit test wrapped in `Float16Module`. On a toy model, test cross-token statistics (such as GSPO sequence mean), `entropy_coeff > 0`, sequence lengths not divisible by $N$ (such as $s=35, N=4$), and empty-mask branches. Include simulated Megatron `cp_size / num_microbatches` and dynamic `grad_scale_func` scaling. Confirm that decoder gradients and LM Head weight gradients match baseline via `allclose` (~$10^{-6}$ in FP32, within $10^{-3}$ in BF16).
+
+Second, run a CP layout alignment unit test. With `cp_size >= 2`, test both `zigzag` and `contiguous` layouts to verify that `repack_fn(coeff)` aligns local gradients position for position with baseline.
+
+Third, run a small-model multi-step convergence check. Run 100 steps of GRPO, GSPO, and Bypass on a 3B–7B model. Compare `N=1`, `N=8 (L1)`, and `N=8 (L2)` across `pg_loss`, `grad_norm`, and train-inference Pearson correlation.
+
+Fourth, run a target-scale memory and throughput gate. Measure peak memory on the last PP stage via `torch.cuda.max_memory_allocated()` (`torch.npu.max_memory_allocated()` on Ascend NPU) against the §1.3 model. Confirm that Level 2 end-to-end step-time regression stays within budget (for example, $\le 3\%$).
 
 ### 6.3 Applicability Boundaries and 3-Step OOM Quick Check
 
-From the memory formulas, ChunkLoss net savings scale with $s_{\text{cp}} \cdot (V/\text{TP})$. When hitting an RL training OOM, run this 3-step check before enabling ChunkLoss:
+From the memory formulas, ChunkLoss net savings scale with $s_{\text{cp}} \cdot (V/\text{TP})$. When hitting an RL training OOM, run these three checks before enabling ChunkLoss.
 
-1. **Check whether the failing rank is on the last PP stage**: Map the failing rank to its PP stage. If OOM occurs on a non-last stage (decoder activations, MoE routing, or attention buffers), that rank has no LM Head and ChunkLoss will have zero effect.
-2. **Check the failing phase and allocation stack**: Verify that OOM happens during `update_actor` or `compute_log_prob` / `compute_ref_log_prob`, with peak allocations near `ColumnParallelLinear` (`output_layer`), `vocab_parallel_cross_entropy`, or `_VocabParallelEntropy`. If OOM occurs in the rollout engine (KV cache) or optimizer states, look at inference memory scheduling or optimizer offloading instead.
-3. **Enable progressively by need**:
-   - If the hardware and model fit `use_fused_kernels` with no custom `logits_processor` hooks, turn on fused linear cross-entropy first;
-   - For general Megatron setups with custom `logits_processor` hooks, start with **Level 1 ($N=8$)**—zero extra compute, strict forward alignment, immediately capturing `forward_only` peaks and multi-stream MTP savings;
-   - Turn on **Level 2 (`early_backward`)** explicitly only when training-mode FP32 `exp_logits` or differentiable `entropy` saved tensors remain the last-stage bottleneck.
+Step 1: check whether the failing rank sits on the last PP stage. Map the failing rank to its PP stage. If OOM occurs on a non-last stage (decoder activations, MoE routing, or attention buffers), that rank has no LM Head. Enabling ChunkLoss will have zero effect.
+
+Step 2: check the failing phase and allocation stack. Verify that OOM occurs during `update_actor`, `compute_log_prob`, or `compute_ref_log_prob`, with peak allocations near `ColumnParallelLinear` (`output_layer`), `vocab_parallel_cross_entropy`, or `_VocabParallelEntropy`. If OOM occurs in the rollout engine (KV cache) or optimizer states, tune inference memory scheduling or optimizer offloading instead.
+
+Step 3: enable levels progressively by need. If the hardware and model match `use_fused_kernels` with no custom `logits_processor` hooks, turn on fused linear cross-entropy first. For general Megatron setups with custom hooks, start with **Level 1 ($N=8$)**. It adds zero compute, matches forward bitwise, and captures `forward_only` and multi-stream MTP savings. Turn on **Level 2 (`early_backward`)** only when training-mode FP32 `exp_logits` or differentiable `entropy` saved tensors remain the last-stage bottleneck.
 
 ---
 

@@ -1,31 +1,31 @@
 ---
 title: "Score Centering：消除训推失配与异步 RL 中的 Mean-Score Drift"
-subtitle: "从 Mean-Score Drift 数学推导、Top-k 尾部重标定与采样器 KL 信任域，到 verl 与 Megatron-Core 工程实现"
+subtitle: "Mean-Score Drift 数学推导、Top-k 尾部重标定、Sampler–Learner KL 正则与 verl / Megatron-Core 分布式实现"
 date: "2026-12-14"
-updated: "2026-12-14"
+updated: "2026-12-29"
 category: "post-training"
 keywords: ["Score Centering", "Off-Policy", "GRPO", "verl", "策略梯度"]
-summary: "大模型强化学习中，量化、算子差异与异步 staleness 会使采样分布与训练分布发生偏离，导致普通策略梯度在每个中间前缀产生系统性的 Mean-Score Drift。本文梳理 Score Centering 的加性去偏推导、Top-k 尾部重标定与蒙特卡洛近似、与重要性采样及采样器 KL 正则的组合边界，以及基于 verl 与 Megatron-Core 的分布式实现。"
+summary: "量化、算子差异与异步 staleness 会让采样分布偏离训练策略，导致策略梯度在每个中间前缀产生 Mean-Score Drift。本文推导 Score Centering 的加性去偏公式、Top-k 尾部重标定与蒙特卡洛近似，说明其与重要性采样及 Sampler–Learner KL 正则的组合边界，并给出 verl 与 Megatron-Core 分布式实现。"
 featured: false
 ---
 
-在大语言模型的强化学习后训练中，生成轨迹（Rollout）通常由低精度或异步推理引擎完成，参数更新则由高精度训练框架执行。即使名义上共享同一份权重，低比特量化（FP8 / INT8 / INT4 KV Cache）、注意力和矩阵乘算子的归约差异、稀疏 MoE 路由分歧，以及异步流水线中的权重滞后（staleness），都会让实际采样分布 $q(\cdot \mid h_t)$ 偏离训练策略分布 $p_\theta(\cdot \mid h_t)$。
+大语言模型的 RL 后训练通常由低精度或异步推理引擎生成 rollout，再由高精度训练框架更新参数。即使两边名义上加载同一份权重，FP8 / INT8 / INT4 KV Cache 量化、注意力和 GEMM 算子的归约顺序差异、稀疏 MoE 路由分歧，以及异步流水线的权重 staleness，都会使采样分布 $q(\cdot \mid h_t)$ 偏离训练策略分布 $p_\theta(\cdot \mid h_t)$。
 
-处理这一分布偏移的常规路径是乘性重要性采样（Importance Sampling，IS）配合比率裁剪或掩码，例如 TIS、MIS（IcePop）、PPO-Clip，以及先通过拒绝采样收紧偏差上界的 [Selective Importance Sampling（SIS）](#/post/selective-importance-sampling-off-policy-rl)。论文 *Score Centering Stabilizes Off-policy Reinforcement Learning*（`arXiv:2609.20807`）指出，这类方案一旦对离群比率执行截断或掩码，就会破坏期望零均值条件，重新引入跨步累积的 Mean-Score Drift。为此，作者提出了与之正交的加性修正方法——**Score Centering（SC，得分中心化）**。
+常规系统用乘性重要性采样（Importance Sampling，IS）加比率裁剪或掩码处理这类偏移，代表方案包括 TIS、MIS / IcePop、PPO-Clip，以及先用拒绝采样收紧偏差上界的 [Selective Importance Sampling（SIS）](/post/selective-importance-sampling-off-policy-rl)。论文 *Score Centering Stabilizes Off-policy Reinforcement Learning*（`arXiv:2609.20807`）指出，一旦截断或掩码离群比率，期望零均值条件就会失效，Mean-Score Drift 会重新出现并跨步累积。为此，论文提出了与 IS 正交的加性修正方法 **Score Centering（SC）**。
 
-阅读下文前，先澄清最容易混淆的概念边界：**Score Centering 不是奖励基线（Reward Baseline），也不是 GRPO 的组内优势去均值（Advantage Centering）**。奖励基线减去的是标量奖励的均值；Score Centering 是在每一个生成前缀 $h_t = (x, y_{<t})$ 上，从策略梯度向量中减去「采样分布 $q$ 下的平均 score 向量」，从而精确消去与 token 质量无关的漂移项。
+概念边界需要先明确：**Score Centering 不是 Reward Baseline，也不是 GRPO 的组内 advantage 去均值**。Reward Baseline 从标量 reward 中减去均值。Score Centering 则在每个生成前缀 $h_t = (x, y_{<t})$ 上，从策略梯度向量中减去采样分布 $q$ 下的平均 score 向量，从而精确消去与 token 质量无关的漂移项。
 
 ## 1. 训推失配为何引发 Mean-Score Drift
 
 ### 1.1 On-Policy 零均值恒等式失效
 
-固定当前生成前缀 $h_t = (x, y_{<t})$，记词表 $\mathcal{V}$ 中候选 token $v$ 在训练策略与采样策略下的条件概率分别为 $p_v := p_\theta(v \mid h_t)$ 和 $q_v := q(v \mid h_t)$。定义 token $v$ 对应的得分函数（score function，即对数概率对参数的梯度）为：
+固定当前生成前缀 $h_t = (x, y_{<t})$。记词表 $\mathcal{V}$ 中候选 token $v$ 在训练策略和采样策略下的条件概率分别为 $p_v := p_\theta(v \mid h_t)$ 和 $q_v := q(v \mid h_t)$。定义 token $v$ 的 score function，即对数概率对参数的梯度：
 
 $$
 s_v := \nabla_\theta \log p_\theta(v \mid h_t)
 $$
 
-当训练严格处于 on-policy 状态（$q = p_\theta$）时，对全词表求期望恒有：
+当训练严格处于 on-policy 状态、即 $q = p_\theta$ 时，score 向量在全词表上的期望恒为零：
 
 $$
 \mathbb{E}_{v \sim p_\theta(\cdot \mid h_t)}[s_v]
@@ -34,9 +34,9 @@ $$
 = \nabla_\theta 1 = \mathbf{0}
 $$
 
-这条恒等式保证了：若任务奖励恒为常数，on-policy 策略梯度的期望在每个前缀处都严格为零；同时减去任意仅依赖前缀 $h_t$ 的基线 $b(h_t)$ 也不会引入梯度偏差。
+这条恒等式带来两条性质。若任务 reward 恒为常数，on-policy 策略梯度的期望在每个前缀处都严格为零。同时，减去任意只依赖前缀 $h_t$ 的 baseline $b(h_t)$ 也不会引入梯度偏差。
 
-一旦存在训推失配（Training-Inference Mismatch，TIM）或异步权重陈旧，$q \neq p_\theta$，样本 $y_t$ 采自 $q$ 而梯度对 $p_\theta$ 求导。此时采样分布下的平均 score 向量一般不再为零：
+一旦存在训推失配（Training-Inference Mismatch，TIM）或异步权重 staleness，$q \neq p_\theta$ 成立。样本 $y_t$ 采自 $q$，但梯度对 $p_\theta$ 求导。此时采样分布下的平均 score 向量一般不为零：
 
 $$
 \bar{s}_q(h_t)
@@ -47,7 +47,7 @@ $$
 \neq \mathbf{0}
 $$
 
-由于 $\nabla_\theta q = \mathbf{0}$，$\bar{s}_q(h_t)$ 严格等于「以采样器 $q$ 为教师的交叉熵损失」的负梯度方向，也等于前向 KL 散度 $D_{\mathrm{KL}}(q \| p_\theta)$ 的负梯度方向。在 softmax logit 空间（记 logits 为 $\mathbf{z}_t \in \mathbb{R}^{|\mathcal{V}|}$，满足 $\nabla_{\mathbf{z}_t} \log p_v = \mathbf{e}_v - \mathbf{p}_\theta$），该非零均值写为：
+因为 $\nabla_\theta q = \mathbf{0}$，$\bar{s}_q(h_t)$ 严格等于以采样器 $q$ 为教师的交叉熵损失的负梯度，也等于前向 KL 散度 $D_{\mathrm{KL}}(q \| p_\theta)$ 的负梯度。在 softmax logit 空间中，记 logits 为 $\mathbf{z}_t \in \mathbb{R}^{|\mathcal{V}|}$，利用 $\nabla_{\mathbf{z}_t} \log p_v = \mathbf{e}_v - \mathbf{p}_\theta$ 可得：
 
 $$
 \bar{s}_{q,\mathbf{z}}(h_t) = \mathbb{E}_{v \sim q}[\mathbf{e}_v - \mathbf{p}_\theta] = \mathbf{q} - \mathbf{p}_\theta \neq \mathbf{0}
@@ -55,7 +55,7 @@ $$
 
 ### 1.2 协方差分解与反馈放大环
 
-记轨迹在位置 $t$ 的优势或奖励权重为 $A$（在结果监督下整条轨迹共享标量 $A$）。对固定前缀 $h_t$，利用协方差恒等式 $\mathbb{E}[AB] = \mathbb{E}[A]\mathbb{E}[B] + \operatorname{Cov}(A, B)$，将未修正策略梯度在采样分布 $q$ 下的条件期望拆为两项：
+记轨迹在位置 $t$ 的 advantage 或 reward 权重为 $A$，在结果监督下整条轨迹共享同一个标量 $A$。对固定前缀 $h_t$，应用协方差恒等式 $\mathbb{E}[AB] = \mathbb{E}[A]\mathbb{E}[B] + \operatorname{Cov}(A, B)$，可将未修正策略梯度在 $q$ 下的条件期望拆为两项：
 
 $$
 \mathbb{E}_q\!\big[A\, s_{y_t} \mid h_t\big]
@@ -64,71 +64,68 @@ $$
 \underbrace{\operatorname{Cov}_q(A,\, s_{y_t} \mid h_t)}_{\text{Signal（学习信号）}}
 $$
 
-两项含义不同：
+第一项是漂移项 $\mathbb{E}_q[A \mid h_t]\,\bar{s}_q(h_t)$。它只依赖前缀条件平均 advantage $V^q(h_t) := \mathbb{E}_q[A \mid h_t]$ 与分布差 $\bar{s}_q(h_t)$，与当前步各个候选 token 的质量差异无关。第二项是学习信号 $\operatorname{Cov}_q(A, s_{y_t} \mid h_t)$。它度量前缀 $h_t$ 下候选 token 选择与最终 reward 之间的协方差，只有这一项能区分哪些 token 有助于提高 reward。
 
-- **学习信号 $\operatorname{Cov}_q(A, s_{y_t} \mid h_t)$**：衡量在前缀 $h_t$ 下，不同候选 token 的选择与最终回报之间的协方差，只有这一项区分哪些 token 更有利于提升奖励。
-- **漂移项 $\mathbb{E}_q[A \mid h_t]\,\bar{s}_q(h_t)$**：只依赖该前缀的条件平均优势 $V^q(h_t) := \mathbb{E}_q[A \mid h_t]$ 与分布差 $\bar{s}_q(h_t)$，与当前步各个候选 token 质量差异无关。
+离线 SFT 可以直接训练其他模型生成的数据，但在线 RL 对微小数值失配高度敏感。`arXiv:2609.20807` §3 用 Qwen3-1.7B 在 Countdown 任务上验证了这一反差。在离线训练中，只有非负 reward $+1/0$ 保持稳定。在在线 TIM 训练中，$+1/0$ 反而最早崩溃，组内中心化 reward 维持得更久。根因出在漂移项的符号与在线反馈回路。
 
-为什么离线监督微调（SFT）能容忍完全不同模型生成的离线数据，而在线 RL 对微小数值偏差高度敏感？`arXiv:2609.20807` §3 通过 Qwen3-1.7B 在 Countdown 任务上的对照实验给出了直接验证：离线训练中只有非负奖励 $+1/0$ 稳定；在线 TIM 训练中反而 $+1/0$ 最早崩溃，组内中心化奖励相对更稳。根因就在漂移项的符号与在线闭环：
+在正期望前缀 $V^q(h_t) > 0$ 上，梯度上升沿 $+\,V^q(h_t)\big(-\nabla_\theta D_{\mathrm{KL}}(q \| p_\theta)\big)$ 移动，相当于以 $V^q(h_t)$ 为权重将训练器 $p_\theta$ 向有偏采样器 $q$ 蒸馏。离线蒸馏的教师分布固定，训练会收敛到最大似然解。在线 RL 的采样器是训练器的有偏副本，每步权重同步后教师随学生一起漂移，偏差在反馈回路中逐轮叠加。
 
-1. **正期望前缀（$V^q(h_t) > 0$）**：梯度上升沿 $+\,V^q(h_t)\big(-\nabla_\theta D_{\mathrm{KL}}(q \| p_\theta)\big)$ 移动，相当于以 $V^q(h_t)$ 为权重，把训练器 $p_\theta$ 向有偏采样器 $q$ 蒸馏。离线蒸馏中教师固定，最终收敛于最大似然解；在线 RL 中采样器是训练器的有偏副本，每步同步后教师随学生一起漂移，偏差在反馈环中不断叠加。
-2. **负期望前缀（$V^q(h_t) < 0$）**：漂移项翻转符号，变成 $+\,|V^q(h_t)|\big(+\nabla_\theta D_{\mathrm{KL}}(q \| p_\theta)\big)$。梯度上升直接最大化 $D_{\mathrm{KL}}(q \| p_\theta)$，将 $p_\theta$ 的概率质量推离采样器支撑集；$D_{\mathrm{KL}}(q \| p_\theta)$ 增大又进一步放大下一轮 $\|\bar{s}_q(h_t)\|$，最终触发梯度尖峰、熵崩塌与奖励骤降。
-3. **为什么 GRPO 组内零均值无法消除漂移**：GRPO 在根节点（Prompt $x$，$t=0$）处令组内优势求和为零（参见 [GRPO 算法机制与工程实现](#/post/grpo-algorithm-mechanics)），确实比纯 $+1/0$ 奖励缩小了漂移量级。但漂移产生在每一个中间前缀 $h_t$（$t > 0$）：已经走向正确思路的前缀满足 $V^q(h_t) > 0$，已经写错关键步骤的前缀满足 $V^q(h_t) < 0$。恰好在携带学习信号的中间前缀上，漂移项依然非零。
+在负期望前缀 $V^q(h_t) < 0$ 上，漂移项翻转符号，变为 $+\,|V^q(h_t)|\big(+\nabla_\theta D_{\mathrm{KL}}(q \| p_\theta)\big)$。梯度上升直接最大化 $D_{\mathrm{KL}}(q \| p_\theta)$，把 $p_\theta$ 的概率质量推离采样器支撑集。$D_{\mathrm{KL}}(q \| p_\theta)$ 增大后，下一轮的 $\|\bar{s}_q(h_t)\|$ 继续放大，最终诱发梯度尖峰、熵崩塌和 reward 骤降。
+
+GRPO 在根节点 prompt $x$ 处（即 $t=0$）令组内 advantage 求和为零，机制见 [GRPO 算法机制与工程实现](/post/grpo-algorithm-mechanics)。这确实比纯 $+1/0$ 缩小了漂移量级，但无法消除中间前缀漂移。漂移发生在每一个 $t > 0$ 的中间前缀 $h_t$ 上。已经走向正确思路的前缀满足 $V^q(h_t) > 0$，已经写错关键步骤的前缀满足 $V^q(h_t) < 0$。在携带学习信号的中间前缀上，漂移项依然非零。
 
 ### 1.3 最小数值反例：同成功率候选为何偏向采样器
 
-考虑一个二元候选前缀 $h$，后续仅有 $a$、$b$ 两个同义连词（例如「因此」与「所以」），它们之后续写答对的概率完全相同，均为 $75\%$。设当前训练器对二者无偏好，而采样器受量化或旧权重影响偏向 $a$：
+假设前缀 $h$ 后只有 $a$、$b$ 两个同义连词，例如「因此」与「所以」，两者后续答对概率都是 $75\%$。训练器对两者没有偏好，采样器因量化或权重滞后偏向 $a$：
 
 $$
 p(a \mid h) = p(b \mid h) = 0.5, \qquad q(a \mid h) = 0.75,\quad q(b \mid h) = 0.25
 $$
 
-假设整组 32 条轨迹中 16 对、16 错，组内中心化优势取 $A \in \{+1, -1\}$（整组均值为 $0$）。其中 16 条经过前缀 $h$（12 对、4 错），因而该前缀的条件平均优势为 $V^q(h) = (12 - 4)/16 = 0.5 > 0$，且无论选 $a$ 还是选 $b$，条件期望优势均为 $0.75(+1) + 0.25(-1) = 0.5$。
+设同组 32 条轨迹中 16 对、16 错，组内中心化 advantage 为 $A \in \{+1, -1\}$，整组均值为 $0$。其中 16 条轨迹经过前缀 $h$，含 12 对、4 错，因此前缀条件平均 advantage 为 $V^q(h) = (12 - 4)/16 = 0.5 > 0$。无论选择 $a$ 还是 $b$，条件期望 advantage 都是 $0.75(+1) + 0.25(-1) = 0.5$。
 
-对 logit $z_a$ 求偏导（固定 $z_b$）：
+固定 $z_b$，对 logit $z_a$ 求偏导：
 
 $$
 s_a = \frac{\partial \log p_a}{\partial z_a} = 1 - p_a = +0.5, \qquad s_b = \frac{\partial \log p_b}{\partial z_a} = -p_a = -0.5
 $$
 
-计算未修正策略梯度对 $z_a$ 的条件期望：
+按采样次数计算未修正策略梯度对 $z_a$ 的条件期望：
 
-- $a$ 被采中 12 次（9 对 3 错），平均贡献 $\frac{9 - 3}{16} \times (+0.5) = +0.1875$；
-- $b$ 被采中 4 次（3 对 1 错），平均贡献 $\frac{3 - 1}{16} \times (-0.5) = -0.0625$；
-- 合计 $\mathbb{E}_q[A s \mid h] = +0.125 > 0$。
+- $a$ 被采中 12 次，含 9 对、3 错，平均贡献为 $\frac{9 - 3}{16} \times (+0.5) = +0.1875$。
+- $b$ 被采中 4 次，含 3 对、1 错，平均贡献为 $\frac{3 - 1}{16} \times (-0.5) = -0.0625$。
+- 两项合计为 $\mathbb{E}_q[A s \mid h] = +0.125 > 0$。
 
-套用分解式核对：$\bar{s}_q(h) = 0.75 \times 0.5 + 0.25 \times (-0.5) = +0.25$，漂移项 $V^q(h)\,\bar{s}_q(h) = 0.5 \times 0.25 = +0.125$，协方差信号 $\operatorname{Cov}_q(A, s \mid h) = 0$。尽管 $a$、$b$ 对成功率没有差别，且整组优势均值为零，未修正更新仍把 $p_\theta$ 推向采样器的偏好方向。
+代入分解式交叉核对：$\bar{s}_q(h) = 0.75 \times 0.5 + 0.25 \times (-0.5) = +0.25$，漂移项 $V^q(h)\,\bar{s}_q(h) = 0.5 \times 0.25 = +0.125$，协方差信号 $\operatorname{Cov}_q(A, s \mid h) = 0$。尽管 $a$ 和 $b$ 的成功率相同且整组 advantage 均值为零，未修正更新仍把 $p_\theta$ 推向采样器的偏好方向。
 
 ## 2. Score Centering 数学推导与采样器信任域
 
-### 2.1 加性去偏公式与标量代理损失
+### 2.1 加性去偏公式与标量 surrogate loss
 
-Score Centering 的做法直接而确定：在每个生成位置 $h_t$，从实际采样 token 的得分向量中减去采样分布 $q$ 下的平均得分向量 $\bar{s}_q(h_t)$：
+Score Centering 的修正方式是确定性的。在每个生成位置 $h_t$，从实际采样 token 的 score 向量中减去采样分布 $q$ 下的平均 score 向量 $\bar{s}_q(h_t)$：
 
 $$
 \tilde{s}_{y_t} := s_{y_t} - \bar{s}_q(h_t) = \nabla_\theta \log p_\theta(y_t \mid h_t) - \sum_{v \in \mathcal{V}} q(v \mid h_t)\,\nabla_\theta \log p_\theta(v \mid h_t)
 $$
 
-验证该中心化得分的两条性质：
+中心化后的 score 向量满足两条性质。首先，条件期望漂移严格归零：$\mathbb{E}_{y_t \sim q}[\tilde{s}_{y_t} \mid h_t] = \bar{s}_q(h_t) - \bar{s}_q(h_t) = \mathbf{0}$。其次，协方差学习信号完整保留：
 
-1. **漂移严格归零**：$\mathbb{E}_{y_t \sim q}[\tilde{s}_{y_t} \mid h_t] = \bar{s}_q(h_t) - \bar{s}_q(h_t) = \mathbf{0}$；
-2. **协方差信号完整保留**：
-   $$
-   \mathbb{E}_{y_t \sim q}\!\big[A\,\tilde{s}_{y_t} \mid h_t\big]
-   = \mathbb{E}_q[A \mid h_t]\,\underbrace{\mathbb{E}_q[\tilde{s}_{y_t} \mid h_t]}_{=\,\mathbf{0}} + \operatorname{Cov}_q(A, \tilde{s}_{y_t} \mid h_t)
-   = \operatorname{Cov}_q(A, s_{y_t} \mid h_t)
-   $$
+$$
+\mathbb{E}_{y_t \sim q}\!\big[A\,\tilde{s}_{y_t} \mid h_t\big]
+= \mathbb{E}_q[A \mid h_t]\,\underbrace{\mathbb{E}_q[\tilde{s}_{y_t} \mid h_t]}_{=\,\mathbf{0}} + \operatorname{Cov}_q(A, \tilde{s}_{y_t} \mid h_t)
+= \operatorname{Cov}_q(A, s_{y_t} \mid h_t)
+$$
 
-回到 §1.3 的连词例子：$\tilde{s}_a = 0.5 - 0.25 = +0.25$，$\tilde{s}_b = -0.5 - 0.25 = -0.75$，于是 $\mathbb{E}_q[A\tilde{s} \mid h] = \frac{6 \times 0.25 + 2 \times (-0.75)}{16} = 0$，无意义的采样器偏好被完全抵消。若当 $p_\theta = q$ 时，$\bar{s}_q = \mathbf{0}$，Score Centering 自动退化为恒等无操作（no-op）。
+回到 §1.3 的连词例子。此时 $\tilde{s}_a = 0.5 - 0.25 = +0.25$，$\tilde{s}_b = -0.5 - 0.25 = -0.75$，因此 $\mathbb{E}_q[A\tilde{s} \mid h] = \frac{6 \times 0.25 + 2 \times (-0.75)}{16} = 0$。采样器的虚假偏好被精确抵消。当 $p_\theta = q$ 时，$\bar{s}_q = \mathbf{0}$，Score Centering 自动退化为恒等无操作。
 
-在自动微分框架中，通过 `stop_gradient`（记为 $\operatorname{sg}[\cdot]$）即可将 Score Centering 写成等价的最小化标量代理损失：
+在自动微分框架中，使用 `stop_gradient`（记为 $\operatorname{sg}[\cdot]$）可将 Score Centering 写成等价的最小化标量 surrogate loss：
 
 $$
 \mathcal{L}_t^{\mathrm{SC}}(\theta)
 = -A_t \left(\log p_\theta(y_t \mid h_t) - \sum_{v \in \mathcal{V}} \operatorname{sg}\big[q(v \mid h_t)\big]\,\log p_\theta(v \mid h_t)\right)
 $$
 
-对 $\theta$ 求负梯度 $-\nabla_\theta \mathcal{L}_t^{\mathrm{SC}}(\theta)$ 恰好还原 $A_t(s_{y_t} - \bar{s}_q)$。在 logit 空间求梯度上升方向，会出现一次关键的代数抵消：
+对 $\theta$ 求负梯度 $-\nabla_\theta \mathcal{L}_t^{\mathrm{SC}}(\theta)$ 恰好还原 $A_t(s_{y_t} - \bar{s}_q)$。在 logit 空间求梯度上升方向时，$\mathbf{p}_\theta$ 项发生代数抵消：
 
 $$
 -\nabla_{\mathbf{z}_t}\mathcal{L}_t^{\mathrm{SC}}(\theta)
@@ -138,61 +135,56 @@ $$
 
 ![训推失配下的 Mean-Score Drift 形成路径与 Score Centering 加性去偏机制](./assets/score-centering-drift-mechanism.svg)
 
-下表把三类常被混为一谈的机制划清边界：
+下表区分了三类常被混淆的去偏与降方差机制：
 
 | 机制 | 操作对象与形式 | On-Policy 作用 | Off-Policy ($q \neq p_\theta$) 作用 | 是否需要 Critic |
 | :--- | :--- | :--- | :--- | :---: |
-| **Reward Baseline / GRPO 组去均值** | 标量优势 $A_i = R_i - \bar{R}_{\text{group}}$ | 降低方差，不改期望方向 | 仅令根节点均值近零，无法消除中间前缀漂移 | 否（状态价值基线 $V^q(h_t)$ 需要） |
-| **Importance Sampling（IS / TIS / MIS）** | 随机乘性权重 $w(r_{y_t}) s_{y_t}$ | 恒为 $1$（无操作） | 精确 IS 可去偏但方差爆炸；截断/掩码后重新引入漂移 | 否 |
+| **Reward Baseline / GRPO 组去均值** | 标量 advantage $A_i = R_i - \bar{R}_{\text{group}}$ | 降低方差，不改期望方向 | 只令根节点均值近零，无法消除中间前缀漂移 | 否（状态价值 baseline $V^q(h_t)$ 需要） |
+| **Importance Sampling（IS / TIS / MIS）** | 随机乘性权重 $w(r_{y_t}) s_{y_t}$ | 恒为 $1$（无操作） | 精确 IS 可去偏但方差易发散，截断或掩码后重新引入漂移 | 否 |
 | **Score Centering（SC）** | 确定性加性修正 $s_{y_t} - \mathbb{E}_q[s_v]$ | 恒为 $0$（无操作） | 精确消除每个前缀的均值漂移，保留 $\operatorname{Cov}_q(A, s_{y_t})$ | 否 |
 
-> [!NOTE] 与精确状态价值基线的联系
-> 理论上，如果拥有完美的逐前缀 Critic $V^q(h_t) = \mathbb{E}_q[A \mid h_t]$ 并使用 $A - V^q(h_t)$ 作为优势，也能在期望上令漂移项归零。但在大语言模型长思维链任务中，训练高精度逐 token Critic 既昂贵又存在自举误差。Score Centering 利用离散词表下一 token 分布可直接显式求和的特性，不训练 Critic 就获得了与理想前缀基线等价的零漂移期望更新。
+> [!NOTE] 与精确状态价值 baseline 的联系
+> 如果存在理想的逐前缀 Critic $V^q(h_t) = \mathbb{E}_q[A \mid h_t]$，使用 $A - V^q(h_t)$ 也能在期望上令漂移项归零。但在长思维链任务中，训练高精度逐 token Critic 开销大，且会引入自举误差。Score Centering 直接对离散词表的下一 token 分布显式求和，无需训练 Critic 就获得了与理想前缀 baseline 等价的零漂移期望更新。
 
 ### 2.2 与重要性采样的正交组合（Weighted Score Centering）
 
-精确无截断的 token 级重要性采样权重 $r_v = p_v / q_v$ 同样满足 $\mathbb{E}_q[r_v s_v] = \sum_v p_v s_v = \mathbf{0}$，但其方差随卡方散度放大，遇到稀有 token 时 $q_v \approx 0$ 会导致单点比值飙升。工程系统通常会对 $r_v$ 施加截断或掩码函数 $w_v = f(r_v)$，例如：
+未截断的精确 token 级重要性采样权重 $r_v = p_v / q_v$ 同样满足 $\mathbb{E}_q[r_v s_v] = \sum_v p_v s_v = \mathbf{0}$。但它的方差随卡方散度放大，稀有 token 处 $q_v \approx 0$ 会让单点比值急剧飙升。因此工程实现常对 $r_v$ 施加截断或掩码函数 $w_v = f(r_v)$。
 
-- **TIS（Truncated IS）**：$f_{\mathrm{TIS}}(r) = \min(r, C)$（论文默认 $C = 2.0$）；
-- **MIS / IcePop（Masked IS）**：$f_{\mathrm{MIS}}(r) = r \cdot \mathbb{I}[r \in [C_{\min}, C_{\max}]]$（论文默认 $[0.5, 5.0]$）；
-- **PPO-Clip 等价权重**：按优势符号在裁剪区内置 $w = r$，触发裁剪或 dual-clip 区外置 $w = 0$。
+常见规则有三类。Truncated IS（TIS）取 $f_{\mathrm{TIS}}(r) = \min(r, C)$，论文默认 $C = 2.0$。Masked IS（MIS / IcePop）取 $f_{\mathrm{MIS}}(r) = r \cdot \mathbb{I}[r \in [C_{\min}, C_{\max}]]$，论文默认区间为 $[0.5, 5.0]$。PPO-Clip 的等价权重按 advantage 符号在未裁剪区取 $w = r$，触发裁剪或 dual-clip 时取 $w = 0$。
 
-一旦 $f(r) \neq r$，加权平均得分 $\sum_v q_v w_v s_v$ 立刻重新偏离零，漂移随之复发。反过来，纯 Score Centering 虽然把漂移归零，但剩余信号仍是采样分布下的协方差 $\operatorname{Cov}_q(A, s_{y_t})$ 而非目标分布下的 $\operatorname{Cov}_{p_\theta}(A, s_{y_t})$——在高异步 staleness 下，这种协方差分布偏差会拖慢甚至破坏收敛。
+只要 $f(r) \neq r$，加权平均 score 向量 $\sum_v q_v w_v s_v$ 就会重新偏离零，漂移随之复发。反过来，纯 Score Centering 能把漂移归零，但剩余学习信号仍是采样分布下的协方差 $\operatorname{Cov}_q(A, s_{y_t})$，而不是目标分布下的 $\operatorname{Cov}_{p_\theta}(A, s_{y_t})$。在高异步 staleness 下，这种协方差分布偏差会拖慢甚至破坏收敛。
 
-由于 IS 是乘性修正、SC 是加性修正，两者天然正交组合：**先对 score 施加截断/掩码权重 $w_v = f(r_v)$，再减去加权 score 在 $q$ 下的期望**（`arXiv:2609.20807` Eq. 9）：
+IS 是乘性修正，SC 是加性修正，两者可以正交组合。做法是先对 score 乘上截断或掩码权重 $w_v = f(r_v)$，再减去该加权 score 在 $q$ 下的期望，对应 `arXiv:2609.20807` Eq. 9：
 
 $$
 g_t^{\mathrm{WSC}}(\theta)
 = A_t \left(w_{y_t}\, s_{y_t} - \sum_{v \in \mathcal{V}} q_v\, w_v\, s_v\right)
 $$
 
-对应的最小化代理损失为：
+对应的最小化标量 surrogate loss 为：
 
 $$
 \mathcal{L}_t^{\mathrm{WSC}}(\theta)
 = -A_t \left(\operatorname{sg}[w_{y_t}]\,\log p_\theta(y_t \mid h_t) - \sum_{v \in \mathcal{V}} \operatorname{sg}[q_v w_v]\,\log p_\theta(v \mid h_t)\right)
 $$
 
-检验两个极端情形即可验证其自洽性：
+两个极端情形验证了该公式的自洽性。令 $f(r) \equiv 1$ 时，公式退化为纯 Score Centering。令 $f(r) = r$ 即无截断精确 IS 时，$q_v w_v = p_v$，中心化项 $\sum_v p_v s_v = \mathbf{0}$ 自动消失。
 
-- 令 $f(r) \equiv 1$：退化为纯 Score Centering；
-- 令 $f(r) = r$（无截断精确 IS）：$q_v w_v = p_v$，中心化项 $\sum_v p_v s_v = \mathbf{0}$ 自动消失。
-
-组合机制实现了「方差控制」与「漂移消除」的解耦：TIS / MIS / PPO-Clip 负责压住离群比率方差并把协方差分布拉近 $p_\theta$，Score Centering 负责清零截断或掩码残留的加权漂移。
+这种组合将方差控制与漂移消除分开。TIS / MIS / PPO-Clip 限制离群比率方差并把协方差分布拉近 $p_\theta$，Score Centering 则清零截断或掩码残留的加权漂移。
 
 ### 2.3 Logit 饱和缺失与 Sampler–Learner KL 正则
 
-回到 §2.1 推导出的纯 SC logit 空间上升方向：
+回到 §2.1 推导的纯 SC logit 空间上升方向：
 
 $$
 -\nabla_{\mathbf{z}_t}\mathcal{L}_t^{\mathrm{SC}}(\theta) = A_t(\mathbf{e}_{y_t} - \mathbf{q})
 $$
 
-公式右侧消去了训练器自身的概率 $\mathbf{p}_\theta$。这在长程或多步异步训练中会带来一个副作用：**失去了 softmax 自饱和（self-saturation）刹车机制**。
+公式右侧消去了训练器自身的概率 $\mathbf{p}_\theta$。在长程或多步异步训练中，这会带来一个副作用：训练器失去了 softmax 自饱和刹车机制。
 
-在普通 on-policy 梯度 $A_t(\mathbf{e}_{y_t} - \mathbf{p}_\theta)$ 中，一旦好动作的概率 $p_\theta(y_t)$ 被推高至 $0.99$，推动系数 $1 - p_\theta(y_t)$ 自动衰减到 $0.01$；而在纯 SC 中，哪怕 $p_\theta(y_t)$ 已远超陈旧采样器的 $q(y_t)$，只要同一批滞后数据还在计算更新，梯度仍按恒定的 $1 - q(y_t)$ 持续外推，容易导致策略相对行为策略 $q$ 过冲发散。
+在普通 on-policy 梯度 $A_t(\mathbf{e}_{y_t} - \mathbf{p}_\theta)$ 中，一旦好动作的概率 $p_\theta(y_t)$ 升至 $0.99$，推动系数 $1 - p_\theta(y_t)$ 会自动降到 $0.01$。在纯 SC 中，即使 $p_\theta(y_t)$ 已经远高于滞后采样器的 $q(y_t)$，只要同一批滞后数据还在参与更新，梯度仍按恒定的 $1 - q(y_t)$ 持续外推。策略因此容易相对行为策略 $q$ 过冲发散。
 
-同时，把 $\mathbb{E}_{v \sim q}[\log p_\theta(v \mid h_t)] = -D_{\mathrm{KL}}(q \| p_\theta) - H(q)$ 代入最小化损失 $\mathcal{L}_t^{\mathrm{SC}}(\theta)$，能更清晰地看清 SC 与 KL 项的符号边界：
+把 $\mathbb{E}_{v \sim q}[\log p_\theta(v \mid h_t)] = -D_{\mathrm{KL}}(q \| p_\theta) - H(q)$ 代入最小化损失 $\mathcal{L}_t^{\mathrm{SC}}(\theta)$，可以直接看出 SC 与 KL 正则的符号差别：
 
 $$
 \mathcal{L}_t^{\mathrm{SC}}(\theta)
@@ -201,25 +193,34 @@ $$
 + \mathrm{const}(\theta)
 $$
 
-> [!WARNING] 区分随优势变号的 SC 项与恒正的无权 KL 正则
-> 上式中的 $-A_t D_{\mathrm{KL}}(q \| p_\theta)$ 带有优势符号：在 $A_t > 0$ 时推离 $q$（抵消正样本向采样器的隐式蒸馏），在 $A_t < 0$ 时拉向 $q$（抵消负样本的反向 KL 排斥）。它负责**零漂移去偏**，并不构成始终把 $p_\theta$ 锚定在 $q$ 附近的信任域。
+> [!WARNING] 区分随 advantage 变号的 SC 项与恒正的无权 KL 正则
+> 上式中的 $-A_t D_{\mathrm{KL}}(q \| p_\theta)$ 随 advantage 变号。当 $A_t > 0$ 时它推离 $q$ 以抵消向采样器的隐式蒸馏，当 $A_t < 0$ 时它拉向 $q$ 以抵消负样本的反向 KL 排斥。该项只负责零漂移去偏，无法构成始终将 $p_\theta$ 锚定在 $q$ 附近的信任域。高 staleness 下需单独叠加不乘 $A_t$ 的恒正 Sampler–Learner KL 项。
 
-为了在异步高 staleness 下补回信任域约束，两项后续公开工作都在 SC 之上叠加了**不乘优势 $A_t$、系数恒正的 Sampler–Learner KL 正则**（锚定当前采样器 $q$，无需维护额外的静态参考模型 $\pi_{\mathrm{ref}}$）：
+为了在异步高 staleness 下恢复信任域，两项后续公开工作都在 SC 之上叠加了**不乘 advantage $A_t$、系数恒正的 Sampler–Learner KL 正则**。该正则直接锚定当前采样器 $q$，不需要额外维护静态参考模型 $\pi_{\mathrm{ref}}$。
 
-1. **Regularized Score Centering（RSC，`arXiv:2611.21791`）**：在 SC（或 SC + TIS）目标上增加**反向 KL** 惩罚 $\beta D_{\mathrm{KL}}(p_\theta(\cdot \mid h_t) \| q(\cdot \mid h_t))$。论文理论分析指出，在固定 token 对数比半径约束下，无 KL 正则的 SC 为控制长度为 $H$ 的序列概率比，需要半径 $r = O(1/H)$，收敛轮次随序列长度线性增长至 $O(H\log(N/\epsilon))$；加入反向 KL 惩罚后，目标差距直接约束策略距离，从而消除了收敛轮次对序列长度的线性恶化，并在 AppWorld、BabyAI、WebShop 及异步 SWE 等长程智能体基准上取得更高的样本效率。
-2. **Tinker `StableReinforce`（Thinking Machines Lab 官方公开文档）**：Tinker 平台的 `loss_fn="stable_reinforce"` 在采样端通过 `record_stability_info=True` 记录服务端 provenance 信息，并在训练端叠加无权**前向 KL** 项 $\beta \widehat{D}_{\mathrm{KL}}(q \| p_\theta)$（默认 `kl_coeff = 0.01`，无需参考模型），提供两种单样本估计器：
-   - **`k1`（默认）**：$\widehat{D}_{\mathrm{KL}} = \log q(y_t) - \log p_\theta(y_t)$，梯度为 $-\beta \nabla_\theta \log p_\theta(y_t)$。权重恒定、绝不因 $q(y_t)$ 极小而爆炸，适合强量化或高滞后场景；
-   - **`k3`（Schulman 估计量）**：令 $r_t = p_\theta(y_t) / q(y_t)$，$\widehat{D}_{\mathrm{KL}} = r_t - 1 - \log r_t \ge 0$，梯度为 $\beta(r_t - 1)\nabla_\theta \log p_\theta(y_t)$。当 $p_\theta = q$ 时单步梯度方差为零，但在 $p_\theta \gg q$ 时线性因子 $r_t$ 会迅速放大梯度。
+#### Regularized Score Centering（RSC，`arXiv:2611.21791`）
 
-   需要说明证据边界：Tinker 官方文档公开了 `record_stability_info=True`、`SampledProvenanceSpan` 与 Sampler–Learner KL（`k1` / `k3`）的接口与公式，但**并未公开其服务端去偏项的具体近似算法**。
+RSC 在 SC 或 SC + TIS 目标上叠加反向 KL 惩罚 $\beta D_{\mathrm{KL}}(p_\theta(\cdot \mid h_t) \| q(\cdot \mid h_t))$。论文理论分析指出，在固定逐 token 对数比半径约束下，无 KL 正则的 SC 为控制长度为 $H$ 的序列概率比，需要半径 $r = O(1/H)$，收敛轮次随序列长度线性增长至 $O(H\log(N/\epsilon))$。
+
+加入反向 KL 惩罚后，目标差距直接约束策略距离，从而消除了收敛轮次对序列长度的线性恶化。在 AppWorld、BabyAI、WebShop 与异步 SWE 等长程智能体基准上，该方法取得了更高的样本效率。
+
+#### Tinker `StableReinforce`（Thinking Machines Lab 公开文档）
+
+Tinker 平台的 `loss_fn="stable_reinforce"` 在采样端通过 `record_stability_info=True` 记录服务端 provenance 信息，并在训练端叠加无权前向 KL 项 $\beta \widehat{D}_{\mathrm{KL}}(q \| p_\theta)$，默认 `kl_coeff = 0.01` 且无需参考模型。平台提供两种单样本估计器。
+
+默认的 `k1` 估计器定义为 $\widehat{D}_{\mathrm{KL}} = \log q(y_t) - \log p_\theta(y_t)$，梯度为 $-\beta \nabla_\theta \log p_\theta(y_t)$。它的梯度权重恒定，不会因 $q(y_t)$ 极小而爆炸，适合强量化或高滞后场景。
+
+`k3` 即 Schulman 估计量，令 $r_t = p_\theta(y_t) / q(y_t)$，定义为 $\widehat{D}_{\mathrm{KL}} = r_t - 1 - \log r_t \ge 0$，梯度为 $\beta(r_t - 1)\nabla_\theta \log p_\theta(y_t)$。它在 $p_\theta = q$ 时单步梯度方差为零，但当 $p_\theta \gg q$ 时，线性因子 $r_t$ 会迅速放大梯度。
+
+此处需要明确证据边界：Tinker 公开文档披露了 `record_stability_info=True`、`SampledProvenanceSpan` 与 `k1` / `k3` Sampler–Learner KL 的接口和公式，但**并未公开其服务端去偏项的具体近似算法**。
 
 ## 3. 可计算近似：Top-k 尾部重标定与蒙特卡洛估计
 
 ### 3.1 全词表存储瓶颈与 Top-k + Tail 尾部消去
 
-直接计算全词表精确 Score Centering 在存储和通信开销上不可行。`arXiv:2609.20807` §6.1 给出了直接估算：Qwen3 词表规模约为 $152\text{K}$，以 FP32 保存单个 token 的全词表对数概率需要约 `608 KB`；一个包含 `1024` 条轨迹、每条 `32K` token 的批次，仅保存采样器全词表分布就需要约 **`20 TB`** 内存与传输带宽。
+直接计算全词表精确 Score Centering 会触发严重的存储与通信瓶颈。`arXiv:2609.20807` §6.1 给出了量化估算。Qwen3 词表规模约为 $152\text{K}$，以 FP32 保存单个 token 的全词表对数概率需要约 `608 KB`。一个包含 `1024` 条轨迹、每条 `32K` token 的批次，仅保存采样器全词表分布就需要约 **`20 TB`** 内存与传输带宽。
 
-论文提出的解法是 **Top-$k$ + Tail 尾部重标定近似**：推理引擎仅回传每个解码步概率最高的 $k$ 个 token 集合 $H$（论文默认 $k = 128$）及其**未重新归一化**的对数概率 $\log q_v$，再加上实际被采样 token $y_t$ 的标量对数概率 $\log q_{y_t}$（即使 $y_t \notin H$ 也必须保存）。对于未记录的长尾集合 $T = \mathcal{V} \setminus H$，借用训练器尾部形状并按尾部总质量比 $\rho$ 重标定，构造近似采样分布 $\hat{q}$：
+论文提出了 **Top-$k$ + Tail 尾部重标定近似**。推理引擎在每个解码步仅回传概率最高的 $k$ 个 token 集合 $H$（默认 $k = 128$）及其**未重新归一化**的对数概率 $\log q_v$，外加实际采样 token $y_t$ 的标量对数概率 $\log q_{y_t}$。即使 $y_t \notin H$，也必须保存 $\log q_{y_t}$。对于未记录的长尾集合 $T = \mathcal{V} \setminus H$，算法借用训练器尾部形状并按尾部总质量比 $\rho$ 重标定，构造近似采样分布 $\hat{q}$：
 
 $$
 \hat{q}_v =
@@ -231,7 +232,7 @@ q_v, & v \in H \\
 \rho = \frac{\max\!\big(1 - \sum_{v \in H} q_v,\; \varepsilon\big)}{\max\!\big(1 - \sum_{v \in H} p_v,\; \varepsilon\big)}
 $$
 
-其中 $\varepsilon = 10^{-6}$ 为数值防除零下界。在尾部集合 $T$ 上，所有十几万个 token 共享同一个常数重要性比 $\hat{r}_v = p_v / \hat{q}_v = 1/\rho$。记尾部等效缩放因子 $\alpha := \rho\, f(1/\rho)$，利用训练器全词表零均值恒等式 $\sum_{v \in T} p_v s_v = -\sum_{v \in H} p_v s_v$，全词表加权期望立刻坍缩为仅对 $k$ 个头部 token 求和（`arXiv:2609.20807` Eq. 11–12）：
+其中 $\varepsilon = 10^{-6}$ 用于防止除零。在尾部集合 $T$ 上，所有十几万个 token 共享同一个常数重要性比 $\hat{r}_v = p_v / \hat{q}_v = 1/\rho$。记尾部等效缩放因子 $\alpha := \rho\, f(1/\rho)$，利用训练器全词表零均值恒等式 $\sum_{v \in T} p_v s_v = -\sum_{v \in H} p_v s_v$，全词表加权期望立即坍缩为仅对 $k$ 个头部 token 求和，见 `arXiv:2609.20807` Eq. 11–12：
 
 $$
 \begin{aligned}
@@ -242,7 +243,7 @@ $$
 \end{aligned}
 $$
 
-对应的通用 Top-$k$ + Tail 标量代理损失写为：
+对应的通用 Top-$k$ + Tail 标量 surrogate loss 写为：
 
 $$
 \mathcal{L}_t^{\mathrm{WSC\text{-}top}k}(\theta)
@@ -250,98 +251,105 @@ $$
 $$
 
 > [!TIP] SC + TIS 的无除零数值安全写法
-> 当权重规则为 TIS（$f(r) = \min(r, C)$）时，直接求 $1/\rho$ 与 $p_v / q_v$ 在极低概率处容易上溢。改用恒等变形：
+> 当权重规则为 TIS 即 $f(r) = \min(r, C)$ 时，直接计算 $1/\rho$ 与 $p_v / q_v$ 在极低概率处容易上溢。改用恒等变形：
 > $$\alpha = \rho \min\!\left(\frac{1}{\rho},\, C\right) = \min(\rho C,\, 1), \qquad q_v w_v = q_v \min\!\left(\frac{p_v}{q_v},\, C\right) = \min(p_v,\, C q_v)$$
-> 这样全程避免 $1/\rho$ 与 $p_v / q_v$ 除法，$\alpha$ 严格落在 $[0, 1]$ 区间内；当 $C \to \infty$ 时 $\alpha \to 1$ 且 $q_v w_v \to p_v$，残差精确归零。官方仓库 [`martin-marek/score-centering`](https://github.com/martin-marek/score-centering)（核对 commit `fdca22b`，`losses.py`）则统一在对数域通过 `log_mass(log_p, log_q, ...)` 计算 $\log(q \cdot w(p/q))$，同样规避了比值溢出。
+> 该写法全程消除 $1/\rho$ 与 $p_v / q_v$ 除法，且 $\alpha$ 严格落在 $[0, 1]$ 内。当 $C \to \infty$ 时，$\alpha \to 1$ 且 $q_v w_v \to p_v$，残差精确归零。官方仓库 [`martin-marek/score-centering`](https://github.com/martin-marek/score-centering)（核对 commit `fdca22b`，`losses.py`）则统一在对数域通过 `log_mass(log_p, log_q, ...)` 计算 $\log(q \cdot w(p/q))$，同样规避了比值溢出。
 
-关于截断误差与耗时，`arXiv:2609.20807` §6.4 与 §6.1 报告了两点实测依据：
+关于近似误差与耗时，`arXiv:2609.20807` §6.4 与 §6.1 报告了两组实测数据。在质量覆盖与消融方面，$k = 128$ 时头部平均覆盖超过 `99.9%` 的采样器概率质量。即便在最严苛的 30B INT8 W/A + INT4 KV 场景下，平均覆盖率也达到 `99.45%`，最差批次为 `95.8%`。$k = 32$ 与 $k = 128$ 在所有测试设置中均与全词表精确 SC 持平。
 
-- **质量覆盖与消融**：$k = 128$ 时头部平均覆盖超过 `99.9%` 的采样器概率质量（最严苛的 30B INT8 W/A + INT4 KV 场景平均覆盖 `99.45%`，最差批次为 `95.8%`）；$k = 32$ 与 $k = 128$ 在所有测试设置中均与全词表精确 SC 持平。
-- **额外耗时口径**：作者使用自定义 JAX 解码器配合 32 步环形缓冲压缩（`models/topk.py`），在匹配硬件上 0.6B 与 30B 模型的 $k = 128$ 运行总耗时均落在基线的 `1%` 以内。需注意，该 `< 1%` 结论未在 vLLM / SGLang 上直接复测，真实吞吐取决于推理引擎的 top-$k$ 序列化与网络传输实现。
+在额外耗时方面，作者在 `models/topk.py` 中用自定义 JAX 解码器配合 32 步环形缓冲压缩，在匹配硬件上将 0.6B 与 30B 模型在 $k = 128$ 下的总耗时增量控制在基线的 `1%` 以内。需注意，该 `< 1%` 结论尚未在 vLLM 或 SGLang 上直接复测，实际吞吐仍取决于推理引擎的 top-$k$ 序列化与网络传输实现。
 
 ### 3.2 截断采样支持集对齐与独立蒙特卡洛（MC-M）近似
 
-Top-$k$ + Tail 依赖一条隐含前提：推理引擎未截断采样空间（即 `top_p = 1.0, top_k = -1`），因而尾部可用训练器全词表分布近似。一旦业务开启 `top_p < 1.0` 或有限 `top_k`，采样器在截断支持集 $S$ 之外的概率严格为 $0$，全词表尾部模型就会引入偏差。工程上存在两条主流应对路径：
+Top-$k$ + Tail 依赖一条前提：推理引擎未截断采样空间，即 `top_p = 1.0, top_k = -1`，因此尾部可用训练器全词表分布近似。一旦线上开启 `top_p < 1.0` 或有限 `top_k`，采样器在截断支持集 $S$ 之外的概率严格为 $0$，继续沿用全词表尾部模型会引入偏差。工程上有两条应对路径。
 
 #### 路径 A：完整支持集回执与重归一化（`verl` 实现）
 
-开源 [`verl-project/verl`](https://github.com/verl-project/verl)（核对主干 commit `6e278ed7f1`，`verl/trainer/ppo/score_centering.py`）没有依赖「头部概率和接近 1」做启发式猜测，而是引入了由推理引擎签发的逐 token 布尔回执 `rollout_support_complete`：
+开源 [`verl-project/verl`](https://github.com/verl-project/verl)（核对主干 commit `6e278ed7f1`，`verl/trainer/ppo/score_centering.py`）没有依赖「头部概率和接近 1」做启发式猜测，而是引入推理引擎签发的逐 token 布尔回执 `rollout_support_complete`。
 
-- 当推理引擎（vLLM 或 SGLang 1.0.0）确认记录的候选集合已完整覆盖截断后支持集 $S$ 时，训练侧调用 `score_centering_support_correction`，将训练策略在 $S$ 上重归一化为 $p^S = p / p(S)$，计算精确支持集残差 $\operatorname{sg}[q w - (\sum_S q w)p^S]\log p^S$，同时把被采样 token 的对数概率减去 $\log p(S)$；
-- 若缺少完整覆盖回执，则自动回退到标准全词表 Top-$k$ + Tail 近似，严禁把不完整截断集合当成完整支持集处理。
+当 vLLM 或 SGLang 1.0.0 确认返回的候选集合已完整覆盖截断支持集 $S$ 时，训练侧调用 `score_centering_support_correction`。该函数将训练策略在 $S$ 上重归一化为 $p^S = p / p(S)$，计算精确支持集残差 $\operatorname{sg}[q w - (\sum_S q w)p^S]\log p^S$，同时从被采样 token 的对数概率中减去 $\log p(S)$。若缺少完整覆盖回执，系统自动回退到标准全词表 Top-$k$ + Tail 近似，不把不完整截断集合当作完整支持集处理。
 
 #### 路径 B：独立辅助样本蒙特卡洛估计（MC-$M$）
 
-在 `arXiv:2611.21791`（RSC）的实验中，作者采用了另一条不依赖回传 top-$k$ 概率向量的估计思路：在每个解码前缀 $h_t$，从同一截断后行为分布 $q_{\mathrm{eff}}(\cdot \mid h_t)$ 中，与实际采样动作 $y_t$ **严格独立地**额外抽取 $M$ 个辅助 token $b_{t,1}, \dots, b_{t,M} \stackrel{\text{i.i.d.}}{\sim} q_{\mathrm{eff}}(\cdot \mid h_t)$，构造无偏估计量：
+`arXiv:2611.21791` 的 RSC 实验采用了另一条无需回传 top-$k$ 概率向量的路径。在每个解码前缀 $h_t$，采样器从同一截断后行为分布 $q_{\mathrm{eff}}(\cdot \mid h_t)$ 中，与实际采样动作 $y_t$ **严格独立地**额外抽取 $M$ 个辅助 token $b_{t,1}, \dots, b_{t,M} \stackrel{\text{i.i.d.}}{\sim} q_{\mathrm{eff}}(\cdot \mid h_t)$，构造无偏估计量：
 
 $$
 \mathcal{L}_t^{\mathrm{SC\text{-}MC\text{-}}M}(\theta)
 = -A_t \left(\log p_\theta(y_t \mid h_t) - \frac{1}{M}\sum_{m=1}^{M} \log p_\theta(b_{t,m} \mid h_t)\right)
 $$
 
-展开 $\log p_\theta(v \mid h_t) = z_{t,v} - \log Z(\mathbf{z}_t)$ 后，配分函数对数 $\log Z(\mathbf{z}_t)$ 一正一负**精确抵消**：
+展开 $\log p_\theta(v \mid h_t) = z_{t,v} - \log Z(\mathbf{z}_t)$ 后，配分函数对数 $\log Z(\mathbf{z}_t)$ 一正一负精确抵消：
 
 $$
 \log p_\theta(y_t \mid h_t) - \frac{1}{M}\sum_{m=1}^{M} \log p_\theta(b_{t,m} \mid h_t)
 = z_{t, y_t} - \frac{1}{M}\sum_{m=1}^{M} z_{t, b_{t,m}}
 $$
 
-这为纯 SC 带来三项系统特性：(1) 对任意 `top_p` / `top_k` / `min_p` 截断采样天然零偏差，无需掩码重放；(2) 每 token 只需回传 $M$ 个整数 ID（`4M` 字节，如 $M=8$ 仅 `32 B/token`），相比 Top-128（`1024 B/token`）压缩超过一个数量级；(3) 单看 SC 项无需全词表 softmax。其代价是引入了额外的蒙特卡洛方差（记条件得分协方差 $\Sigma_q$，条件方差增加 $\frac{\mathbb{E}[A_t^2 \mid h_t]}{M}\Sigma_q$，总方差约放大 $1 + 1/M$ 倍；例如 $M = 8$ 时方差增加约 $12.5\%$），且若要叠加依赖 $q_v$ 的 TIS / MIS 权重，仍需附带辅助样本的采样概率。
+对纯 SC 而言，该写法具备三项系统特性。第一，它对任意 `top_p`、`top_k`、`min_p` 截断采样均保持零偏差，无需掩码重放。第二，每个 token 只需回传 $M$ 个整数 ID，总计 `4M` 字节。以 $M=8$ 为例，单 token 载荷仅占 `32 B/token`，相比 Top-128 的 `1024 B/token` 缩小超过一个数量级。第三，纯 SC 项本身无需执行全词表 softmax。
+
+它的代价是引入额外的蒙特卡洛方差。记条件 score 协方差为 $\Sigma_q$，条件方差增加 $\frac{\mathbb{E}[A_t^2 \mid h_t]}{M}\Sigma_q$，总方差约放大 $1 + 1/M$ 倍，例如 $M = 8$ 时增加约 $12.5\%$。此外，若要叠加依赖 $q_v$ 的 TIS 或 MIS 权重，采样器仍需附带回传辅助样本的采样概率。
 
 > [!WARNING] MC-$M$ 的独立性约束
-> 辅助样本 $b_{t,1:M}$ 必须与已采样的 $y_t$ 及轨迹优势 $A_t$ 条件独立，严禁把 $y_t$ 混入辅助集合。若误将 $b_{t,1} = y_t$，差值会收缩为 $\frac{M-1}{M}\big(\log p_\theta(y_t) - \frac{1}{M-1}\sum_{m \ge 2}\log p_\theta(b_{t,m})\big)$，带来系统性的 $1 - 1/M$ 梯度缩放偏差（$M=1$ 时梯度直接归零）。
+> 辅助样本 $b_{t,1:M}$ 必须与实际执行的 $y_t$ 及轨迹 advantage $A_t$ 条件独立，严禁把 $y_t$ 混入辅助集合。如果误设 $b_{t,1} = y_t$，差值会收缩为 $\frac{M-1}{M}\big(\log p_\theta(y_t) - \frac{1}{M-1}\sum_{m \ge 2}\log p_\theta(b_{t,m})\big)$，带来系统性的 $1 - 1/M$ 梯度缩放偏差，在 $M=1$ 时梯度直接归零。采样器应使用独立随机抽样生成辅助集合，并与 $y_t$ 分字段存储。
 
 | 对比维度 | 全词表精确 SC | Top-$k$ + Tail（`arXiv:2609.20807`） | 独立辅助样本 MC-$M$（`arXiv:2611.21791`） |
 | :--- | :--- | :--- | :--- |
-| **每 token 回传载荷** | $|\mathcal{V}| \times 4\text{ B} \approx 608\text{ KB}$（$152\text{K}$ 词表） | $8k\text{ B}$（$k=128$ 约 `1 KB`，$k=32$ 约 `256 B`） | $4M\text{ B}$（仅 ID；$M=8$ 约 `32 B`，$M=32$ 约 `128 B`） |
-| **数学偏差** | 严格为 $0$ | 极微尾部近似偏差；截断采样需支持集对齐 | 全词表与任意截断采样下均严格为 $0$ |
+| **每 token 回传载荷** | $|\mathcal{V}| \times 4\text{ B} \approx 608\text{ KB}$（$152\text{K}$ 词表） | $8k\text{ B}$（$k=128$ 约 `1 KB`，$k=32$ 约 `256 B`） | $4M\text{ B}$（仅 ID，$M=8$ 约 `32 B`，$M=32$ 约 `128 B`） |
+| **数学偏差** | 严格为 $0$ | 尾部近似引入极微偏差，截断采样需支持集对齐 | 全词表与任意截断采样下均严格为 $0$ |
 | **梯度方差** | 基准（$1.0\times$） | 基准（确定性头部求和） | 约 $(1 + 1/M)\times$（随 $M$ 增大收敛至基准） |
-| **训练侧词表开销** | 全词表 softmax + 反传 | 需全词表归一化求 $\log Z$（可通过序列分块压低显存） | 纯 SC 项 $\log Z$ 抵消；叠加 KL / TIS 时仅主项算常规 CE |
-| **与 TIS / MIS 组合** | 原生支持 | 原生零方差支持（直接用头部 $q_v$ 计算 $w_v$） | 需额外回传辅助样本 $\log q(b_{t,m})$ |
+| **训练侧词表开销** | 全词表 softmax + 反传 | 需全词表归一化求 $\log Z$（可用序列分块压低显存） | 纯 SC 项抵消 $\log Z$，叠加 KL 或 TIS 时仅主项算常规 CE |
+| **与 TIS / MIS 组合** | 原生支持 | 原生零方差支持（直接用头部 $q_v$ 算 $w_v$） | 需额外回传辅助样本 $\log q(b_{t,m})$ |
 
 ## 4. 开源 RL 栈工程集成：verl、Megatron-Core 与 ChunkLoss
 
-把 Score Centering 接入分布式 RL 引擎时，核心难点不在损失公式，而在**采样器载荷传输**、**张量并行（TP）词表分片下的稀疏 log-prob 归约**，以及**长序列 FP32 词表激活显存控制**。
+把 Score Centering 接入分布式 RL 引擎时，难点不在损失公式，而在采样器载荷传输、张量并行 TP 词表分片下的稀疏 log-prob 归约，以及长序列 FP32 词表激活显存控制。
 
 ![Top-k 尾部重标定近似与 Vocab-Parallel 分块前反向集成数据流](./assets/score-centering-topk-vocab-parallel-flow.svg)
 
-### 4.1 通信与显存账本：Vocab-Parallel 稀疏 Log-Prob 与序列分块
+### 4.1 通信与显存分析：Vocab-Parallel 稀疏 Log-Prob 与序列分块
 
-在 Megatron-LM / Megatron-Core 架构下，LM Head 输出的词表分片 logits 形状为 `[N, V_local]`（$V_{\text{local}} = |\mathcal{V}|/\text{TP}$）。若直接对整段长序列执行常规 `log_softmax` 再 `gather` 头部 $k$ 个 token，autograd 会把整张 FP32 概率表保留到反向结束——以 $N = 32{,}768$、$V_{\text{local}} = 37{,}984$（$V=151{,}936,\ \text{TP}=4$）计，单张 FP32 词表张量就占 **`4.64 GiB`** 显存。
+在 Megatron-LM 和 Megatron-Core 中，LM Head 输出的词表分片 logits 形状为 `[N, V_local]`，其中 $V_{\text{local}} = |\mathcal{V}|/\text{TP}$。如果直接对整段长序列做常规 `log_softmax` 再 `gather` 头部 $k$ 个 token，autograd 会把整张 FP32 概率表保留到反向结束。以 $N = 32{,}768$、$V_{\text{local}} = 37{,}984$（对应 $V=151{,}936,\ \text{TP}=4$）计算，单张 FP32 词表张量就占用 **`4.64 GiB`** 显存。
 
-查看 [`verl-project/verl`](https://github.com/verl-project/verl)（PR `#8010` 合并 `8718ca30a3`，主干 `6e278ed7f1`）中的 `verl/trainer/ppo/score_centering.py`，上游采用了自定义分块自动微分算子 `_TopKLogProbsFromLogits` 来同时解决显存与 TP 通信问题：
+#### 有界 FP32 工作区与 3-AR 前向 / 0-AR 反向
 
-1. **有界 FP32 工作区（序列分块重算）**：前向按 `TOPK_LOG_PROB_CHUNK_SIZE = 4096` 沿序列轴切块，每块将本地 logits 升宽到 FP32 完成归约后立即释放临时缓冲区，反向仅保存原始低精度 `logits`、`token_ids` 以及每行 2 个标量（`maxima`、`denominators`）。额外 FP32 工作区被封顶在 `chunk_size × V_local × 4 B`。
-2. **前向 3 次 TP All-Reduce，反向 0 次通信**：
-   - 前向每块执行 3 次小体积 TP 归约：① `MAX` 归约求全局行最大值 $m$；② `SUM` 归约拼出跨分片的 $k$ 个目标 logits（非本 rank 持有位置置零）；③ `SUM` 归约求全局分母 $Z = \sum_v \exp(z_v - m)$，算出在所有 TP rank 上完全复制（replicated）的 `train_head_log_probs`。
-   - 反向遍历同样大小的序列块，用保存的 `(maxima, denominators)` 瞬时重算局部概率 $p_{\text{local}}$。因为上游梯度 $g \in \mathbb{R}^{N_{\text{chunk}} \times k}$ 在各 TP rank 上完全一致，本地词表分片梯度可直接原地算出，无需任何通信：
-     $$
-     \frac{\partial \mathcal{L}}{\partial z_{\text{local}}}
-     = -p_{\text{local}} \sum_{j=1}^{k} g_j + \operatorname{scatter\_add}\!\big(g_{\text{owned}}\big)
-     $$
+[`verl-project/verl`](https://github.com/verl-project/verl)（PR `#8010` 合并 `8718ca30a3`，主干 `6e278ed7f1`）在 `verl/trainer/ppo/score_centering.py` 中实现了自定义分块算子 `_TopKLogProbsFromLogits`，同时压低显存与 TP 通信。
 
-如果训练架构进一步采用 [RL ChunkLoss 设计与实现](#/post/rl-chunkloss-design) 来连同原始 BF16 `logits` 一并消除（即尾 PP Stage 不物化全序列 `[N, V_local]` logits），两种分块策略可以配合使用：
+前向按 `TOPK_LOG_PROB_CHUNK_SIZE = 4096` 沿序列轴切块。算子每块将本地 logits 升宽到 FP32 完成归约，随即释放临时缓冲区。反向仅保存原始低精度 `logits`、`token_ids` 以及每行 2 个标量 `maxima` 和 `denominators`，从而把额外 FP32 工作区封顶在 `chunk_size × V_local × 4 B`。
 
-- **与 ChunkLoss Level 1（分块前向）**：在每个 `hidden_states` 序列块内运行 LM Head 与 `score_centering_logits_processor`，逐块产出标量 `log_probs` 与 `sc_correction` 后沿序列轴拼接。
-- **与 ChunkLoss Level 2（两遍提前反向）**：由于 Bypass 模式下的 Score Centering 损失为 $\mathcal{L} = f(\boldsymbol{\ell}, \mathbf{c}_{\mathrm{sc}})$，Pass A（`no_grad` 分块前向）同时产出全量标量 `log_probs` 与 `sc_correction` 并对两者构造人造叶子，执行无改动 `ppo_loss` 反向拿到两路逐 token 梯度系数 `(coeff_logp, coeff_sc)`；Pass B 逐块带梯度重算 `hidden_chunk → logits_chunk → (logp, sc_correction)`，用人造标量 $\sum (c_t^\ell \hat{\ell}_t + c_t^{\mathrm{sc}} \hat{c}_{\mathrm{sc},t})$ 立即反向并释放该块全部词表张量。
+每个前向序列块执行 3 次小体积 TP All-Reduce。第 1 次执行 `MAX` 归约求全局行最大值 $m$。第 2 次执行 `SUM` 归约拼出跨分片的 $k$ 个目标 logits，非本 rank 持有位置置零。第 3 次执行 `SUM` 归约求全局分母 $Z = \sum_v \exp(z_v - m)$，算出在所有 TP rank 上完全复制的 `train_head_log_probs`。
+
+反向遍历同等大小的序列块，用保存的 `(maxima, denominators)` 瞬时重算局部概率 $p_{\text{local}}$。因为上游梯度 $g \in \mathbb{R}^{N_{\text{chunk}} \times k}$ 在各 TP rank 上完全一致，各 rank 直接原地算出本地词表分片梯度，反向通信次数为 0：
+
+$$
+\frac{\partial \mathcal{L}}{\partial z_{\text{local}}}
+= -p_{\text{local}} \sum_{j=1}^{k} g_j + \operatorname{scatter\_add}\!\big(g_{\text{owned}}\big)
+$$
+
+#### 与 RL ChunkLoss 协同
+
+如果训练栈进一步采用 [RL ChunkLoss 设计与实现](/post/rl-chunkloss-design) 连同原始 BF16 `logits` 一并消除，让尾 PP Stage 不物化全序列 `[N, V_local]` logits，两种分块策略可以直接衔接。
+
+在 ChunkLoss Level 1 分块前向模式下，引擎在每个 `hidden_states` 序列块内运行 LM Head 和 `score_centering_logits_processor`，逐块产出标量 `log_probs` 与 `sc_correction` 后沿序列轴拼接。
+
+在 ChunkLoss Level 2 两遍提前反向模式下，Bypass 模式的 Score Centering 损失写作 $\mathcal{L} = f(\boldsymbol{\ell}, \mathbf{c}_{\mathrm{sc}})$。Pass A 在 `no_grad` 下分块前向，收集全量标量 `log_probs` 与 `sc_correction` 并构造人造叶子，再运行无改动 `ppo_loss` 反向拿到两路逐 token 梯度系数 `(coeff_logp, coeff_sc)`。Pass B 逐块带梯度重算 `hidden_chunk → logits_chunk → (logp, sc_correction)`，对人造标量 $\sum (c_t^\ell \hat{\ell}_t + c_t^{\mathrm{sc}} \hat{c}_{\mathrm{sc},t})$ 立即反向并释放该块全部词表张量。
 
 ### 4.2 开源生态支持现状与工程检查清单
 
-主流开源 LLM RL 框架已陆续合入 Score Centering（均以 `arXiv:2609.20807` 的 Top-$k$ + Tail 为核心基线）：
+多个开源 LLM RL 框架已合入 Score Centering，均以 `arXiv:2609.20807` 的 Top-$k$ + Tail 为核心基线：
 
 | 开源项目 | 核验记录 | 核心实现与配置特征 |
 | :--- | :--- | :--- |
-| **`martin-marek/score-centering`** | commit `fdca22b` | 论文官方 JAX 实现；`losses.py` 对 `hidden` 按 `chunk=128` 做 `jax.checkpoint` 重算，支持纯 SC 与任意比率型 IS 组合；`models/topk.py` 用 32 步环形缓冲做分布式局部+全局两级精确 top-$k$ 采集。 |
-| **`verl-project/verl`** | PR `#8010` (`8718ca30a3`)<br />main `6e278ed7f1` | V1 Trainer Bypass 模式内置 `bypass_pg_sc` / `bypass_pg_token_tis_sc` / `bypass_pg_token_icepop_sc` / `bypass_ppo_clip_sc`；支持 FSDP / VeOmni / Megatron、`vLLM` 与 `SGLang 1.0.0`、`rollout_support_complete` 自动支持集对齐、Triton/TileLang 融合核，以及 `topk_log_probs=128`。 |
-| **`THUDM/slime`** | PR `#2405` (`4c4adbbf3d`) | 面向 Megatron-LM + SGLang 架构合入 Score Centering，支持与 TIS 组合及非末 PP Stage 跳过回放张量加载优化。 |
-| **`PrimeIntellect-ai/prime-rl`** | PR `#4176` (`735496e36f`) | 结合有界采样掩码重放与 IcePop + Score Centering 支持大规模异步 MoE RL 训练。 |
+| **`martin-marek/score-centering`** | commit `fdca22b` | 论文官方 JAX 实现。`losses.py` 对 `hidden` 按 `chunk=128` 做 `jax.checkpoint` 重算，支持纯 SC 与任意比率型 IS。`models/topk.py` 用 32 步环形缓冲做局部加全局两级精确 top-$k$ 采集。 |
+| **`verl-project/verl`** | PR `#8010` (`8718ca30a3`)<br />main `6e278ed7f1` | V1 Trainer Bypass 模式内置 `bypass_pg_sc`、`bypass_pg_token_tis_sc`、`bypass_pg_token_icepop_sc` 与 `bypass_ppo_clip_sc`。支持 FSDP / VeOmni / Megatron、`vLLM` 与 `SGLang 1.0.0`、`rollout_support_complete` 自动支持集对齐、Triton/TileLang 融合核，以及 `topk_log_probs=128`。 |
+| **`THUDM/slime`** | PR `#2405` (`4c4adbbf3d`) | 面向 Megatron-LM + SGLang 合入 Score Centering，支持与 TIS 组合，并在非末 PP Stage 跳过回放张量加载。 |
+| **`PrimeIntellect-ai/prime-rl`** | PR `#4176` (`735496e36f`) | 结合有界采样掩码重放与 IcePop + Score Centering，用于大规模异步 MoE RL 训练。 |
 
-在分布式系统上线前，建议固定核查以下配置边界与核心监控面板：
+在分布式系统上线前，逐项核查以下四条配置与监控项：
 
-1. **强制 Bypass 二策略口径**：Score Centering 消除的是训练策略 $p_\theta$ 与实际采样器 $q$ 之间的偏移，因此行为概率必须直接来自推理引擎（`bypass_mode=true`），不要用训练引擎重放出的 `old_log_probs` 冒充 $q$。
-2. **禁止对 Top-$k$ 概率做局部重归一化**：推理引擎必须返回**全词表（或完整采样支持集）归一化后**的原始 `topk_log_probs`；若误把 $k$ 个候选重新做 `softmax`，会导致 $1 - \sum_{v\in H} q_v \equiv 0$，尾部重标定彻底失效。
-3. **关闭温度零值与核对 `label` 移位对齐**：确保 `temperature > 0`（SGLang 极小温度会退化为贪心解码）且第 $r$ 个响应 token 的采样器 top-$k$ 严格对齐到预测它的第 `prompt_len - 1 + r` 行 logits。
-4. **关键观测指标**：持续跟踪 `sc_sampler_head_mass`（$k=128$ 正常应 `> 0.99`；`> 1.0001` 提示存在重复 token ID 或错误归一化）、`sc_train_head_mass`（若远低于前者，优先排查序列错位、截断采样未对齐或严重 TIM）、`sc_support_aligned`、`sc_sampler_tail_mass`、`tis/capped_fraction` 以及实时 `sampler_trainer_kl`。
+1. 强制开启 Bypass 二策略口径，设置 `bypass_mode=true`。Score Centering 消除的是训练策略 $p_\theta$ 与实际采样器 $q$ 之间的偏移，不能用训练引擎重放出的 `old_log_probs` 冒充 $q$。
+2. 禁止对 Top-$k$ 概率做局部重归一化。推理引擎必须返回经全词表或完整采样支持集归一化后的原始 `topk_log_probs`。如果误对 $k$ 个候选重新做 `softmax`，会导致 $1 - \sum_{v\in H} q_v \equiv 0$，使尾部重标定失效。
+3. 确认 `temperature > 0` 并核对 `label` 移位对齐。SGLang 在极小温度下会退化为贪心解码，同时第 $r$ 个 response token 的采样器 top-$k$ 必须严格对齐预测它的第 `prompt_len - 1 + r` 行 logits。
+4. 持续监控核心指标。重点观察 `sc_sampler_head_mass`：$k=128$ 时正常应 `> 0.99`，超过 `1.0001` 说明存在重复 token ID 或错误归一化。对比 `sc_train_head_mass`，若它远低于前者，优先排查序列错位、截断采样未对齐或严重 TIM。同时跟踪 `sc_support_aligned`、`sc_sampler_tail_mass`、`tis/capped_fraction` 与实时 `sampler_trainer_kl`。
 
 ## 5. 方法对比、公开实证与局限边界
 
@@ -350,45 +358,49 @@ $$
 | 方法 | 核心修正形态 | 消除 Mean-Score Drift？ | 方差与额外通信 | 适用区间与组合关系 |
 | :--- | :--- | :---: | :--- | :--- |
 | **普通 GRPO / PPO** | 乘性比率 + 非对称裁剪 | 否（裁剪与中间前缀破坏零均值） | 无额外 top-$k$ 载荷 | 同步或极轻度 TIM |
-| **TIS / MIS (IcePop)** | 截断或区间掩码乘性 IS | 否（截断/掩码重引漂移） | 无额外 top-$k$ 载荷，方差可控 | 轻中度 TIM；建议与 SC 叠加 |
-| **[SIS](#/post/selective-importance-sampling-off-policy-rl)** | 乘性路径上的逐 token 拒绝采样（收紧累计对数偏差上界 $D_{\mathrm{SIS}} \le D$） | 否（拒绝分支仍走截断 IS） | 需 Proposal Top-$K$（$K \approx 10$） | 多 mini-batch 复用、中高 staleness，与加性 SC 路线正交 |
-| **纯 Score Centering** | 加性减除 $\mathbb{E}_q[s_v]$（Top-$k$ + Tail 或 MC-$M$） | **是**（精确/近零） | $8k$ B/tok（Top-$k$）或 $4M$ B/tok（MC-$M$） | 强量化（FP4/INT4 KV）、算子差异、轻中度异步 |
-| **SC + TIS / MIS** | 先乘性加权再加性中心化 $\mathbb{E}_q[w_v s_v]$ | **是** | 同上 | **重度异步 staleness** 与量化混合失配的首选基线 |
-| **RSC / StableReinforce** | SC（+ 可选 TIS）+ 无权 Sampler–Learner KL | **是**（且恢复信任域） | 同上（无静态 $\pi_{\mathrm{ref}}$ 显存） | 超长程多轮 Agentic RL 与高滞后异步流水线 |
+| **TIS / MIS (IcePop)** | 截断或区间掩码乘性 IS | 否（截断或掩码重引漂移） | 无额外 top-$k$ 载荷，方差可控 | 轻中度 TIM，建议与 SC 叠加 |
+| **[SIS](/post/selective-importance-sampling-off-policy-rl)** | 乘性路径上的逐 token 拒绝采样（收紧累计对数偏差上界 $D_{\mathrm{SIS}} \le D$） | 否（拒绝分支仍走截断 IS） | 需 Proposal Top-$K$（$K \approx 10$） | 多 mini-batch 复用与中高 staleness，与加性 SC 正交 |
+| **纯 Score Centering** | 加性减除 $\mathbb{E}_q[s_v]$（Top-$k$ + Tail 或 MC-$M$） | **是**（精确或近零） | $8k$ B/tok（Top-$k$）或 $4M$ B/tok（MC-$M$） | 强量化（FP4/INT4 KV）、算子差异与轻中度异步 |
+| **SC + TIS / MIS** | 先乘性加权再加性中心化 $\mathbb{E}_q[w_v s_v]$ | **是** | 同上 | **重度异步 staleness** 与量化混合失配的首选组合 |
+| **RSC / StableReinforce** | SC（加可选 TIS）+ 无权 Sampler–Learner KL | **是**（且恢复信任域） | 同上（无静态 $\pi_{\mathrm{ref}}$ 显存） | 超长程多轮 Agentic RL 与高滞后异步流水线 |
 
 ### 5.2 公开论文实证汇总
 
-在原始论文 **`arXiv:2609.20807`** 中，为隔离各类修正项的独立作用，所有对比方法共享同一基础目标函数（不带组内标准差除法、不带 PPO 裁剪的 group-centered REINFORCE，每 prompt 采 8 条回复，优化器使用固定学习率 $10^{-2}$ 的 SGD，SC 默认 $k = 128$）。核心公开结果如下：
+在原始论文 **`arXiv:2609.20807`** 中，作者用统一的基础目标隔离各修正项的独立作用。所有对比方法共享 group-centered REINFORCE，不除组内标准差也不做 PPO 裁剪，每条 prompt 采 8 条回复，优化器使用固定学习率 $10^{-2}$ 的 SGD，SC 默认取 $k = 128$。
 
-1. **受控权重扰动（Qwen3-0.6B-Instruct / Countdown，3 seeds，held-out 验证）**：向采样器权重注入固定高斯扰动 $\Delta\theta \sim \mathcal{N}(0, \sigma^2)$（$\sigma \in \{0.01, 0.02, 0.05\}$）。随着 $\sigma$ 增大，基线方法坍塌步数依次提前（例如 DPPO 约在第 160、80、20 步崩溃，TIS 在后两档噪声约第 180、40 步崩溃）；在最大噪声档下，只有 SC 及其与 TIS / MIS 的组合保持稳定。
-2. **量化与高 staleness（Qwen3-0.6B-Instruct / Countdown，3 seeds，训练采样准确率）**：
-   - 仅对采样器做 INT8（权重/激活/KV）量化、训练器保持 BF16：纯 SC、SC + TIS、SC + MIS 均表现最好；
-   - 采样器**每 64 个训练步才同步一次**的极端陈旧设置：SC + TIS 与 SC + MIS 显著优于纯 SC 和纯 IS，印证了「高 staleness 下需用 IS 矫正剩余协方差分布，再用 SC 消除截断漂移」。
-3. **30B MoE 递进量化（Qwen3-30B-A3B-Base / INTELLECT-2 数学，最大长度 1024，未开启 MoE Router Replay，平滑训练采样准确率）**：
+第一组实验检验受控权重扰动，使用 Qwen3-0.6B-Instruct 在 Countdown 上跑 3 seeds 的 held-out 验证。作者向采样器权重注入固定高斯扰动 $\Delta\theta \sim \mathcal{N}(0, \sigma^2)$，取 $\sigma \in \{0.01, 0.02, 0.05\}$。随着 $\sigma$ 增大，对比方法的坍塌步数依次提前。例如 DPPO 约在第 160、80、20 步崩溃，TIS 在后两档噪声下约在第 180、40 步崩溃。在最大噪声档下，只有 SC 及其与 TIS / MIS 的组合保持稳定。
+
+第二组实验检验量化与高 staleness，同样使用 Qwen3-0.6B-Instruct 在 Countdown 上跑 3 seeds 并记录训练采样准确率。仅对采样器做 INT8 权重、激活与 KV 量化而训练器保持 BF16 时，纯 SC、SC + TIS 与 SC + MIS 表现最好。在采样器**每 64 个训练步才同步一次**的极端滞后设置下，SC + TIS 与 SC + MIS 显著高于纯 SC 和纯 IS。这印证了高 staleness 下的分工：IS 矫正剩余协方差分布，SC 消除截断漂移。
+
+第三组实验在 INTELLECT-2 数学上测试 Qwen3-30B-A3B-Base 的递进量化。最大长度设为 1024，未开启 MoE Router Replay，指标为平滑训练采样准确率：
 
 | 采样器量化配置 | 约 800 步时论文公开观察（训练采样准确率） |
 | :--- | :--- |
-| **FP8 W/A + FP8 KV**（单 seed） | 失配较轻，未修正 PG 同样稳定，达到约 `58%`，各强方法曲线接近 |
-| **FP8 W/A + FP4 KV**（主方法 3–5 seeds） | PG 在 200 步内崩溃，MIS 后期崩溃；**SC 约 `52%`**、TIS 约 `51%` 保持稳定 |
+| **FP8 W/A + FP8 KV**（单 seed） | 失配较轻，未修正 PG 同样稳定在约 `58%`，各强方法曲线接近 |
+| **FP8 W/A + FP4 KV**（主方法 3–5 seeds） | PG 在 200 步内崩溃，MIS 后期崩溃，**SC 约 `52%`** 与 TIS 约 `51%` 保持稳定 |
 | **INT8 W/A + INT4 KV**（主方法 3–4 seeds） | **SC 达到约 `30%`**，TIS 约 `12%`，其余方法结束时均低于 `5%` |
 
-在后续工作 **`arXiv:2611.21791`（RSC）** 中，作者将 SC + TIS 与反向 KL 正则结合，并在长程多轮智能体与异步软件工程任务上对比基线：RSC + TIS 在全部 6 项智能体基准上取得最高评测成绩，其中 AppWorld 提升 `14.3%`，BabyAI 达到最强基线的 `9.9×`。
+后续工作 **`arXiv:2611.21791`** 的 RSC 将 SC + TIS 与反向 KL 正则结合，在长程多轮智能体与异步软件工程任务上评估。RSC + TIS 在全部 6 项智能体基准上取得最高评测成绩，其中 AppWorld 提升 `14.3%`，BabyAI 达到最强对比方法的 `9.9×`。
 
 ### 5.3 局限性与不适用边界
 
-采用 Score Centering 前需要正视以下五条边界：
+引入 Score Centering 前需要考虑五条工程与理论边界。
 
-1. **采样器侧存在额外工程契约**：需要推理引擎按解码步回传 top-$k$ 候选（含 `rollout_support_complete` 回执）或独立辅助样本，增加了跨进程序列化、缓冲存储与序列对齐的复杂度。
-2. **纯 SC 不改变协方差的采样分布**：当策略滞后数十步时，$\operatorname{Cov}_q(A, s)$ 与 $\operatorname{Cov}_{p_\theta}(A, s)$ 差异扩大，仅用纯 SC 仍会退化，必须组合 TIS / MIS 或 Sampler–Learner KL。
-3. **无法凭空恢复零支撑区域**：若采样器因量化退化或分布坍塌根本采样不到高回报轨迹，加性去偏只能防止梯度漂移破坏现有能力，无法替代探索或更高精度的采样策略。
-4. **单靠纯 SC 缺少 logit 饱和约束**：高异步或大步长更新下容易出现策略相对采样器过冲，需配合无权 Sampler–Learner KL（`kl_coeff` 常从 `0.01` 起测）或合理的权重同步频率。
-5. **原论文实证的代理性质**：`arXiv:2609.20807` 的主体消融有意采用短序列（512 / 1024）配合人为放大的极端失配作为「轻度失配 + 超长程训练」的代理；生产长思维链任务仍应优先对齐训推精度、高频同步权重，并按需开启 MoE Router Replay。
+第一，采样器侧存在额外工程契约。推理引擎必须按解码步回传 top-$k$ 候选及 `rollout_support_complete` 回执，或回传独立辅助样本。这增加了跨进程序列化、缓冲存储与序列对齐的复杂度。
+
+第二，纯 SC 不改变协方差的采样分布。当策略滞后数十步时，$\operatorname{Cov}_q(A, s)$ 与 $\operatorname{Cov}_{p_\theta}(A, s)$ 差异扩大，单独使用纯 SC 仍会退化，必须组合 TIS / MIS 或 Sampler–Learner KL。
+
+第三，加性去偏无法恢复零支撑区域。如果采样器因量化退化或分布坍塌采不到高 reward 轨迹，Score Centering 只能防止漂移破坏现有能力，无法替代探索或更高精度的采样策略。
+
+第四，纯 SC 缺少 logit 饱和约束。在高异步或大步长更新下，策略可能相对采样器过冲，需配合无权 Sampler–Learner KL（`kl_coeff` 常从 `0.01` 起测）或合理的权重同步频率。
+
+第五，原论文实证具有代理性质。`arXiv:2609.20807` 的主体消融有意用 512 / 1024 短序列加人为放大的极端失配，作为轻度失配加超长程训练的代理。生产长思维链训练仍应优先对齐训推精度、保持高频权重同步，并按需开启 MoE Router Replay。
 
 ## 6. 最小可验证参考实现与数值测试
 
 ### 6.1 PyTorch 核心原语（Top-k + Tail、MC-M 与分块 Vocab-Parallel）
 
-下面的独立模块实现了三组核心原语：`topk_score_centering_loss`（支持纯 SC 与无除零 SC + TIS，严格隔离梯度）、`mc_score_centering_loss`（独立辅助样本 $\log Z$ 抵消 + `k1`/`k3` 无权前向 KL）以及 `VocabParallelTopKLogProbs`（遵循 `verl` 模式的序列分块 3-AR 前向 / 0-AR 反向自定义算子）。
+下面的独立模块实现了三组核心原语。`topk_score_centering_loss` 支持纯 SC 与无除零 SC + TIS，严格隔离梯度。`mc_score_centering_loss` 实现独立辅助样本的 $\log Z$ 抵消及 `k1` / `k3` 无权前向 KL。`VocabParallelTopKLogProbs` 实现遵循 `verl` 模式的序列分块 3-AR 前向与 0-AR 反向自定义算子。
 
 ```python title="score_centering_core.py"
 from __future__ import annotations
@@ -598,12 +610,12 @@ class VocabParallelTopKLogProbs(torch.autograd.Function):
 
 ### 6.2 数值不变量离线验证（无 GPU / 纯 NumPy 可运行）
 
-下面的独立验证脚本构造了可控失配分布 $q \neq p_\theta$，在无需 PyTorch 或 GPU 的本地环境中直接验证四条核心数学不变量：
+下面的独立验证脚本构造可控失配分布 $q \neq p_\theta$，无需 PyTorch 或 GPU 即可验证四条数学不变量：
 
-1. **常数非负奖励（$A \equiv +1.0$）与常数负奖励（$A \equiv -3.0$）下**：普通策略梯度存在显著 Mean-Score Drift（`> 0.1`），而精确 Score Centering 与 SC + TIS 的期望梯度漂移严格归零（`< 1e-12`）；
-2. **Top-$k$ + Tail 收敛性**：梯度近似误差随 $k$ 增大单调递减并在 $k = V$ 时精确归零，且在相同 $k$ 下优于丢弃尾部的朴素截断；
-3. **Stop-Gradient 标量损失与解析梯度一致性**：通过中心有限差分与解析反传交叉验证，$\mathcal{L}^{\mathrm{WSC\text{-}top}k}$ 的反向梯度与解析公式 $A\big(w(r_{y_t}) s_{y_t} - \sum_{v \in H}(q_v w_v - \alpha p_v) s_v\big)$ 逐元素一致；
-4. **Vocab-Parallel 分块前反向等价性**：模拟 `TP = 4` 分片下的 3-AR 前向与 0-AR 反向，与单卡全词表结果严格对齐。
+1. 在常数非负 reward（$A \equiv +1.0$）和常数负 reward（$A \equiv -3.0$）下，普通策略梯度存在显著 Mean-Score Drift（`> 0.1`），精确 Score Centering 与 SC + TIS 的期望梯度漂移归零（`< 1e-12`）。
+2. Top-$k$ + Tail 的梯度近似误差随 $k$ 增大单调递减并在 $k = V$ 时归零，且在相同 $k$ 下优于丢弃尾部的朴素截断。
+3. 通过中心有限差分与解析反传交叉验证，stop-gradient 标量损失 $\mathcal{L}^{\mathrm{WSC\text{-}top}k}$ 的反向梯度与解析公式 $A\big(w(r_{y_t}) s_{y_t} - \sum_{v \in H}(q_v w_v - \alpha p_v) s_v\big)$ 逐元素一致。
+4. 模拟 `TP = 4` 分片下的 3-AR 前向与 0-AR 反向，Vocab-Parallel 分块算子的输出和梯度与单卡全词表参考严格对齐。
 
 <details><summary>展开查看完整 NumPy 数值验证脚本（可直接执行 python3 verify_score_centering.py）</summary>
 
