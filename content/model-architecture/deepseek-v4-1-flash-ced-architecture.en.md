@@ -1,89 +1,113 @@
 ---
-title: "DeepSeek-V4.1-Flash CED Architecture Explained: Causal Encoder-Decoder, Asymmetric Activation, and Prefix Reuse"
-subtitle: "From 20-layer Causal Encoder and 20-layer Decoder global KV projection to 8B/16B asymmetric activation, SWA Bounded Replay, and serving trade-offs"
+title: "DeepSeek-V4.1-Flash CED Architecture: Causal Encoder-Decoder, Asymmetric Activation, and Prefix Reuse"
+subtitle: "Global KV projection from a 20-layer Causal Encoder to a 20-layer Decoder, 8B/16B asymmetric activation, SWA Bounded Replay, and serving trade-offs"
 keywords: ["CED", "KV Cache", "CSA2", "MoE", "Prefix Caching"]
-summary: "Targeting long-input, multi-turn agentic workloads, DeepSeek-V4.1-Flash introduces the Causal Encoder-Decoder (CED) architecture, splitting its 40-layer backbone into a 20-layer Causal Encoder and a 20-layer Decoder to cut prefill activation to 8B while keeping decode at 16B. Drawing on arXiv:2609.19969, official configs, and DeepInfer/vLLM/SGLang source code, this article unpacks CED's causal masking, cross-layer global KV projection, SWA Bounded Replay, training/serving trade-offs, and a minimal numerical reference."
-sourceUpdated: "2026-12-13"
+summary: "For long-input, multi-turn agent workloads, DeepSeek-V4.1-Flash uses the Causal Encoder-Decoder (CED) architecture. It splits the 40-layer language stack into a 20-layer Causal Encoder and a 20-layer Decoder, lowering prefill activation to 8B while keeping decode at 16B. Based on arXiv:2609.19969, official configs, and DeepInfer, vLLM, and SGLang source code, this article details CED causal masking, cross-layer global KV projection, SWA Bounded Replay, training and serving trade-offs, and a minimal NumPy reference."
+sourceUpdated: "2026-12-29"
 ---
 
-In long-horizon agentic and codebase-analysis workflows, inference traffic is typically characterized by long inputs, short outputs, and multi-turn appends from tool calls. Even after the shared `K = V` backbone, CSA/HCA, and sparse indexing discussed in [DeepSeek-V4 Hybrid Attention Explained](#/post/deepseek-v4-csa-hca-hybrid-attention) compress quadratic long-context attention overhead, standard Decoder-only architectures still carry two structural costs under this workload:
+Long-horizon agent and codebase-analysis workloads pair long inputs with short outputs and multi-turn tool appends. [DeepSeek-V4 Hybrid Attention](/post/deepseek-v4-csa-hca-hybrid-attention) shows how a shared `K = V` base, CSA/HCA, and sparse indexing cut quadratic long-context attention overhead. Under these workloads, standard Decoder-only models still carry two structural costs.
 
-1. **Uncached prefill must still run every layer**: Whenever a tool call returns code search results or terminal logs, a standard Decoder-only model pushes every new input token through every Transformer block (both attention and MoE experts), even though almost all input tokens only need to produce KV Cache entries for subsequent decoding rather than output logits.
-2. **Per-layer KV dependency chains block deeper cache compression**: As long as layers in the second half of the network compute their own global KV from layer-specific evolving hidden states $H_l$, the engine cannot exit prefill early or collapse persistent cache storage down to just a few shared source layers.
+First, uncached prefill still runs every layer. Each tool call returns code search results or terminal logs. A Decoder-only model pushes every new input token through all Transformer blocks, including attention and MoE experts. Almost all input tokens only produce KV Cache entries for later decoding and never emit output logits.
 
-DeepSeek-V4.1-Flash (arXiv:2609.19969; 552B backbone parameters + 196B Engram parameters, supporting 1M context and native multimodal inputs) addresses this directly at the backbone level with **Causal Encoder-Decoder (CED)**. It splits its 40-layer backbone evenly into a 20-layer Causal Encoder and a 20-layer Decoder, projecting the Decoder's global KV directly from the top hidden state of the Encoder. As a result, each token activates roughly **8B** parameters during prefill and **16B** parameters during decode.
+Second, per-layer KV dependencies prevent deeper cache compression. Because every upper layer computes global KV from its own evolving hidden state $H_l$, the engine cannot exit prefill early. It also cannot shrink persistent storage down to a few shared source layers.
 
-Our previous post, [DeepSeek-V4 Hybrid Attention Explained](#/post/deepseek-v4-csa-hca-hybrid-attention), covered the V4 series' Shared K=V foundation, Partial RoPE with output inverse rotation, Learnable Attention Sink, grouped output projection, and V4.1-Flash's CSA2 and FP4 main KV byte budget ($890\text{ B/token}$). This article focuses on **the CED architecture itself**. Combining the `arXiv:2609.19969` paper, official `deepseek-ai/DeepSeek-V4.1-Flash` configs and reference code, and upstream `DeepInfer`, `vLLM`, and `SGLang` implementations, we break down CED's causal topology, asymmetric compute budget, interaction with CSA2/HSI/SWA Bounded Replay, training and EPD serving trade-offs, and a verifiable minimal NumPy reference.
+DeepSeek-V4.1-Flash (`arXiv:2609.19969`) addresses both limits with the **Causal Encoder-Decoder (CED)** architecture. The model contains 552B language parameters plus 196B Engram parameters, supports 1M context, and accepts native multimodal inputs. It divides its 40-layer stack into a 20-layer Causal Encoder and a 20-layer Decoder. The Decoder projects its global KV directly from the top Encoder hidden state. Each token activates about **8B** parameters during prefill and **16B** parameters during decode.
+
+Our companion post, [DeepSeek-V4 Hybrid Attention](/post/deepseek-v4-csa-hca-hybrid-attention), covers the Shared K=V base, Partial RoPE with output inverse rotation, Learnable Attention Sink, and grouped output projection. It also details V4.1-Flash's CSA2 and FP4 main KV byte budget of $890\text{ B/token}$. This article focuses on **the CED architecture itself**. The analysis draws from `arXiv:2609.19969`, `deepseek-ai/DeepSeek-V4.1-Flash` official configs and code, and mainline `DeepInfer`, `vLLM`, and `SGLang`. Below, we cover CED causal topology, asymmetric compute accounting, coupling with CSA2, HSI, and SWA Bounded Replay, training and EPD serving trade-offs, and a verifiable NumPy reference.
 
 ## 1. CED Core Topology and Strict Causality
 
-### 1.1 40-Layer Backbone Split and Official Configuration Verification
+### 1.1 40-Layer Stack Split and Official Configuration Verification
 
-Inspecting `config.json` and `inference/config.json` in the official HuggingFace repository `deepseek-ai/DeepSeek-V4.1-Flash` gives the exact layer layout for both the language backbone and the speculative draft module:
+Inspecting `config.json` and `inference/config.json` in `deepseek-ai/DeepSeek-V4.1-Flash` gives the exact layer layout for the language stack and the speculative draft module.
 
-- **40-layer language backbone (`num_hidden_layers = 40`, 0-based `0..39`)**: Hidden size $d = 5120$, query heads $n_h = 64$, head dimension $c = 512$, low-rank query dimension $d_c = 1280$, grouped output projection with `o_groups = 8` and `o_lora_rank = 1024`. Every layer includes local sliding-window attention (`sliding_window = 128`) and a DeepSeekMoE block (`n_routed_experts = 384`, `num_experts_per_tok = 6`, `n_shared_experts = 1`, `moe_intermediate_size = 2304`, routing activation `scoring_func = "sqrtsoftplus"` with `routed_scaling_factor = 1.5`, and expert SwiGLU hard clipping `swiglu_limit = 10.0`), connected via a 4-stream Single-Pass mHC residual stream (`hc_mult = 4`).
-- **Causal Encoder (first 20 layers, Layers `0..19`)**: Layers `0..1` are pure local SWA (`compress_ratio = 0`). Layers `2..19` are 18 CSA2 layers at compression ratio $m = 2$, divided into 3 groups of 6 layers (`1 Full + 5 Reuse` per group), with global KV and index-key source layers at `2, 8, 14`. Both Engram conditional memory modules (`engram_layer_ids = [1, 14]`, 196B total table parameters) **sit strictly inside the Encoder**—`DeepInfer` explicitly requires Engram to live only on the producer (Encoder) side so N-gram hash lookups never need to be carried across or re-queried at the encoder-decoder compaction boundary.
-- **Decoder (last 20 layers, Layers `20..39`)**: All 20 layers run CSA2 at compression ratio $m = 1$ (lossless along the sequence), split into 5 groups of 4 layers. The first group (Layers `20..23`) is `1 Full + 3 Reuse`, and the remaining 4 groups (Layers `24..39`) are `1 Reindex + 3 Reuse`. Thus Layer `20` is the Decoder's sole global KV source layer (giving full `kv_source_layer_ids = [2, 8, 14, 20]`), `index_source_layer_ids = [2, 8, 14, 20, 24, 28, 32, 36]`, and `candidate_source_layer_id = 20` produces the HSI candidate block pool (`2048` blocks × `8` positions = $16{,}384$ candidate positions).
-- **What the 43 entries in `compress_ratios` mean**: The config array `compress_ratios` has 43 elements (`[0, 0, 2×18, 1×20, 0×3]`). The first 40 correspond to the language backbone, and the trailing three `0`s correspond to 3 DSpark speculative draft layers (`num_nextn_predict_layers = 3`, pure 128-window SWA, `dspark_block_size = 5`, reading attention-input hidden states from `dspark_target_layer_ids = [37, 38, 39]`).
+#### 40-Layer Language Stack Dimensions
+
+The language stack has 40 layers (`num_hidden_layers = 40`), indexed `0..39`. Hidden size is $d = 5120$, with $n_h = 64$ query heads, head dimension $c = 512$, and low-rank query dimension $d_c = 1280$. Grouped output projection uses `o_groups = 8` and `o_lora_rank = 1024`.
+
+Every layer includes local sliding-window attention (`sliding_window = 128`) and a DeepSeekMoE block. Each MoE layer has `n_routed_experts = 384`, `num_experts_per_tok = 6`, `n_shared_experts = 1`, and `moe_intermediate_size = 2304`. Routing uses `scoring_func = "sqrtsoftplus"` with `routed_scaling_factor = 1.5`, and expert SwiGLU clips activations at `swiglu_limit = 10.0`. Layers connect through a 4-stream Single-Pass mHC residual path (`hc_mult = 4`).
+
+#### Causal Encoder (Layers `0..19`)
+
+The first 20 layers form the Causal Encoder. Layers `0..1` use pure local SWA (`compress_ratio = 0`). Layers `2..19` run 18 CSA2 layers at compression ratio $m = 2$, divided into 3 groups of 6 layers. Each group uses `1 Full + 5 Reuse`, placing global KV and index-key source layers at Layers `2, 8, 14`.
+
+Both Engram conditional memory modules sit at `engram_layer_ids = [1, 14]` with 196B total table parameters. They live **strictly inside the Encoder**. `DeepInfer` requires Engram to stay on the producer (Encoder) side. This prevents moving or re-querying N-gram hash tables across the encoder-decoder compaction boundary.
+
+#### Decoder (Layers `20..39`)
+
+The last 20 layers form the Decoder. All 20 layers run lossless CSA2 at compression ratio $m = 1$, split into 5 groups of 4 layers. The first group (Layers `20..23`) runs `1 Full + 3 Reuse`. The other 4 groups (Layers `24..39`) run `1 Reindex + 3 Reuse`.
+
+Layer `20` is therefore the sole global KV source inside the Decoder. Across the full model, `kv_source_layer_ids = [2, 8, 14, 20]` and `index_source_layer_ids = [2, 8, 14, 20, 24, 28, 32, 36]`. Layer `20` also serves as `candidate_source_layer_id = 20` for HSI, picking `2048` blocks of `8` positions for $16{,}384$ candidate positions.
+
+#### The 43 Entries in `compress_ratios`
+
+The `compress_ratios` array contains 43 entries: `[0, 0, 2×18, 1×20, 0×3]`. The first 40 entries configure the language layers. The trailing three `0`s configure 3 DSpark speculative draft layers (`num_nextn_predict_layers = 3`). These draft layers use pure 128-window SWA with `dspark_block_size = 5` and read attention-input hidden states from `dspark_target_layer_ids = [37, 38, 39]`.
 
 > [!NOTE] Config Check: `DeepSeek-V4.1-Flash` vs. `DeepSeek-V4.1-Flash-1017`
-> Comparing `config.json` and `inference/model.py` byte-for-byte between `deepseek-ai/DeepSeek-V4.1-Flash` and `deepseek-ai/DeepSeek-V4.1-Flash-1017` confirms identical model architecture and hyperparameters. `1017` is a minor post-training checkpoint update that improves reasoning, coding, and multimodal agent scores while shortening average output length.
+> Comparing `config.json` and `inference/model.py` byte-for-byte between `deepseek-ai/DeepSeek-V4.1-Flash` and `deepseek-ai/DeepSeek-V4.1-Flash-1017` confirms identical architecture and hyperparameters. `1017` is a post-training checkpoint update that improves reasoning, coding, and multimodal agent scores while shortening average output length.
 
 ### 1.2 Why the Encoder Must Maintain Strict Causal Masking
 
-Neither classic bidirectional encoders (T5/BART) nor PrefixLM fit multi-turn agent serving:
+Neither classic bidirectional encoders (T5 and BART) nor PrefixLM fit multi-turn agent serving.
 
-- **Bidirectional encoders break streaming prefix reuse**: Under bidirectional attention, token $i$'s encoded state depends on every later token $j > i$. Appending a single new tool result in a multi-turn session invalidates the Encoder hidden states and KV Cache of the entire preceding prefix, forcing full recomputation from token 0.
-- **PrefixLM still recomputes across turn boundaries**: PrefixLM applies bidirectional masking within the current prompt and causal masking during generation. While the first turn processes one contiguous prompt, on the second turn the prior assistant response plus the new user message become a new bidirectional prefix—changing the mask shape and invalidating the old prefix cache.
+Bidirectional encoders break streaming prefix reuse. Under bidirectional attention, token $i$'s hidden state depends on every later token $j > i$. Appending a new tool result in a multi-turn session invalidates Encoder hidden states and KV Cache for the entire prefix. The engine must recompute from token 0.
 
-CED's core invariant is that **the Encoder enforces a strict lower-triangular causal mask everywhere**. At any position $t$, every Encoder layer's (Layers `0..19`) hidden states, compressed global KV, local SWA state, and top output $\mathbf{H}_{L/2}^{(t)}$ depend exclusively on past tokens $0 \dots t$. This yields two immediate properties:
+PrefixLM still triggers recomputation at turn boundaries. It applies bidirectional masking inside the current prompt and causal masking during generation. On turn 1, the prompt forms one contiguous block. On turn 2, the prior assistant reply and the new user message merge into a new bidirectional prefix. Changing the mask invalidates the cached prefix.
 
-1. **Native multi-turn prefix cache compatibility**: New tokens appended in turn $k$ simply resume encoding from the end of the cached prefix, leaving persisted Encoder and Decoder global KV mathematically valid with zero prefix recomputation.
-2. **Unified autoregressive interface**: Externally, the full 40-layer network exposes the exact same causal LM interface as a standard Decoder-only model, reusing existing pre-training packing, sampling, paged KV scheduling, and multi-turn chat templates.
+CED requires **a strict lower-triangular causal mask across all Encoder layers**. At position $t$, Layers `0..19` compute hidden states, compressed global KV, local SWA states, and the top output $\mathbf{H}_{L/2}^{(t)}$ using only tokens $0 \dots t$.
+
+This invariant gives two direct advantages. First, it preserves native multi-turn prefix cache compatibility. New tokens in turn $k$ resume encoding right after the cached prefix, keeping persisted Encoder and Decoder global KV mathematically valid with zero recomputation. Second, the 40-layer network exposes the same causal LM interface as a Decoder-only model. Serving stacks reuse existing pre-training packing, sampling, paged KV scheduling, and chat templates.
 
 ### 1.3 Projecting Decoder Global KV from the Top Encoder Layer: General Form vs. V4.1-Flash
 
-Section 2.2 of `arXiv:2609.19969` first states CED in general form: given an $L/2$-layer Causal Encoder, for any Decoder layer $l > L/2$, its global KV entries $\mathbf{C}_l$ and compression gate scores $\mathbf{Z}_l$ are computed not from layer $l$'s own hidden state $\mathbf{H}_l$, but directly from the top Encoder layer's output $\mathbf{H}_{L/2}$ via per-layer projections:
+Section 2.2 of `arXiv:2609.19969` first states CED in general form. The first $L/2$ layers act as a Causal Encoder. For any Decoder layer $l > L/2$, the model computes global KV entries $\mathbf{C}_l$ and compression gate scores $\mathbf{Z}_l$ from the top Encoder output $\mathbf{H}_{L/2}$, not from layer $l$'s own hidden state $\mathbf{H}_l$:
 
 $$
 \mathbf{C}_l = \mathbf{H}_{L/2} \mathbf{W}_l^{KV}, \qquad \mathbf{Z}_l = \mathbf{H}_{L/2} \mathbf{W}_l^{Z}, \qquad l > \frac{L}{2}
 $$
 
-When CED is paired with CSA2 in DeepSeek-V4.1-Flash's 40-layer topology, this formulation simplifies further (paper Section 2.3.1 and official `inference/model.py` lines 655–764):
+Pairing CED with CSA2 in DeepSeek-V4.1-Flash simplifies this form further (paper Section 2.3.1 and `inference/model.py` lines 655–764). Across all 20 Decoder layers (0-based Layers `20..39`), **only Layer `20` runs in CSA2 `Full` mode**. The remaining 19 layers (Layers `21..39`) run in `Reindex` or `Reuse` mode and generate no new global KV.
 
-- Across all 20 Decoder layers (0-based Layers `20..39`), **only the first layer, Layer `20`, runs in CSA2 `Full` mode**; the remaining 19 layers (Layers `21..39`) are `Reindex` or `Reuse` and generate no new global KV.
-- Layer `20`'s input hidden state—after `hc_pre` and `attn_norm`—is literally the top Encoder output $\mathbf{H}_{20}$ (from Layer `19`).
-- Because the Decoder uses lossless compression ratio $m = 1$, Layer `20`'s `Compressor` drops the gate projection $\mathbf{W}^{Z}$ and FP32 pooling entirely, running just a linear projection plus normalization to produce the main KV latent and projecting indexer keys $\mathbf{K}_{20}^{I}$ directly from it:
+After `hc_pre` and `attn_norm`, Layer `20`'s input hidden state equals the top Encoder output $\mathbf{H}_{20}$ from Layer `19`. Because the Decoder uses lossless ratio $m = 1$, Layer `20`'s `Compressor` omits the gate matrix $\mathbf{W}^{Z}$ and FP32 pooling. It runs one linear projection and normalization for the main KV latent, then projects indexer keys $\mathbf{K}_{20}^{I}$ directly from that latent:
 
 $$
 \tilde{\mathbf{c}}_{20} = \mathrm{RMSNorm}\!\left(\mathbf{H}_{20}\mathbf{W}_{20}^{KV}\right) \in \mathbb{R}^{N \times 512}, \qquad \mathbf{K}_{20}^{I} = \mathrm{RoPE}\!\left(\mathrm{RMSNorm}\!\left(\tilde{\mathbf{c}}_{20}\mathbf{W}_{20}^{IK}\right)\right) \in \mathbb{R}^{N \times 128}
 $$
 
-Next, $\tilde{\mathbf{c}}_{20}$ receives trailing 64-dim Partial RoPE, is quantized to scale-free FP4 (E2M1 + per-16 E4M3 scale), and is written to the shared global KV Cache, while $\mathbf{K}_{20}^{I}$ is quantized to MXFP4 and written to the shared index-key cache. All 20 Decoder layers (`20..39`) read directly from this single shared cache. Because no deeper Decoder layer projects global KV independently, V4.1-Flash does not even need to carry a cross-layer bypass tensor $\mathbf{H}_{20}$ deeper into the network (`DeepInfer` disables `yoco_shared_hidden_required` under the `share-kv` topology).
+Next, the layer applies trailing 64-dim Partial RoPE to $\tilde{\mathbf{c}}_{20}$ and quantizes it to scale-free FP4 (E2M1 plus per-16 E4M3 scale) for the shared global KV Cache. It quantizes $\mathbf{K}_{20}^{I}$ to MXFP4 for the shared index-key cache. All 20 Decoder layers (`20..39`) read this single shared cache. Because no deeper layer projects global KV independently, V4.1-Flash never carries a cross-layer bypass tensor $\mathbf{H}_{20}$ deeper into the network. `DeepInfer` disables `yoco_shared_hidden_required` under its `share-kv` topology.
 
 ## 2. Asymmetric Execution Paths and Parameter Accounting for Prefill vs. Decode
 
 ### 2.1 Why Prefill Activates 8B While Decode Activates 16B
 
-By cutting off global KV dependencies at the top Encoder hidden state $\mathbf{H}_{20}$, CED creates two structurally distinct computation graphs across inference phases:
+Cutting off global KV dependencies at $\mathbf{H}_{20}$ yields two distinct computation graphs for prefill and decode.
 
 ![DeepSeek-V4.1-Flash CED topology and asymmetric execution paths for Prefill and Decode](./assets/deepseek-v4-1-flash-ced-asymmetric-flow.svg)
 
-1. **Prefill phase (all input tokens run only the first 20 layers, $\approx 8\text{B}$/token)**:
-   - Given an uncached input sequence of length $N$, all $N$ tokens traverse the 20-layer Causal Encoder (Layers `0..19`), writing the Encoder's 3 source layers' ($2, 8, 14$) $m = 2$ global KV, index keys, and 20-layer Encoder SWA states to produce $\mathbf{H}_{20} \in \mathbb{R}^{N \times 4 \times 5120}$.
-   - At the Encoder-Decoder boundary, Layer `20` runs its lightweight global KV and index-key projection over **all $N$ rows** of $\mathbf{H}_{20}$ and writes the shared cache (`write_batch_kv` in `vLLM`, `write_tail_source_kv` in `SGLang`).
-   - Entering the Decoder body (query projections, sparse attention, grouped output projections, and 20 MoE layers across Layers `20..39`), the first $N - n_{\mathrm{win}}$ prompt tokens produce neither new global KV nor first-step output logits, so they are **pruned from the Decoder graph**. Only the trailing $n_{\mathrm{win}} = 128$ tokens (ending at the last prompt token) are compacted into Layers `20..39` to rebuild Decoder local SWA states and sample the first output token.
-   - With $L = 40$ total layers and $N \gg n_{\mathrm{win}}$, prefill backbone compute drops from Decoder-only's $\mathcal{O}(NL)$ to:
-     $$
-     \mathcal{O}\!\left(N \cdot \frac{L}{2} + n_{\mathrm{win}} \cdot \frac{L}{2}\right) \approx \mathcal{O}\!\left(\frac{NL}{2}\right)
-     $$
-2. **Decode phase (each generated token runs all 40 layers, $\approx 16\text{B}$/token)**:
-   - Each newly generated token $x_t$ must **traverse the full stack from Layer `0` through Layer `39`**: first passing through the 20-layer Causal Encoder to update Encoder KV/SWA caches and compute $\mathbf{H}_{20}^{(t)}$, then appending Decoder global KV $\mathbf{C}_{20}^{(t)}$ and index key $\mathbf{K}_{20}^{I,(t)}$ at Layer `20`, and finally running all 20 Decoder layers plus the LM head to sample $x_{t+1}$.
-   - Every decode token therefore activates attention and routed MoE experts across all 40 layers.
+#### Prefill Phase: Full Input Activates Only the First 20 Layers (≈8B/token)
+
+For an uncached input sequence of length $N$, all $N$ tokens pass through the 20-layer Causal Encoder (Layers `0..19`). The Encoder writes $m = 2$ global KV and index keys at source layers `2, 8, 14`, updates 20-layer Encoder SWA states, and emits $\mathbf{H}_{20} \in \mathbb{R}^{N \times 4 \times 5120}$.
+
+At the Encoder-Decoder boundary, Layer `20` projects global KV and index keys over **all $N$ rows** of $\mathbf{H}_{20}$ and writes the shared cache. This step maps to `write_batch_kv` in `vLLM` and `write_tail_source_kv` in `SGLang`.
+
+Before entering the Decoder body (query projections, sparse attention, grouped output projections, and 20 MoE layers across `20..39`), the engine **prunes the first $N - n_{\mathrm{win}}$ prompt tokens**. Those earlier tokens produce neither new global KV nor first-step output logits. Only the trailing $n_{\mathrm{win}} = 128$ tokens (ending at the final prompt token) enter Layers `20..39` to rebuild Decoder local SWA states and sample the first output token.
+
+With $L = 40$ total layers and $N \gg n_{\mathrm{win}}$, prefill compute drops from Decoder-only's $\mathcal{O}(NL)$ to:
+
+$$
+\mathcal{O}\!\left(N \cdot \frac{L}{2} + n_{\mathrm{win}} \cdot \frac{L}{2}\right) \approx \mathcal{O}\!\left(\frac{NL}{2}\right)
+$$
+
+#### Decode Phase: Each Generated Token Activates All 40 Layers (≈16B/token)
+
+Each generated token $x_t$ must **traverse every layer from Layer `0` to Layer `39`**. First, it runs through the 20-layer Causal Encoder to update Encoder KV and SWA caches and produce $\mathbf{H}_{20}^{(t)}$. Next, Layer `20` appends Decoder global KV $\mathbf{C}_{20}^{(t)}$ and index key $\mathbf{K}_{20}^{I,(t)}$. Finally, the token passes through all 20 Decoder layers and the LM head to sample $x_{t+1}$.
+
+Every decode token therefore activates attention and routed MoE experts across all 40 layers.
 
 ### 2.2 Exact Parameter and Compute Accounting from Official Config
 
-Using the dimensions in `deepseek-ai/DeepSeek-V4.1-Flash/config.json`, we can compute static and per-token active parameters precisely (counting bias-free linear weights: each SwiGLU expert has $3 \times 5120 \times 2304 = 35.39\text{M}$ params; each MoE layer has 384 routed experts + 1 shared expert + router totaling $13.63\text{B}$, with `6 + 1` active experts at $\approx 249.7\text{M}$/token; each attention layer's `wq_a`/`wq_b`/`wkv`/`wo_a`/`wo_b` plus Single-Pass mHC projections total $\approx 129.0\text{M}$):
+Using the dimensions in `deepseek-ai/DeepSeek-V4.1-Flash/config.json`, we count bias-free linear weights precisely. Each SwiGLU expert holds $3 \times 5120 \times 2304 = 35.39\text{M}$ parameters. Each MoE layer combines 384 routed experts, 1 shared expert, and a router for $13.63\text{B}$ total parameters, activating `6 + 1` experts at $\approx 249.7\text{M}$ per token. Each attention block (`wq_a`/`wq_b`/`wkv`/`wo_a`/`wo_b`) plus Single-Pass mHC projections totals $\approx 129.0\text{M}$.
 
 | Module Scope | Layers | Total Params | Active Params / Token | Prefill Scope | Decode Scope |
 | :--- | :---: | :---: | :---: | :--- | :--- |
@@ -92,24 +116,24 @@ Using the dimensions in `deepseek-ai/DeepSeek-V4.1-Flash/config.json`, we can co
 | Layer `20` Global KV + Index-Key Proj | Boundary | $2.69\text{M}$ | $2.69\text{M}$ | **All $N$ tokens** | Every step |
 | Decoder Body (Layers `20..39`) | 20 | $275.1\text{B}$ | $7.58\text{B}$ | **Trailing $n_{\mathrm{win}}$ (128) tokens only** | Every step |
 | Output Head (`lm_head`) | — | $0.66\text{B}$ | $0.66\text{B}$ | Last prompt token only | Every step |
-| **Backbone Total** | **40** | **$551.6\text{B}$ (paper: 552B)** | **Prefill $\approx 8\text{B}$ / Decode $\approx 16\text{B}$** | Active $7.58\text{B}$ ($8.24\text{B}$ w/ embed) | Active $15.15\text{B}$ ($16.48\text{B}$ w/ embed & head) |
+| **Language Stack Total** | **40** | **$551.6\text{B}$ (paper: 552B)** | **Prefill $\approx 8\text{B}$ / Decode $\approx 16\text{B}$** | Active $7.58\text{B}$ ($8.24\text{B}$ w/ embed) | Active $15.15\text{B}$ ($16.48\text{B}$ w/ embed & head) |
 | Extension: Engram Tables (Layers `1, 14`) | 2 | $196.6\text{B}$ | Sparse N-gram lookup | Encoder side only | Encoder side only |
 
-Looking at compute share, Layer `20`'s full-sequence projection ($\mathbf{W}_{20}^{KV} \in \mathbb{R}^{5120 \times 512}$ and $\mathbf{W}_{20}^{IK} \in \mathbb{R}^{512 \times 128}$) totals only **$2.69\text{M}$ parameters** and $5.37\text{ MFLOPs}$ per token—just **$0.036\%$** of the 20-layer Decoder's active compute ($\approx 15.15\text{ GFLOPs}$/token). Producing lossless full-sequence global KV at the boundary is essentially free, so long-input prefill compute drops almost cleanly in half.
+Layer `20`'s full-sequence projection uses only $\mathbf{W}_{20}^{KV} \in \mathbb{R}^{5120 \times 512}$ and $\mathbf{W}_{20}^{IK} \in \mathbb{R}^{512 \times 128}$. Together they contain **$2.69\text{M}$ parameters** and cost $5.37\text{ MFLOPs}$ per token. That equals just **$0.036\%$** of the 20-layer Decoder's active compute ($\approx 15.15\text{ GFLOPs}$ per token). Because boundary KV projection costs almost nothing, long-input prefill compute drops by nearly half.
 
 ## 3. Coupling CED with CSA2, HSI, and SWA Bounded Replay
 
 ### 3.1 Tension Between Global KV Cutoff and Local SWA Depth
 
-Unlike earlier YOCO (arXiv:2405.05254), whose Cross-Decoder contains pure cross-attention with no per-layer local state, DeepSeek-V4.1-Flash retains **per-layer local Sliding Window Attention (SWA, $n_{\mathrm{win}} = 128$)** inside its Decoder—meaning each layer in `20..39` still computes its local SWA KV from its own evolving hidden state $\mathbf{H}_l$, not from $\mathbf{H}_{20}$.
+In earlier YOCO (`arXiv:2405.05254`), the Cross-Decoder uses pure cross-attention with no per-layer local state. By contrast, DeepSeek-V4.1-Flash keeps **per-layer local Sliding Window Attention (SWA, $n_{\mathrm{win}} = 128$)** inside its Decoder. Each layer in `20..39` computes its local SWA KV from its own hidden state $\mathbf{H}_l$, rather than from $\mathbf{H}_{20}$.
 
-That design improves local nonlinear depth and lexical modeling on the Decoder side, but introduces a direct engineering conflict: **can the Decoder really skip the first $N - n_{\mathrm{win}}$ prompt tokens during prefill?**
+Retaining local SWA strengthens Decoder nonlinear depth and lexical modeling, yet raises a direct conflict: **can the Decoder really skip the first $N - n_{\mathrm{win}}$ prompt tokens during prefill?**
 
-Because layer $l$'s SWA output at position $t$ depends on layer $l - 1$'s hidden states over $[t - n_{\mathrm{win}} + 1,\, t]$, the local receptive field expands backward by $n_{\mathrm{win}}$ per layer. Reconstructing exact SWA KV states across all 20 Decoder layers at the end of prefill would require recomputing the last $(L/2) \times n_{\mathrm{win}} = 20 \times 128 = 2{,}560$ prompt tokens. In multi-turn tool-use workflows where each appended turn is only a few hundred to a couple thousand tokens, running 2,560 tokens through all 20 Decoder layers every turn would eat up much of CED's prefill savings.
+Layer $l$'s SWA output at position $t$ depends on layer $l - 1$'s hidden states over $[t - n_{\mathrm{win}} + 1,\, t]$. The local receptive field expands backward by $n_{\mathrm{win}}$ at each layer. Reconstructing exact SWA KV states across all 20 Decoder layers would require recomputing the last $(L/2) \times n_{\mathrm{win}} = 20 \times 128 = 2{,}560$ prompt tokens. In multi-turn tool-use sessions, each appended suffix is often only a few hundred to a thousand tokens. Running 2,560 tokens through all 20 Decoder layers on every turn would offset most of CED's prefill savings.
 
 ### 3.2 Two-Sided SWA Bounded Replay and Cache Decoupling
 
-Citing PowerAttention (arXiv:2503.03588)—which observed empirically that the effective receptive field of stacked SWA layers is far narrower than the theoretical bound $(L/2) \cdot n_{\mathrm{win}}$—Sections 2.2 and 3.2.2 of `arXiv:2609.19969` introduce **SWA Bounded Replay**. Both the Encoder and Decoder apply one uniform approximate recovery rule: replay only the trailing $n_{\mathrm{win}} = 128$ tokens and clamp the SWA causal window to the start of the replay segment.
+PowerAttention (`arXiv:2503.03588`) showed empirically that stacked SWA layers have a much narrower effective receptive field than the theoretical bound $(L/2) \cdot n_{\mathrm{win}}$. Building on this finding, Sections 2.2 and 3.2.2 of `arXiv:2609.19969` introduce **SWA Bounded Replay**. Both the Encoder and Decoder apply one uniform approximate rule: replay only the trailing $n_{\mathrm{win}} = 128$ tokens and clamp the SWA causal window to the replay segment start.
 
 For a replay segment starting at position $s$, query position $i \ge s$ attends only to local keys in:
 
@@ -119,40 +143,59 @@ $$
 
 ![Two-sided SWA Bounded Replay and EPD-disaggregated cache lifecycle](./assets/deepseek-v4-1-flash-ced-replay-and-epd.svg)
 
-This single truncation rule solves a separate bottleneck on each side of the system:
+This truncation rule resolves one bottleneck on each side of the model.
 
-1. **Decoder SWA Bounded Replay (runs on every prefill to halve prefill compute)**:
-   - After the Encoder processes all uncached tokens and Layer `20` writes global KV, the Decoder extracts only the final $n_{\mathrm{win}} = 128$ prompt tokens (production engines like `DeepInfer` keep 6–12 extra tokens as rollback margin for speculative decoding, defaulting to `DEEPINFER_YOCO_PREFILL_KEEP_TOKENS = 140`) and executes Layers `20..39` under the truncated mask above.
-   - Rebuilt Decoder SWA KV is kept only for the immediately following decode phase and is **never written to prefix cache (neither SSD nor host DRAM)**. Multi-turn requests therefore incur zero Decoder SWA persistence overhead and never pay the 2,560-token exact replay cost.
-2. **Encoder SWA Bounded Replay (DRAM-miss fallback that shrinks SSD cache to 1/8)**:
-   - Even in DeepSeek-V4, storing just two uncompressed SWA KV checkpoints (prefix tail and output tail) still consumed nearly half of persistent SSD cache capacity, while SWA's reuse lifetime (minutes within active sessions) clashed sharply with global KV's 72+ hour long-tail reuse.
-   - V4.1-Flash removes SWA KV from SSD entirely. The 3FS distributed SSD cluster stores only global KV for the 4 source layers (`2, 8, 14, 20`, totaling $890\text{ B/token}$, about $1/4$ of V4-Flash's $3{,}514\text{ B/token}$). Encoder SWA state across Layers `0..19` (`state_size_to_disk` = $20 \times 134 \times 528\text{ B} = 1{,}415{,}040\text{ B} \approx 1.42\text{ MB/seq}$, where 134 covers 128 window slots + 6 slots for 128-boundary alignment and 528 B is the MXFP8 SWA layout) moves into a short-TTL pool occupying 10% of host DRAM per inference node.
-   - When a request hits global KV on 3FS but misses expired Encoder SWA in host DRAM, the engine concatenates the last $n_{\mathrm{win}} = 128$ tokens of the matched prefix with the new suffix and runs them through the Encoder: the replay segment rebuilds Encoder SWA **without recomputing or overwriting cached global KV**. Combining zero SSD SWA persistence with $4\times$ smaller global KV reduces total persisted cache footprint to roughly **$1/8$** that of V4-Flash.
+#### Decoder SWA Bounded Replay: Halving Prefill Compute
 
-### 3.3 Co-Design of CSA2 and HSI Under CED
+On every prefill, the Encoder processes all uncached tokens and Layer `20` writes global KV. The Decoder then takes only the final $n_{\mathrm{win}} = 128$ prompt tokens and runs Layers `20..39` under the truncated mask above. Production engines like `DeepInfer` add 6–12 rollback tokens for speculative decoding, defaulting to `DEEPINFER_YOCO_PREFILL_KEEP_TOKENS = 140`.
 
-Across the 40-layer stack, CED, CSA2, and HSI reinforce each other around the same constraints:
+The engine uses the rebuilt Decoder SWA KV only for the immediate decode phase and **never persists it to SSD or host DRAM**. Multi-turn sessions therefore pay zero Decoder SWA storage cost and avoid the 2,560-token exact replay.
 
-- **$m = 2$ in the Encoder, $m = 1$ in the Decoder**: The Encoder has 3 global KV source layers (`2, 8, 14`), so $m = 2$ sequence compression cuts Encoder global KV in half ($3 \times 356 / 2 = 534\text{ B/tok}$). Because CED already collapses all 20 Decoder layers onto a single source layer (`20`), the Decoder needs no sequence compression at all—retaining lossless $m = 1$ global KV ($356\text{ B/tok}$) holds total global KV at $890\text{ B/tok}$ while avoiding deep semantic compression loss.
-- **HSI deployed on the Decoder side only**: The Encoder runs a `Full` index only once every 6 layers and needs no hierarchical filter. The Decoder has 4 `Reindex` layers (`24, 28, 32, 36`) sharing Layer `20`'s index keys; `candidate_source_layer_id = 20` max-pools its full-range scores in 8-position blocks to pick Top-2,048 blocks ($16{,}384$ constant candidate positions), lowering the 4 downstream `Reindex` layers from $\mathcal{O}(L)$ to $\mathcal{O}(1)$. Paper Figure 2 shows that scaling context $256\times$ from 4K to 1M increases V4.1-Flash single-step decode FLOPs by only about $25\%$.
+#### Encoder SWA Bounded Replay: DRAM-Miss Recovery and 1/8 SSD Footprint
+
+In DeepSeek-V4 deployments, saving just two uncompressed SWA KV checkpoints (prefix tail and output tail) still consumed nearly half of persistent SSD cache capacity. Also, SWA reuse happens over minutes within active sessions, clashing with global KV's 72+ hour long-tail reuse.
+
+V4.1-Flash stops persisting SWA KV to SSD. The 3FS distributed SSD cluster stores only global KV for the 4 source layers (`2, 8, 14, 20`). That takes $890\text{ B/token}$, about $1/4$ of V4-Flash's $3{,}514\text{ B/token}$. Encoder SWA state across Layers `0..19` moves into a short-TTL pool occupying 10% of host DRAM per inference node. Its per-sequence size `state_size_to_disk` is $20 \times 134 \times 528\text{ B} = 1{,}415{,}040\text{ B} \approx 1.42\text{ MB/seq}$. Here 134 covers 128 window slots plus 6 alignment slots, and 528 B is the MXFP8 SWA layout.
+
+When a request hits 3FS global KV but misses expired Encoder SWA in host DRAM, the engine concatenates the last $n_{\mathrm{win}} = 128$ matched prefix tokens with the new suffix. The Encoder replays this segment to rebuild Encoder SWA **without recomputing or overwriting cached global KV**. Dropping SSD SWA persistence alongside $4\times$ smaller global KV shrinks persisted cache volume to roughly **$1/8$** that of V4-Flash.
+
+### 3.3 Coupling CSA2 and HSI Under CED
+
+Across the 40-layer stack, CED, CSA2, and HSI divide work around the same memory and compute bounds.
+
+First, the Encoder uses $m = 2$ while the Decoder stays at $m = 1$. Because the Encoder has 3 global KV source layers (`2, 8, 14`), $m = 2$ sequence compression halves Encoder global KV to $3 \times 356 / 2 = 534\text{ B/tok}$. Because CED already collapses all 20 Decoder layers onto Layer `20`, the Decoder keeps lossless $m = 1$ global KV at $356\text{ B/tok}$. Combined global KV stays at $890\text{ B/tok}$ without deep sequence compression loss.
+
+Second, HSI runs only on the Decoder side. The Encoder runs a `Full` index once every 6 layers and needs no hierarchical filter. The Decoder has 4 `Reindex` layers (`24, 28, 32, 36`) sharing Layer `20`'s index keys. `candidate_source_layer_id = 20` max-pools its full-range scores in 8-position blocks to pick Top-2,048 blocks, forming a constant $16{,}384$-position pool. That reduces the 4 downstream `Reindex` layers from $\mathcal{O}(L)$ to $\mathcal{O}(1)$. Paper Figure 2 shows that scaling context $256\times$ from 4K to 1M increases single-step decode FLOPs by only about $25\%$.
 
 ## 4. Training Pipeline, Empirical Results, and Architectural Trade-Offs
 
 ### 4.1 Pre-Training Flow, Cross-Pipeline Sharing, and Post-Training Adaptation
 
-CED's asymmetric prefill execution during inference does not mean training skips the Decoder:
+CED's asymmetric prefill during inference does not mean training skips the Decoder.
 
-- **Full autoregressive pre-training and gradient convergence**: DeepSeek-V4.1-Flash pre-trains on 45T multimodal tokens (fixed batch size 100.6M tokens, sample-level attention masking, starting directly in sparse mode at 64K without dense warm-up and extending to 1M at 34T tokens). In pre-training forward and backward passes, every token runs through all 40 layers (Encoder + Decoder) for next-token prediction; during backpropagation, global-attention gradients from all 20 Decoder layers converge through Layer `20`'s $\mathbf{W}_{20}^{KV}$ and $\mathbf{W}_{20}^{IK}$ back into the top Encoder hidden state $\mathbf{H}_{20}$.
-- **Cross-pipeline-stage shared-state runtime**: Under large-scale pipeline parallelism (PP), source layers and consumer layers sharing global KV or indices frequently reside on different PP stages (e.g., 6-layer Encoder groups and 20 Decoder layers sharing Layer `20`). Paper Section 3.1.2 introduces three runtime mechanisms: **Shadow Indexer** (placing executable indexer replicas on consumer stages while keeping logical parameters and gradient aggregation on the source stage), **Pipeline Payload Extension** (piggybacking CP-sharded KV and index states onto existing P2P transfers), and **Micro-batch Shared-State Lifecycle Management** (tracking concurrent micro-batches and freeing shared buffers as soon as the final consumer stage finishes backward).
-- **Train-inference aligned post-training**: Both HSI's 16K candidate pool and SWA Bounded Replay's window truncation introduce slight distribution shifts relative to full exact attention. During post-training (standard SFT → asynchronous RL → full-vocabulary multi-teacher on-policy distillation from 40+ heterogeneous teachers), DeepSeek-V4.1-Flash explicitly enables **train-aware HSI** and **Decoder SWA Bounded Replay simulation**, letting model weights adapt to the truncated local state distribution.
+#### Full Autoregressive Pre-Training and Gradient Convergence
+
+DeepSeek-V4.1-Flash pre-trains on 45T multimodal tokens at a fixed batch size of 100.6M tokens with sample-level attention masking. Training starts directly in sparse mode at 64K context without dense warm-up and extends to 1M at 34T tokens.
+
+During pre-training forward and backward passes, every token runs through all 40 layers (Encoder and Decoder) for next-token prediction. During backpropagation, global-attention gradients from all 20 Decoder layers converge through Layer `20`'s $\mathbf{W}_{20}^{KV}$ and $\mathbf{W}_{20}^{IK}$ back into $\mathbf{H}_{20}$.
+
+#### Cross-Pipeline-Stage Shared-State Runtime
+
+Under large-scale pipeline parallelism (PP), source layers and consumer layers often live on different PP stages. Examples include 6-layer Encoder groups and the 20 Decoder layers sharing Layer `20`. Paper Section 3.1.2 introduces three runtime mechanisms for this layout.
+
+The first is **Shadow Indexer**, which places executable indexer replicas on consumer stages while keeping logical parameters and gradient aggregation on the source stage. The second is **Pipeline Payload Extension**, which attaches CP-sharded KV and index states to existing P2P transfers. The third is **Micro-batch Shared-State Lifecycle Management**, which tracks concurrent micro-batches and frees shared buffers once the last consumer stage completes backward.
+
+#### Train-Inference Aligned Post-Training
+
+Both HSI's 16K candidate pool and SWA Bounded Replay's window truncation slightly shift attention distributions relative to exact full-range attention. Post-training runs standard SFT, asynchronous RL, and full-vocabulary on-policy distillation from 40+ heterogeneous teachers. Across post-training, the pipeline enables **train-aware HSI** and **Decoder SWA Bounded Replay simulation** so model weights adapt to truncated local states.
 
 ### 4.2 Empirical Results and Inherent Boundaries
 
-Checking Table 1 (unified internal base evaluations) and Table 3 (Max reasoning mode) in `arXiv:2609.19969`, V4.1-Flash approaches V4-Pro on base metrics and surpasses prior generations on agentic benchmarks despite lower prefill activation and drastically smaller persistent cache:
+Table 1 (unified internal base evaluations) and Table 3 (Max reasoning mode) in `arXiv:2609.19969` report end-to-end scores. Despite lower prefill activation and smaller persistent cache, V4.1-Flash nears V4-Pro on base tasks and exceeds prior models on agent benchmarks:
 
 | Evaluation / Benchmark | DeepSeek-V4-Flash | DeepSeek-V4-Pro | DeepSeek-V4.1-Flash |
 | :--- | :---: | :---: | :---: |
-| Backbone Params / Active Params | 284B / 13B | 1.6T / 49B | **552B / 8B (P) · 16B (D)** |
+| Language Params / Active Params | 284B / 13B | 1.6T / 49B | **552B / 8B (P) · 16B (D)** |
 | Global KV (HBM) / Persisted vs. V4-Flash | $3{,}514\text{ B/tok}$ / $1\times$ | $5{,}031\text{ B/tok}$ / — | **$890\text{ B/tok}$ / $\approx 1/8\times$** |
 | **Base** · MMLU-Pro (5-shot EM) | 68.3 | 73.5 | **74.1** |
 | **Base** · HumanEval (0-shot Pass@1) | 69.5 | 76.8 | **79.4** |
@@ -162,37 +205,53 @@ Checking Table 1 (unified internal base evaluations) and Table 3 (Max reasoning 
 | **Instruct** · DeepSWE v1.1 (Resolved) | 54.4 | 62.7 | **74.2** (1017: `77.0`) |
 | **Instruct** · Terminal-Bench 2.1 (Pass@1) | 82.7 | 87.9 | **90.6** |
 
-At the same time, it is worth noting three objective boundaries of both the published evidence and the CED architecture:
+Three objective boundaries apply to both the published evidence and the CED design.
 
-1. **No isolated CED ablation table in the paper**: While `arXiv:2609.19969` states in prose that CED and SWA Bounded Replay introduce "negligible quality degradation," it does not publish a parameter- and data-matched ablation comparing CED vs. Decoder-only or Bounded Replay vs. exact 2,560-token replay. The end-to-end gains above also reflect 45T tokens of stronger multimodal pre-training data, Engram, and scaled RL synthesis environments.
-2. **Diluted gains on decode-dominated workloads**: CED's 8B activation savings occur during prefill. On long chain-of-thought requests (short prompt followed by tens of thousands of decode tokens), total compute is dominated by 16B-active decoding, narrowing CED's compute discount relative to a matched 16B Decoder-only model—there, cost savings come primarily from FP4 global KV compression, HSI, and DSpark speculative decoding.
-3. **Mid-history edits and approximate-recovery edge cases**: In append-only multi-turn conversations, every assistant token generated during decode already ran all 40 layers, so its Encoder and Decoder global KV are naturally cached for the next turn. If an external agent framework truncates, summarizes, or edits earlier history, everything after the edit point must still be re-prefilled through the Encoder. Section 6 of the paper also notes that CSA2 retrieval misses and SWA Bounded Replay approximation errors at extreme context lengths and cache-recovery boundaries remain active stress-testing frontiers.
+First, the paper publishes no isolated CED ablation table. `arXiv:2609.19969` reports in prose that CED and SWA Bounded Replay cause "negligible quality degradation". However, it omits a parameter- and data-matched ablation comparing CED against Decoder-only, or Bounded Replay against exact 2,560-token replay. The end-to-end gains above also reflect 45T stronger multimodal tokens, Engram, and scaled RL synthesis environments.
+
+Second, decode-dominated workloads dilute CED's compute discount. CED saves active parameters only during prefill. On long chain-of-thought requests with a short prompt and tens of thousands of decode tokens, 16B-active decoding dominates total compute. Compared with a matched 16B Decoder-only model, cost reductions then come mainly from FP4 global KV compression, HSI, and DSpark speculative decoding.
+
+Third, history edits and approximate recovery have clear limits. In append-only multi-turn chats, every assistant token already runs all 40 layers during decode, so its Encoder and Decoder global KV stay cached for the next turn. If an external agent framework truncates, summarizes, or edits earlier turns, the Encoder must still re-prefill every token after the edit point. Paper Section 6 also notes that CSA2 retrieval misses and SWA Bounded Replay errors at extreme context lengths and cache-recovery boundaries remain active stress-testing frontiers.
 
 ## 5. Serving System Integration and Upstream Open-Source Verification
 
 ### 5.1 EPD Disaggregation, Parallelism, and Prefill Weight Boundaries
 
-Reviewing the deployment Q&A (`doc/inference_deployment_qa.md`) in DeepSeek's open-source inference engine `deepseek-ai/DeepInfer`, CED reshapes production serving topology in three concrete ways:
+Reviewing `doc/inference_deployment_qa.md` in `deepseek-ai/DeepInfer` shows how CED shapes production serving topology in three concrete ways.
 
-- **Three-stage EPD (Vision Encoder–Prefill–Decode) disaggregation**: Vision Encoder nodes (E) run on single GPUs. Prefill nodes (P) run on standard 8-GPU servers using small parallelism groups **`EP2–8 / DP2–8`** (large prefill batch sizes benefit from small EP to minimize NVLink traffic and improve expert load balance, measuring `moe_lb` of `1.045–1.074`). Decode nodes (D) run on 64–128 GPU supernodes with **`EP64–128 / DP64–128` (Wide-EP)** to shrink per-step MoE weight HBM loads. Production P:D GPU ratio sits near **1:1**, and because global KV is only $890\text{ B/tok}$, cross-datacenter P-to-D interconnect bandwidth stays around 400 Gbps per 8 GPUs.
-- **Two-tier storage eliminates prefix-affinity vs. load-balancing conflicts**: Main block KV (global KV + index keys) lives on an independent 3FS distributed SSD cluster (10+2 erasure coding, ~100 PiB scale, 72-hour TTL for agent traffic and 7-day TTL for chat), allowing any P node to hit any prefix without sticky routing. Encoder SWA state across Layers `0..19` stays in the originating host's DRAM (10% memory pool, short TTL), fetched over a 400G VLAN on cross-node hits or automatically falling back to 128-token Encoder SWA Bounded Replay on misses.
-- **Do Prefill nodes load only the 20 Encoder layers?** This is a common misconception. In `DeepInfer`, `vLLM`, and `SGLang`, **production Prefill nodes still load all 40 layers**. After Layer `20` writes full-sequence global KV, the Prefill node runs Layers `20..39` locally on the trailing $n_{\mathrm{win}}$ (128 or 140) tokens to execute Decoder SWA Bounded Replay and sample the first token, then ships both global KV and SWA states to the Decode node. Shipping the last 128 tokens' $\mathbf{H}_{20}$ states to Decode nodes instead would allow 20-layer Prefill nodes in theory, but injecting 128-token prefill bursts into latency-sensitive Wide-EP Decode batches hurts both TBT and TTFT.
+#### Three-Stage EPD Disaggregation and Parallelism
+
+Production serving separates Vision Encoder (E), Prefill (P), and Decode (D) nodes. Vision Encoder nodes run on single GPUs. Prefill nodes run on standard 8-GPU servers with small parallelism groups **`EP2–8 / DP2–8`**. Because prefill batches are large, small EP limits NVLink traffic and keeps expert balance tight, measuring `moe_lb` at `1.045–1.074`.
+
+Decode nodes run on 64–128 GPU supernodes using **`EP64–128 / DP64–128` (Wide-EP)** to reduce per-step MoE weight HBM loads. Production clusters maintain roughly a **1:1** P-to-D GPU ratio. Because global KV occupies only $890\text{ B/tok}$, cross-datacenter P-to-D interconnect bandwidth stays near 400 Gbps per 8 GPUs.
+
+#### Two-Tier Storage and Load-Balanced Routing
+
+Main block KV (global KV plus index keys) lives on an independent 3FS distributed SSD cluster. The cluster uses 10+2 erasure coding at ~100 PiB scale, with a 72-hour TTL for agent traffic and a 7-day TTL for chat. Any P node can read any prefix, avoiding conflicts between prefix affinity and load balancing.
+
+Encoder SWA states for Layers `0..19` stay in the originating host's DRAM inside a short-TTL 10% memory pool. Cross-node hits fetch SWA over a 400G VLAN. On a DRAM miss, the engine falls back automatically to 128-token Encoder SWA Bounded Replay.
+
+#### Why Prefill Nodes Still Load All 40 Layers
+
+A common misconception is that Prefill nodes load only the 20 Encoder layers. In `DeepInfer`, `vLLM`, and `SGLang`, **production Prefill nodes still load all 40 layers**.
+
+After Layer `20` writes full-sequence global KV, the Prefill node runs Layers `20..39` locally on the trailing $n_{\mathrm{win}}$ (128 or 140) tokens. This executes Decoder SWA Bounded Replay and samples the first token before shipping both global KV and SWA states to the Decode node. Shipping the last 128 tokens' $\mathbf{H}_{20}$ states to Decode nodes would allow 20-layer Prefill nodes in theory. In practice, injecting 128-token prefill bursts into latency-sensitive Wide-EP Decode batches degrades both TBT and TTFT.
 
 ### 5.2 Upstream Open-Source Framework Verification (2026-12-13)
 
-Auditing upstream repositories as of December 13, 2026 summarizes production support for DeepSeek-V4.1-Flash CED and Decoder SWA Bounded Replay:
+Auditing upstream repositories as of December 13, 2026 summarizes support for DeepSeek-V4.1-Flash CED and Decoder SWA Bounded Replay:
 
 | Repository & Verified Commit | Key Paths / Modules | CED & Bounded Replay Status |
 | :--- | :--- | :--- |
-| **`deepseek-ai/DeepSeek-V4.1-Flash`** (`314113f8`) | `inference/model.py`, `config.json` | Complete reference implementation with three-mode CSA2, HSI 16K candidate pool, FP4 main KV, Single-Pass mHC, Engram, and DSpark; runs all 40 layers directly without prefill tail truncation |
-| **`deepseek-ai/DeepInfer`** (`main` @ `5393484725`) | `input_metadata/yoco.py`, `models/v4_modules/yoco.py`, `examples/yoco/` | Official production engine; enables CED truncation via `n_prefill_layer < num_hidden_layers`, supports both `mask` and `compact` modes, defaults to `KEEP_TOKENS = 140` (128 window + rollback margin), handles "compact then zigzag CP" redistribution for CP > 1, and includes L1/L2 equivalence checks |
-| **`vllm-project/vllm`** (`main` @ `267e91ff61`) | `vllm/models/deepseek_v41/decoder_replay_layers.py`, `nvidia/pipeline.py`, `transformers_utils/configs/deepseek_v41.py` | Native V4.1-Flash support; `DecoderReplayLayers` runs `write_batch_kv` on the full batch for Layer `20` global KV, then switches to a dedicated `ReplayBatch` (with standalone CUDA Graphs in `decoder_replay_cudagraph.py`) to run Decoder layers on the tail window only; `PipelineRelay` handles cross-PP-stage KV/TopK/candidate relays |
-| **`sgl-project/sglang`** (`main` @ `4a2dd7dff5`) | `srt/models/deepseek_v4_replay_tail.py`, `deepseek_common/decoder_swa_bounded_replay.py`, `srt/configs/deepseek_v41.py` | Native V4.1-Flash support; writes source-layer global KV via `bcg_deepseek_v4_write_tail_source_kv` inside chunkable prefill CUDA Graphs, switches to `late_layer_tail` row-bucketed graphs for the Decoder tail window, and syncs tail row counts across ranks under DP attention |
-| **`huggingface/transformers`** (`main` @ `70d0fc7446`) | `src/transformers/models/deepseek_v4/` | Mainline only contains `deepseek_v4` (`compress_ratios` accepts only `0/4/128`) and **has not yet merged native `deepseek_v41` / `DeepseekV41ForCausalLM` modeling code**; both vLLM and SGLang therefore bundle custom flattened `DeepseekV41Config` adapters |
+| **`deepseek-ai/DeepSeek-V4.1-Flash`** (`314113f8`) | `inference/model.py`, `config.json` | Complete reference implementation with three-mode CSA2, HSI 16K candidate pool, FP4 main KV, Single-Pass mHC, Engram, and DSpark. Runs all 40 layers directly without prefill tail truncation |
+| **`deepseek-ai/DeepInfer`** (`main` @ `5393484725`) | `input_metadata/yoco.py`, `models/v4_modules/yoco.py`, `examples/yoco/` | Official production engine. Enables CED truncation via `n_prefill_layer < num_hidden_layers`, supports `mask` and `compact` modes, defaults to `KEEP_TOKENS = 140` (128 window + rollback margin), handles "compact then zigzag CP" redistribution for CP > 1, and includes L1/L2 equivalence checks |
+| **`vllm-project/vllm`** (`main` @ `267e91ff61`) | `vllm/models/deepseek_v41/decoder_replay_layers.py`, `nvidia/pipeline.py`, `transformers_utils/configs/deepseek_v41.py` | Native V4.1-Flash support. `DecoderReplayLayers` runs `write_batch_kv` on the full batch for Layer `20` global KV, then switches to a dedicated `ReplayBatch` (with standalone CUDA Graphs in `decoder_replay_cudagraph.py`) for the tail window only. `PipelineRelay` handles cross-PP-stage KV/TopK/candidate relays |
+| **`sgl-project/sglang`** (`main` @ `4a2dd7dff5`) | `srt/models/deepseek_v4_replay_tail.py`, `deepseek_common/decoder_swa_bounded_replay.py`, `srt/configs/deepseek_v41.py` | Native V4.1-Flash support. Writes source-layer global KV via `bcg_deepseek_v4_write_tail_source_kv` inside chunkable prefill CUDA Graphs, switches to `late_layer_tail` row-bucketed graphs for the Decoder tail window, and syncs tail row counts across ranks under DP attention |
+| **`huggingface/transformers`** (`main` @ `70d0fc7446`) | `src/transformers/models/deepseek_v4/` | Mainline includes only `deepseek_v4` (`compress_ratios` accepts only `0/4/128`) and **has not yet merged native `deepseek_v41` / `DeepseekV41ForCausalLM` modeling code**. Both vLLM and SGLang therefore bundle custom flattened `DeepseekV41Config` adapters |
 
 ## 6. Comparison with Prior Cross-Layer KV and Encoder-Decoder Architectures
 
-The diagram and table below compare DeepSeek-V4.1-Flash CED side-by-side against standard Encoder-Decoder (T5/BART), PrefixLM, CLA (arXiv:2405.12981), and YOCO (arXiv:2405.05254):
+The diagram and table below compare DeepSeek-V4.1-Flash CED against standard Encoder-Decoder (T5/BART), PrefixLM, CLA (`arXiv:2405.12981`), and YOCO (`arXiv:2405.05254`):
 
 ![Architectural topology comparison of standard Encoder-Decoder, CLA, YOCO, and DeepSeek-V4.1-Flash CED](./assets/deepseek-v4-1-flash-ced-vs-prior-arch.svg)
 
@@ -200,22 +259,24 @@ The diagram and table below compare DeepSeek-V4.1-Flash CED side-by-side against
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Encoder / first-half mask | Bidirectional full attention | Bidirectional prefix, causal gen | Fully causal | Fully causal (RetNet / SWA) | Fully causal (SWA + CSA2 $m=2$) |
 | Multi-turn prefix cache reuse | Unsupported (append invalidates all) | Invalidated at turn boundary | Native support | Native support | Native support (w/ long-TTL 3FS SSD) |
-| Cross-layer KV sharing | Decoder cross-attn reads encoder top; self-attn per layer | Per layer | Local groups of 2–3 adjacent layers | All second-half layers share one global KV | Encoder: 6-layer groups (3 sources); Decoder: all 20 layers share L20 |
+| Cross-layer KV sharing | Decoder cross-attn reads encoder top, self-attn per layer | Per layer | Local groups of 2–3 adjacent layers | All second-half layers share one global KV | Encoder: 6-layer groups (3 sources), Decoder: all 20 layers share L20 |
 | Prefill early exit / skip | Encoder only (inputs skip decoder) | Must run all $L$ layers | Must run all $L$ layers (KV chain reaches top) | Strict early exit (no decoder local state) | Full Encoder + L20 global KV write + Decoder tail-128 replay |
 | Decoder local state depth | Per-layer causal self-attention | Per-layer causal self-attention | Per-layer Q, group-shared KV | No SWA / no local state in second half | Per-layer SWA ($n_{\mathrm{win}} = 128$), recovered via Bounded Replay |
 | Sparse retrieval & long context | Dense $\mathcal{O}(N^2)$ | Dense $\mathcal{O}(N^2)$ | Dense (saves memory, not prefill FLOPs) | Linear self-decoder + dense cross-attn | Enc CSA2 ($m=2$) + Dec CSA2 ($m=1$) + HSI 16K pool + FP4 main KV |
 
-The comparison pinpoints two concrete advances CED makes over YOCO. First, the Encoder is no longer restricted to $\mathcal{O}(1)$-state linear or pure sliding-window layers; adding sparse global CSA2 ($m=2$) and Engram strengthens long-range representations in the first half. Second, the Decoder preserves per-layer local SWA for deeper generative modeling, then uses SWA Bounded Replay to collapse Decoder prefill from the exact $2{,}560$-token horizon down to a constant $128$ tokens—reclaiming nearly half of prefill compute without noticeable quality loss.
+The comparison shows two concrete changes CED introduces over YOCO. First, the Encoder no longer restricts itself to $\mathcal{O}(1)$-state linear or pure sliding-window layers. Adding sparse global CSA2 ($m=2$) and Engram strengthens long-range representations in the first half. Second, the Decoder keeps per-layer local SWA for deeper generative modeling. SWA Bounded Replay cuts Decoder prefill from $2{,}560$ tokens to a constant $128$ tokens, reclaiming nearly half of prefill compute without noticeable quality loss.
 
 ## 7. Minimal Verifiable NumPy Reference Implementation and Numerical Invariants
 
-The standalone NumPy script below implements a miniature DeepSeek-V4.1-Flash CED (2-layer Causal Encoder: L0 pure SWA + L1 CSA2 `Full` $m=2$; 2-layer Decoder: L2 CSA2 `Full` $m=1$ with HSI block candidate pool + L3 CSA2 `Reindex`, local window $n_{\mathrm{win}} = 4$). It explicitly demonstrates CED prefill skipping, full-stack decoding, and multi-turn two-sided SWA Bounded Replay, verifying five numerical invariants:
+The standalone NumPy script below implements a miniature DeepSeek-V4.1-Flash CED with local window $n_{\mathrm{win}} = 4$. The 2-layer Causal Encoder pairs L0 pure SWA with L1 CSA2 `Full` ($m=2$). The 2-layer Decoder pairs L2 CSA2 `Full` ($m=1$, with an HSI block candidate pool) with L3 CSA2 `Reindex`.
 
-1. **Strict causal isolation**: Perturbing future tokens `[cut+1:]` produces exactly `0.0` change in prefix top Encoder hidden states $\mathbf{H}_{L/2}$, Layer `20` Decoder global KV, and Decoder outputs.
-2. **Exact equivalence between full-sequence forward and Prefill + incremental Decode**: Without replay truncation, prefill followed by token-by-token decode matches full-sequence forward within max absolute error $< 10^{-5}$.
-3. **Exact Decoder replay horizon**: Setting `dec_replay_window = n_dec * window_size` (the exact cross-layer SWA dependency bound) lets the Decoder skip early prefix tokens while matching full-sequence forward within $< 10^{-5}$ on the last prompt token and all subsequent decode steps.
-4. **Decoder SWA Bounded Replay properties**: Setting `dec_replay_window = window_size` runs the Decoder on only the trailing `window_size` tokens during prefill (skipping $75\%$ of prompt tokens), while the shared global KV written for all $N$ prompt tokens stays **bitwise identical** (`0.0` max diff) to full forward.
-5. **Multi-turn prefix reuse and Encoder SWA Bounded Replay**: Turn 2 hitting Turn 1's cached prefix matches a from-scratch bounded-replay run within $< 10^{-5}$ at the final token; simulating host DRAM Encoder SWA eviction triggers Encoder SWA Bounded Replay that restores SWA while leaving cached prefix global KV bitwise untouched.
+The script demonstrates CED prefill skipping, full-stack decoding, and multi-turn two-sided SWA Bounded Replay. It asserts five numerical invariants:
+
+1. Strict causal isolation: perturbing future tokens `[cut+1:]` yields exactly `0.0` change in prefix top Encoder hidden states $\mathbf{H}_{L/2}$, Layer `20` Decoder global KV, and Decoder outputs.
+2. Equivalence between full-sequence forward and Prefill plus incremental Decode: without replay truncation, prefill followed by token-by-token decode matches full forward within $< 10^{-5}$.
+3. Exact Decoder replay horizon: set `dec_replay_window = n_dec * window_size`, the exact cross-layer SWA dependency bound. The Decoder skips early prefix tokens yet matches full forward within $< 10^{-5}$ on the last prompt token and all decode steps.
+4. Decoder SWA Bounded Replay properties: set `dec_replay_window = window_size` so the Decoder runs only the trailing `window_size` tokens during prefill (skipping $75\%$ of prompt tokens). Shared global KV for all $N$ prompt tokens remains bitwise identical (`0.0` max diff) to full forward.
+5. Multi-turn prefix reuse and Encoder SWA Bounded Replay: Turn 2 hitting Turn 1's cached prefix matches a from-scratch bounded-replay run within $< 10^{-5}$ at the final token. Simulating host DRAM Encoder SWA eviction triggers Encoder SWA Bounded Replay that rebuilds SWA while leaving cached prefix global KV bitwise untouched.
 
 ```python title="deepseek_v41_ced_reference.py"
 from typing import List, Optional, Tuple
@@ -689,10 +750,10 @@ if __name__ == "__main__":
 ## References
 
 1. DeepSeek-AI. **[DeepSeek-V4.1-Flash: Pushing the Limits of KV Cache Compression](https://arxiv.org/abs/2609.19969)**. arXiv:2609.19969, 2026. — Introduces the CED (Causal Encoder-Decoder) architecture, three-mode CSA2 cross-layer reuse, HSI constant candidate pool, FP4 main KV cache, and two-sided SWA Bounded Replay, alongside pre-training and agentic evaluations.
-2. DeepSeek-AI. **[DeepSeek-V4.1-Flash](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash)** (`314113f8`) and **[DeepSeek-V4.1-Flash-1017](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017)** (`08c8657f`) HuggingFace Official Repositories. 2026. — Verified `config.json` (40 backbone layers + 3 DSpark layers, `kv_source_layer_ids`, `index_source_layer_ids`, `engram_layer_ids`) and official reference code `inference/model.py`.
+2. DeepSeek-AI. **[DeepSeek-V4.1-Flash](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash)** (`314113f8`) and **[DeepSeek-V4.1-Flash-1017](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017)** (`08c8657f`) HuggingFace Official Repositories. 2026. — Verified `config.json` (40 language layers + 3 DSpark layers, `kv_source_layer_ids`, `index_source_layer_ids`, `engram_layer_ids`) and official reference code `inference/model.py`.
 3. DeepSeek-AI. **[DeepInfer: High-performance, large-scale inference framework for DeepSeek models](https://github.com/deepseek-ai/DeepInfer)** (`main` @ `5393484725`, 2026-12-13) and **[Inference Deployment Q&A](https://github.com/deepseek-ai/DeepInfer/blob/5393484725695547dbe5e84f28688ea5b11ea762/doc/inference_deployment_qa.md)**. — Verified production EPD disaggregation settings, tiered 3FS SSD vs. host DRAM SWA storage, and `yoco.py` `mask`/`compact` truncation with `KEEP_TOKENS = 140`.
-4. DeepSeek-AI. **[DeepSeek-V4: Towards Highly Efficient Million-Token Context Intelligence](https://arxiv.org/abs/2606.19348)**. arXiv:2606.19348, 2026. — Prior-generation Shared K=V foundation, CSA/HCA hybrid attention, and Zero SWA Caching baseline (detailed in [DeepSeek-V4 Hybrid Attention Explained](#/post/deepseek-v4-csa-hca-hybrid-attention)).
-5. Yutao Sun, Li Dong, Yi Zhu, et al. **[You Only Cache Once: Decoder-Decoder Architectures for Language Models](https://arxiv.org/abs/2405.05254)**. NeurIPS 2024 (arXiv:2405.05254). — Proposes the early-exit prefill paradigm sharing a single global KV between Self-Decoder and Cross-Decoder, a direct precursor to CED.
+4. DeepSeek-AI. **[DeepSeek-V4: Towards Highly Efficient Million-Token Context Intelligence](https://arxiv.org/abs/2606.19348)**. arXiv:2606.19348, 2026. — Prior-generation Shared K=V base, CSA/HCA hybrid attention, and Zero SWA Caching baseline (detailed in [DeepSeek-V4 Hybrid Attention](/post/deepseek-v4-csa-hca-hybrid-attention)).
+5. Yutao Sun, Li Dong, Yi Zhu, et al. **[You Only Cache Once: Decoder-Decoder Architectures for Language Models](https://arxiv.org/abs/2405.05254)**. NeurIPS 2024 (arXiv:2405.05254). — Proposes the early-exit prefill design sharing a single global KV between Self-Decoder and Cross-Decoder, a direct precursor to CED.
 6. William Brandon, Mayank Mishra, Aniruddha Nrusimha, Rameswar Panda, Jonathan Ragan-Kelley. **[Reducing Transformer Key-Value Cache Size with Cross-Layer Attention](https://arxiv.org/abs/2405.12981)**. NeurIPS 2024 (arXiv:2405.12981). — Introduces Cross-Layer Attention (CLA) sharing KV within local groups of adjacent layers, illustrating why per-group KV chains cannot exit prefill early.
 7. Lida Chen, Dong Xu, Chenxin An, et al. **[PowerAttention: Exponentially Scaling of Receptive Fields for Effective Sparse Attention](https://arxiv.org/abs/2503.03588)**. arXiv:2503.03588, 2025. — Empirical basis showing stacked SWA effective receptive fields are much smaller than the theoretical upper bound, supporting SWA Bounded Replay's window truncation assumption.
 8. vLLM Contributors. **[DeepSeek-V4.1 Decoder Replay & Pipeline Support (`vllm-project/vllm`)](https://github.com/vllm-project/vllm/tree/267e91ff61835844f255723c0b0d01224fd941df/vllm/models/deepseek_v41)** (`main` @ `267e91ff61`, 2026-12-13). — Verified `DecoderReplayLayers` (`write_batch_kv` + standalone `ReplayBatch` graphs) and `PipelineRelay` cross-stage shared cache relaying.
