@@ -1,13 +1,13 @@
 ---
 name: syscraft-proofread-article
-description: 对 SysCraft 中 content/ 下的技术文章（中文源、配对 .en.md 及共享 SVG / Mermaid / 交互式 HTML 配图）执行入库前与修订后的深度校对与去套话润色，涵盖一手出处事实核验、数值/公式/因果逻辑复核、跨篇与图文一致性、工程实践边界审查及 humanizer-zh 去 AI 味润色。作为所有新文章入库（syscraft-add-article）与存量文章大改的必经门禁，当用户要求"校对文章"、"核对数据与出处"、"去套话润色"、"审稿"或准备入库新文章前使用。
+description: 对 SysCraft 中 content/ 下的技术文章（中文源、配对 .en.md 及共享 SVG / Mermaid / 交互式 HTML 配图）执行入库前与修订后的深度校对与 ASD-STE100 校准，涵盖一手出处事实核验、数值/公式/因果逻辑复核、跨篇与图文一致性、工程实践边界审查，以及基于 scripts/style-audit.mjs（0-100 AI 味评分、硬门槛与 --retention 事实留存校验）的量化去 AI 味重构。作为所有新文章入库（syscraft-add-article）与存量文章大改的必经门禁，当用户要求"校对文章"、"核对数据与出处"、"去套话润色"、"降 AI 味分"、"审稿"或准备入库新文章前使用。
 ---
 
 # SysCraft 技术文章深度校对与润色流程
 
-本技能面向 SysCraft 六大栏目的全部技术文章，用于在**新文章正式入库前**与**存量文章重大修订后**完成事实核验、逻辑审查、图文对齐与工程文风润色。
+本技能面向 SysCraft 六大栏目的全部技术文章，用于在**新文章正式入库前**与**存量文章重大修订后**完成事实核验、逻辑审查、图文对齐与基于 ASD-STE100 的量化文风校准。
 
-- **与 `syscraft-content-audit` 的分工**：[`syscraft-content-audit`](../syscraft-content-audit/SKILL.md) 负责 Frontmatter 语法、slug 唯一性、资产体积、死链、双语结构对齐与构建预算等**自动化体检**；本技能负责**技术事实准确性、因果逻辑、跨篇与配图语义一致性，以及中文/英文工程表达润色**。
+- **与 `syscraft-content-audit` 的分工**：[`syscraft-content-audit`](../syscraft-content-audit/SKILL.md) 负责全站 Frontmatter、slug 唯一性、资产体积、死链、双语结构对齐、AI 味硬门槛与构建预算的**自动化体检**；本技能负责**技术事实准确性、因果逻辑、跨篇与配图语义一致性，以及基于 `style:audit` 量化得分的 ASD-STE100 结构重构**。
 - **执行时机**：在 [`syscraft-add-article`](../syscraft-add-article/SKILL.md) 写完中文初稿与配图后、进入 [`syscraft-translate-article`](../syscraft-translate-article/SKILL.md) 翻译和最终构建前**必须执行本技能**；若对已有中英文双语文章执行校对，修订中文源与共享配图后须同步回写 `.en.md`。
 - **不可违背底线**：校对与润色只能基于核验过的一手材料或作者明确给出的实证经验进行修正，**严禁**凭记忆编造论文数据、PR/Commit 编号或基准结果，**严禁**弱化必要的适用条件，也**不要**在文章正文里保留「AI 检测评分 / 润色清单」等元信息。
 
@@ -80,9 +80,15 @@ description: 对 SysCraft 中 content/ 下的技术文章（中文源、配对 .
 
 ---
 
-## Step 5：ASD-STE100 结构重构与去 AI 味润色
+## Step 5：ASD-STE100 结构重构与量化校准
 
-在所有技术事实定稿后，通读中文全文、英文译文及共享配图，严格对照 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.1–6.3 节执行结构化重构与去套话润色。目标是写出平实、克制、信息密度高且低阅读阻力的工程文档，而非靠简单删词压出的电报体或行业研报腔：
+在所有技术事实定稿后，先运行一次单篇诊断摸底当前 AI 味综合分与四维子分（`Struct` / `Cliche` / `STE` / `T61`）：
+
+```bash
+npm run style:audit -- --file content/<pillar>/<slug>.md --verbose
+```
+
+再通读中文全文、英文译文及共享配图，严格对照 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.1–6.4 节执行结构化重构与去套话润色。目标是写出平实、克制、信息密度高且低阅读阻力的工程文档，而非靠简单删词压出的电报体或行业研报腔：
 
 1. **Frontmatter、开篇与小节标题反模板审查（中英双语）**：
    - 核查中文 `title` / `subtitle` / `summary` 与 H2/H3：剔除 `全解`、`全景`、`深度拆解`、`体系拆解`、`拆解`、`剖析`、`破解`、`遇上`、`谱系`、`一文读懂`、`彻底讲透`、`终极`、`演进与实践` 等套词，避免机械套用 `从……出发，拆解……`、`本文系统梳理/拆解……` 以及全篇同质化的冒号二段式；适当采用简洁直陈标题，保持单行 YAML 合法（无 `|` / `>` / `\"`）。
@@ -90,17 +96,17 @@ description: 对 SysCraft 中 content/ 下的技术文章（中文源、配对 .
    - **检查开篇多样性**：避免机械复刻「传统假设失效 → 本文按 A→B→C 展开 → `> [!NOTE] 与站内关联文章的分工`」三段套壳；直接用数据结构、具体报错、最小算例或约束条件引入问题。
 2. **ASD-STE100（Issue 9）句法与信息密度重构（核心必做）**：
    - **正文禁用分号（STE 8.1）**：除代码块与公式外，将所有用 `；` / `;` 串联多个事实、源码路径或三连排比的句子拆为独立的句号短句，或转入表格分列。
-   - **控制句长与一句一事（STE 4.1 / §5 / §6）**：英文操作步骤句 **≤ 20 词**、原理描述句 **≤ 25 词**；中文机制句目标 **25–45 字**，每句只交代一层因果或状态变化；减少括号夹注（目标 `< 10` 处/千字），过长括号说明拆成独立句。
+   - **控制句长与一句一事（STE 4.1 / §5 / §6）**：英文操作步骤句 **≤ 20 词**、原理描述句 **≤ 25 词**（全篇超 25 词句占比 `<= 20%`，目标 `< 10%`）；中文机制句目标 **25–45 字**，每句只交代一层因果或状态变化；减少括号夹注（目标 `< 10` 处/千字），过长括号说明拆成独立句。
    - **主动语态 + 动词替代名词化（STE 3.6 / 3.7）**：明确执行主体（网关、调度器、训练器、内核），把无主语的「在 X 下会出现 Y / 演进收敛到 Z」与 `进行 + 动词`、`实现…的优化/解耦`、`perform an analysis of` 改写为主谓宾直陈句。
    - **拆分长名词串与禁止同义词轮换（STE 1.3 / 1.11 / 2.1）**：英文避免 4+ 词连续名词堆叠，中文拆解多层「的」字长定语；同一技术实体全文固定唯一名称（如严格区分 `session`、`training row`、`leaf`），不随意换词。
    - **改句不换词与 Modality 保真（STE 9.1 / 9.3）**：重写失衡句式，不用模糊短语动词（`spin up`/`walk through`/`dive into`）或假口语替代重构；**绝不**为了缩短句子而删掉前提条件、硬件版本或不确定性限定（`may` 不可升级为绝对断言）。
 3. **压降清单腔、保量拆解超载子弹与删除空泛结语**：
-   - 核算**正文（剔除 `## 参考文献` / `## References`）**中「`**加粗短语**：长解释`」占全部列表项的比例，控制在 **`< 40%`**。将连续执行流程、公式推导与对比叙述改回自然段落。
+   - 核算**正文（剔除 `## 参考文献` / `## References`）**中「`**加粗短语**：长解释`」占全部列表项的比例，控制在 **`<= 40%`**（目标 `< 10%`）。将连续执行流程、公式推导与对比叙述改回自然段落。
    - **保量拆解超载综述子弹**：凡单条列表项塞入 300–500 字、多个 PR 号与多个分号（如多框架源码细节），保留全部技术事实与工程边界，拆改为 `####` 小节 + 短自然段逐句说清（PR/Commit 编号统一归入文末参考文献，正文仅在必须区分历史版本时点名）。
    - **删除无新事实的空泛结语**：删除小节末尾的加粗拔高总结句，删除复述前文或预测行业趋势的尾节（如「三条演进判断」「展望」「Architectural Takeaways」），文末仅保留可执行的工程检查项、阈值与开关决策边界。
 4. **清理宏观研报腔、隐喻过载与伪口语（中英双语）**：
    - 清理起跑过渡与假对比（`值得注意的是`、`换言之`、`本质上`、`核心在于`、`这正是`、`归根结底`、`总而言之`、`需要明确的是`、`不是 A，而是 B` 抬高式对比），删除感叹号（`！`）。
-   - 清理军事/金融/戏剧化隐喻、伪口语动词与研报旁白：`账本`、`防线`、`红线`、`陷阱`、`暗礁`、`组合拳`、`撑爆`、`买单`、`灾难`、`底噪`、`白白/平白`、`抢先`、`重灾区`、`一刀切`、`彻底`、`极具代表性`、`无缝`、`优雅`、`生产级`、`硬伤`、`标配`、`拉歪`、`击穿`、`撞墙`、`工程墙`、`收口`、`打底`、`飞轮`、`跷跷板`、`脏活`、`陪跑`、`吃掉`、`兜底`、`托底`、`催生`、`把「A」和「B」拆开`、`2026 年主流……收敛到`、`演进分三代`、`行业已统一`、`正成为主流`、`第一性原理`、`天花板`、`赋能`、`抓手`。
+   - 清理军事/金融/戏剧化隐喻、伪口语动词与研报旁白：`账本`、`防线`、`红线`、`陷阱`、`暗礁`、`组合拳`、`撑爆`、`买单`、`灾难`、`底噪`、`白白/平白`、`抢先`、`重灾区`、`一刀切`、`彻底`、`极具代表性`、`无缝`、`优雅`、`生产级`、`硬伤`、`标配`、`范式`、`拉歪`、`击穿`、`撞墙`、`工程墙`、`收口`、`打底`、`飞轮`、`跷跷板`、`脏活`、`陪跑`、`吃掉`、`兜底`、`托底`、`催生`、`把「A」和「B」拆开`、`2026 年主流……收敛到`、`演进分三代`、`行业已统一`、`正成为主流`、`第一性原理`、`天花板`、`赋能`、`抓手`。
    - 同步清理英文 AI 副词、连接废词与咨询腔：`cleanly`、`crucial`、`crucially`、`literally`、`fundamentally`、`simply`、`quietly`、`silently`、`transparently`、`naturally`、`canonical`、`guardrails`、`three-tier`、`always-on foundation`、`subtle ... catch`、`table stakes`、`takeaways`、`pitfalls`、`landscape`、`paradigm`、`backbone`、`ledger`、`spectrum`、`underscores`、`highlights`、`consequently`、`moreover`、`furthermore`、`closing the ... gap`、`next milestone`。
 5. **共享 SVG / Mermaid 文案同步去套话**：
    - 抽检本文全部 `./assets/*.svg` 与 Mermaid 块的 `<text>` / 标签与图注，清除 `REDLINE`、`GUARDRAIL`、`PRODUCTION GUARDRAILS`、`ALWAYS-ON`、`CO-DESIGN`、`ROI`、`SPECTRUM`、`LEDGER`、`PARADIGM`、`TAKEAWAYS` 以及中文 `范式`、`陷阱`、`账本`、`防线`、`红线`、`暗礁`、`兜底`、`标配`、`收口` 等宣传或隐喻标签，确保图内文字与正文同样克制且不溢框。
@@ -112,23 +118,26 @@ description: 对 SysCraft 中 content/ 下的技术文章（中文源、配对 .
 
 ---
 
-## Step 6：双语同步、静态门禁与视觉验收
+## Step 6：双语同步、硬门槛验收与视觉复核
 
 1. **英文配对版处理**：
    - **存量双语文章校对**：同步更新同目录 `content/<pillar>/<slug>.en.md`，保持 `##`/`###` 标题数与顺序、共享 `./assets/` 图片路径、代码块与 Mermaid 块数量 1:1 对齐，更新 `sourceUpdated` 与中文源 `updated` 一致；英文正文严格执行 ASD-STE100 结构纪律（描述句 ≤ 25 词、禁分号、主动语态、零咨询腔 AI 副词），零残留中文。
-   - **新文章首次入库**：先完成本技能 Step 1–5 定稿中文源与共享配图，再按 [`syscraft-translate-article`](../syscraft-translate-article/SKILL.md) 一次性生成配对 `.en.md`。
-2. **执行构建、内容体检与双语门禁**：
+   - **新文章首次入库**：先完成本技能 Step 1–5 并通过中文初稿单篇硬门槛，再按 [`syscraft-translate-article`](../syscraft-translate-article/SKILL.md) 一次性生成配对 `.en.md`。
+2. **执行单篇硬门槛、事实留存校验与全量门禁**：
    ```bash
-   npm run i18n:status -- --strict && npm run lint && npm run build
+   # 1. 复核单篇 AI 味量化分（须 <= 10.0，目标 <= 5.0）与事实留存（0 引用/URL/配图/链接/代码块/公式/不可变字段丢失）
+   npm run style:audit -- --strict --retention --file content/<pillar>/<slug>.md
+
+   # 2. 运行全站一键发布门禁（i18n:status --strict + content:audit + style:audit --strict + lint + build）
+   npm run check
    ```
-   - 同步运行 [`syscraft-content-audit`](../syscraft-content-audit/SKILL.md) Step 1B 的自动巡检，确认本次修订的中英文文章与配图做到零 `[STYLE-HINT]` 命中。
-   - 若新文章尚未补齐英文版但需先验证中文稿，可先执行 `npm run i18n:status -- --allow-missing && npm run lint && npm run build`，补齐 `.en.md` 后再通过 `--strict`。
+   - 若新文章尚未补齐英文版但需先验证中文稿，可先执行 `npm run i18n:status -- --allow-missing && npm run content:audit && npm run style:audit -- --strict --file content/<pillar>/<slug>.md && npm run lint && npm run build`，补齐 `.en.md` 后再通过完整 `npm run check`。
    - 核对首屏预算：`dist/assets/index-*.js` 保持 `gzip < 130 KB`、`dist/assets/index-*.css` 保持 `gzip < 10 KB`。
    - 核对 `git status -s`：严禁修改 `package-lock.json`，严禁提交 POSIX 符号链接或复制 `.en.svg`。
 3. **改动配图后的视觉抽检**：
-   - 若本次校对修改了 SVG、Mermaid 或交互式 HTML，启动本地 `vite preview` 在浏览器中核查中英文页面渲染：确认文字无裁切/越界、Mermaid 无语法报错、亮/暗模式与交互正常，验证后关闭预览服务。
+   - 若本次校对修改了 SVG、Mermaid 或交互式 HTML，启动本地 `vite preview` 在浏览器中核查中英文页面渲染（或对 SVG 做 XML 校验与无头浏览器光栅截图抽检）：确认文字无裁切/越界、Mermaid 无语法报错、亮/暗模式与交互正常，验证后关闭预览服务。
 4. **向用户简明汇报校对结论**：
    - 工程观点与边界修正（含同步更新的 SVG / Mermaid / HTML）
    - 校对发现并修复的事实、数据、逻辑、公式或引用问题清单
-   - ASD-STE100 重构与去 AI 味量化对比（加粗冒号占比、分号数、英文 `> 25 词` 占比、残留术语与配图标签清理）
-   - `i18n:status`、`lint`、`build` 及视觉抽检结果
+   - `style:audit` 前后量化对比（综合 AI 味分、四维子分、加粗冒号占比、分号数、英文 `> 25 词` 占比与 `--retention` 留存结果）
+   - `npm run check` 全量门禁及视觉抽检结果

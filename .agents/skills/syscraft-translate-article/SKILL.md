@@ -51,10 +51,10 @@ description: 将 SysCraft 中 content/ 下的中文技术文章翻译或同步�
 
 ```yaml
 ---
-title: "From Roofline to Fused Triton Kernels: GPU Memory Hierarchy and Kernel Optimization"
-subtitle: "Breaking down operator fusion, tiled computation, and coalesced memory access across HBM, L2, and SRAM"
+title: "GPU Memory Hierarchy and Triton Kernel Optimization from Roofline Bounds"
+subtitle: "Operator fusion, tiled computation, and coalesced memory access across HBM, L2, and SRAM"
 keywords: ["Triton", "CUDA", "Roofline", "Kernel Fusion"]
-summary: "Low-level LLM kernel optimization rarely starts with hand-written assembly; it starts with tracing data movement across HBM, L2 cache, shared memory, and registers. This note walks through operator fusion and Triton tiling from a Roofline perspective."
+summary: "Low-level LLM kernel optimization starts by measuring data movement across HBM, L2 cache, shared memory, and registers. This note derives Roofline bounds and applies them to operator fusion and Triton tiling."
 sourceUpdated: "2026-12-03"
 ---
 ```
@@ -65,11 +65,11 @@ sourceUpdated: "2026-12-03"
 
 ### 3.1 翻译质量、ASD-STE100 英语纪律与去 AI 腔准绳
 
-英文译文必须同时满足工程准确度与 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.2–6.3 节的 **ASD-STE100（Issue 9）STE-Flavored 约束**：
+英文译文必须同时满足工程准确度与 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.2–6.4 节的 **ASD-STE100（Issue 9）STE-Flavored 约束**（并由 `npm run style:audit -- --strict` 机检阻断）：
 
 1. **准确且一词一义（Accurate & One Term per Concept, STE 1.3/1.11）**：严格遵循 [`scripts/i18n-glossary.json`](../../../scripts/i18n-glossary.json) 术语映射；同一实体全文固定使用一个英文术语（例如严格区分 `session`、`training row`、`leaf`、`rollout`，不为求变化轮换同义词），不曲解公式、边界条件或不确定性限定（保留 `may`、`under condition X` 等 Modality）。
 2. **短句、主动语态与禁用分号（STE 3.6 / 3.7 / 4.1 / 8.1）**：
-   - 操作步骤句 **≤ 20 词**，原理描述句 **≤ 25 词**；单句只表达一个状态变化或一层因果。
+   - 操作步骤句 **≤ 20 词**，原理描述句 **≤ 25 词**（全篇超 25 词句占比须 `<= 20%`，建议 `< 10%`）；单句只表达一个状态变化或一层因果。
    - 正文（代码与公式外）**禁用分号 `;`**，将分号并列句拆成句号独立句。
    - 优先主动语态与显式主语（`The gateway matches...`），用直接动词替代名物化（`analyze` 而非 `perform an analysis of`），避免 4 词及以上连续名词堆叠（STE 2.1）。
 3. **零 AI 副词、零短语动词水词与零咨询腔（STE 9.3 & §6.2）**：
@@ -110,17 +110,17 @@ sourceUpdated: "2026-12-03"
 
 ---
 
-## Step 4：运行双语校验与构建门禁
+## Step 4：运行双语、ASD-STE100 与构建全量门禁
 
 翻译完成并保存 `content/<pillar>/<slug>.en.md` 后，按顺序执行以下验证：
 
-1. **运行双语严格校验**（核查配对无孤儿、`sourceUpdated` 时效性、未映射中文关键词、标题/图片/代码围栏 1:1 对齐及中文残留）：
+1. **运行单篇 ASD-STE100 与 AI 味硬门槛**（检查英文 `> 25` 词句占比 `<= 20%`、零分号、零 AI 副词/模板词、加粗冒号占比及引用 SVG 标签；若同步修订已有 `.en.md`，追加 `--retention` 核验引用/URL/公式零丢失）：
    ```bash
-   npm run i18n:status -- --strict
+   npm run style:audit -- --strict --file content/<pillar>/<slug>.en.md
    ```
-2. **运行静态检查与完整生产构建**（编译分语言虚拟清单/搜索索引、按篇英文分包、`dist/en/index.html`、`/rss-en.xml` 与含 `hreflang` 的 `sitemap.xml`）：
+2. **运行全量一键门禁**（依次通过 `i18n:status -- --strict`、`content:audit`、`style:audit -- --strict`、`lint` 与 `build`，编译分语言虚拟清单/搜索索引、按篇英文分包、`dist/en/index.html`、`/rss-en.xml` 与含 `hreflang` 的 `sitemap.xml`）：
    ```bash
-   npm run lint && npm run build
+   npm run check
    ```
 3. **核查首屏预算与仓库卫生**：
    - 确认 `dist/assets/index-*.js` 保持 `gzip < 130 KB`、`dist/assets/index-*.css` 保持 `gzip < 10 KB`。
@@ -135,4 +135,5 @@ sourceUpdated: "2026-12-03"
 以简洁清单汇总本次翻译/同步结果：
 - 新增或更新的配对文件路径（`content/<pillar>/<slug>.en.md`）与英文线上路由（`/en/post/<slug>` → `https://syscrafts.dev/en/post/<slug>`）
 - `sourceUpdated` 对齐日期与归一化后的英文 `keywords`（如有新增词条至 `scripts/i18n-glossary.json`，一并说明）
-- `npm run i18n:status -- --strict` 与 `npm run lint && npm run build` 校验结果及首屏主包体积状态
+- `style:audit --strict` 英文句长（`> 25w` 占比）、分号数与综合 AI 味分
+- `npm run check` 全量门禁结果与首屏主包体积状态

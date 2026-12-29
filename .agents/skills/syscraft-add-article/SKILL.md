@@ -109,33 +109,37 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
 
 ---
 
-## Step 5：执行深度校对与 ASD-STE100 去套话润色（入库必过门禁）
+## Step 5：执行深度校对与 ASD-STE100 硬门槛校准（入库必过门禁）
 
-中文初稿与配图完成后，**必须在进入英文翻译（`syscraft-translate-article`）与最终构建前**，完整执行 [`.agents/skills/syscraft-proofread-article/SKILL.md`](../syscraft-proofread-article/SKILL.md)（Step 1–5）：
+中文初稿与配图完成后，**必须在进入英文翻译（`syscraft-translate-article`）与最终构建前**，完整执行 [`.agents/skills/syscraft-proofread-article/SKILL.md`](../syscraft-proofread-article/SKILL.md)（Step 1–5）并运行单篇量化硬门槛校验：
 
 1. **一手出处与基准核验**：核对论文 arXiv 编号、最新正式题名、实验数字与测试条件、开源仓库 PR/Commit/参数及加速比基线，杜绝数字错位与张冠李戴。
 2. **逻辑、公式与工程边界审查**：复算数值算例与区间边界，检查标题/定义与正文自洽性，审视「必须/通常开启 X」类绝对论断的前置前提，避免与站内已有文章结论打架。
 3. **图文同步与互引检查**：正文修订观点或口径后同步更新共享 `./assets/*.svg`、Mermaid 与交互式 HTML；将悬空「图 N」引用改为明确章节号（如「见 3.2 节配图」），排查 Mermaid 特殊字符与裸 `<`。
-4. **ASD-STE100 结构重构与反 AI 模板腔润色**：遵循 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.1–6.3 节与 `syscraft-proofread-article` Step 5，拆清分号与超载子弹、压低正文加粗冒号列表（`< 40%`）、清除隐喻/伪口语/研报腔与空泛结语、同步清理共享 SVG 宣传标签，并完成脱敏终审。
+4. **ASD-STE100 结构重构与量化硬门槛**：遵循 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.1–6.4 节与 `syscraft-proofread-article` Step 5，完成后执行单篇硬门槛校验（支持尚未翻译的中文初稿，并自动扫描引用的 `./assets/*.svg`）：
+   ```bash
+   npm run style:audit -- --strict --file content/<pillar>/<slug>.md
+   ```
+   确认退出码为 `0`（综合 AI 味评分 `<= 10.0`、目标 `<= 5.0`，且无标题套词、加粗冒号超标、分号超标、超载子弹、§6.1 直译或 SVG 宣传标签违例）并完成脱敏终审。
 
 > 完成后如需补齐配对英文版，再调用 [`.agents/skills/syscraft-translate-article/SKILL.md`](../syscraft-translate-article/SKILL.md) 生成 `content/<pillar>/<slug>.en.md`（避免先译后改造成双语返工）。
 
 ---
 
-## Step 6：校验图片、Mermaid、交互演示并运行构建门禁
+## Step 6：校验图片、Mermaid、交互演示并运行全量门禁
 
 1. 核对本文引用的所有 `./assets/...` 本地图片与交互式 HTML 资产均真实存在：
    ```bash
    rg -o '\./assets/[^)"'"'"'\s]+' content/<pillar>/<slug>.md | sort -u
    ls -lh content/<pillar>/assets/
    ```
-2. 若正文包含 ```` ```mermaid ```` 代码块，确认语法无误（可运行 `syscraft-content-audit` 的静态巡检脚本），并在本地预览（`npm run dev` / `npm run preview`）或无头浏览器中验证亮/暗双模式下均无 Mermaid 语法报错、正常渲染为 SVG 且文字清晰无裁切。
-3. 若正文包含 ```` ```interactive ```` 交互式 HTML 实验台，先通过 `syscraft-content-audit` 静态巡检确认路径与体积无误，并在本地预览或无头浏览器中实测：亮/暗双主题实时同步、自动高度缩放（无双滚动条）、正文窄栏与全屏弹窗（`展开全屏`）布局完整、控件交互正常且控制台零报错。
-4. 运行双语校验、代码检查与完整静态构建（文章将在构建期完成 Markdown / KaTeX / 高亮预渲染，并自动写入 `rss.xml`、`rss-en.xml` 与 `sitemap.xml`）：
+2. 若正文包含 ```` ```mermaid ```` 代码块，确认语法无误（由 `npm run content:audit` 自动校验），并在本地预览（`npm run dev` / `npm run preview`）或无头浏览器中验证亮/暗双模式下均无 Mermaid 语法报错、正常渲染为 SVG 且文字清晰无裁切。
+3. 若正文包含 ```` ```interactive ```` 交互式 HTML 实验台，先通过 `npm run content:audit` 确认路径与体积无误，并在本地预览或无头浏览器中实测：亮/暗双主题实时同步、自动高度缩放（无双滚动条）、正文窄栏与全屏弹窗（`展开全屏`）布局完整、控件交互正常且控制台零报错。
+4. 运行全量一键门禁（依次执行 `i18n:status -- --strict`、`content:audit`、`style:audit -- --strict`、`lint` 与 `build`；构建期完成 Markdown / KaTeX / 高亮预渲染，并自动写入 `rss.xml`、`rss-en.xml` 与 `sitemap.xml`）：
    ```bash
-   npm run i18n:status -- --strict && npm run lint && npm run build
+   npm run check
    ```
-   （若本轮仅暂存中文源尚未补英文版，可先用 `npm run i18n:status -- --allow-missing && npm run lint && npm run build` 校验，补齐 `.en.md` 后再通过 `--strict`。）
+   （若本轮仅暂存中文源尚未补英文版，可先运行 `npm run i18n:status -- --allow-missing && npm run content:audit && npm run style:audit -- --strict --file content/<pillar>/<slug>.md && npm run lint && npm run build`，补齐 `.en.md` 后再跑完整 `npm run check`。）
 5. 确认首页主包 `dist/assets/index-*.js` 未出现异常膨胀（保持 `gzip < 130 KB`，`index-*.css` 保持 `gzip < 10 KB`），且 `git status -s` 中**没有**意外修改 `package-lock.json`。
 
 ---
@@ -146,5 +150,5 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
 - 新增文件路径与正式访问路由（`/post/<slug>` → `https://syscrafts.dev/post/<slug>`；如有英文版一并列出 `/en/post/<slug>`）
 - 归属栏目（`category`）与最终 `keywords`（注明复用了哪些已有词、新增了哪些词）
 - 归档的图片与交互式 HTML 路径及体积，以及 Mermaid / 交互演示渲染校验结果（如有）
-- `syscraft-proofread-article` 校对与去套话润色摘要（列出核验修正点与配图同步项）
-- `npm run i18n:status -- --strict && npm run lint && npm run build` 验证结果与主包体积状态
+- `syscraft-proofread-article` 校对与 `style:audit --strict` 量化得分摘要（列出核验修正点、综合 AI 味分、四维子分与配图同步项）
+- `npm run check` 全量门禁验证结果与主包体积状态
