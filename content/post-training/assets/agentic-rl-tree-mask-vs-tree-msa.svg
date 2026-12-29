@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" role="img" aria-labelledby="tm-title tm-desc" id="tree-mask-vs-msa-root">
-  <title id="tm-title">树状轨迹进入 RL 训练的两种计算范式：DFS 线性化去重 vs 前缀树共享打包注意力</title>
-  <desc id="tm-desc">对比同一棵分支/压缩轨迹树进入强化学习训练时的两种计算范式：顶部展示从 Root 经 PB_1 与共享祖先 A_1 分叉出 Branch A、Branch B 与 Branch C 的前缀树结构，以及下游需规避的三类多段 GRPO 梯度陷阱；左下 Camp 1 展示 DFS 按叶线性化为三条平铺训练行、通过跨叶 loss_mask 去重与会话权重 w_i=n_i/S_r 保持梯度无偏，代价为 O(K·L_p+ΣL_b) 前缀重算；右下 Camp 2 展示重路径优先单行打包、还原 position_ids、二维树因果注意力掩码与前缀梯度反向叠加，将前缀计算降至 O(L_p+ΣL_b) 并实现等价梯度下的 1.77×–8.3× 提速。</desc>
+  <title id="tm-title">树状轨迹进入 RL 训练的两种计算路线：DFS 线性化去重 vs 前缀树共享打包注意力</title>
+  <desc id="tm-desc">对比同一棵分支/压缩轨迹树进入强化学习训练时的两种计算路线：顶部展示从 Root 经 PB_1 与共享祖先 A_1 分叉出 Branch A、Branch B 与 Branch C 的前缀树结构，以及下游需规避的三类多段 GRPO 梯度偏差；左下 Camp 1 展示 DFS 按叶线性化为三条平铺训练行、通过跨叶 loss_mask 去重与会话权重 w_i=n_i/S_r 保持梯度无偏，代价为 O(K·L_p+ΣL_b) 前缀重算；右下 Camp 2 展示重路径优先单行打包、还原 position_ids、二维树因果注意力掩码与前缀梯度反向叠加，将前缀计算降至 O(L_p+ΣL_b) 并在等价梯度下提速 1.77×–8.3×。</desc>
   <defs>
     <style>
       #tree-mask-vs-msa-root {
@@ -33,8 +33,8 @@
   <rect x="24" y="12" width="912" height="46" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
   <rect x="36" y="20" width="174" height="16" rx="3" fill="none" stroke="#1f1e1c" stroke-width="0.9" stroke-opacity="0.32"/>
   <text x="123" y="31" fill="#4e4b45" font-size="7.8" class="mono" text-anchor="middle" letter-spacing="0.06em">AGENTIC RL · TREE TRAINING</text>
-  <text x="222" y="32" fill="#1f1e1c" font-size="13" font-weight="600">树状轨迹进入 RL 训练的两种计算范式：DFS 线性化去重 vs 前缀树共享打包注意力</text>
-  <text x="36" y="49" fill="#4e4b45" font-size="10">同一棵分支 / 压缩轨迹树进入训练器时，在「算子零侵入、按叶掩码去重」与「前缀单次前/反向、树因果打包注意力」之间的核心权衡。</text>
+  <text x="222" y="32" fill="#1f1e1c" font-size="13" font-weight="600">树状轨迹进入 RL 训练的两种计算路线：DFS 线性化去重 vs 前缀树共享打包注意力</text>
+  <text x="36" y="49" fill="#4e4b45" font-size="10">同一棵分支 / 压缩轨迹树进入训练器时，在「不改算子、按叶掩码去重」与「前缀单次前/反向、树因果打包注意力」之间的权衡。</text>
 
   <!-- ==================== TOP ZONE: INPUT TRAJECTORY TREE + GRPO HAZARDS ==================== -->
   <rect x="24" y="66" width="912" height="136" rx="8" fill="#f2efe7" fill-opacity="0.62" stroke="#d4cfc4" stroke-width="1"/>
@@ -45,14 +45,14 @@
   <!-- Tree inner card backdrop -->
   <rect x="36" y="93" width="584" height="100" rx="6" fill="#ffffff" stroke="#d4cfc4" stroke-width="1"/>
 
-  <!-- Right callout: 3 Multi-Segment GRPO Hazards -->
+  <!-- Right callout: 3 Multi-Segment GRPO Biases -->
   <rect x="630" y="93" width="294" height="100" rx="6" fill="#faf9f5"/>
   <rect x="630" y="93" width="294" height="100" rx="6" fill="#a64b2c" fill-opacity="0.055" stroke="#a64b2c" stroke-width="1" stroke-dasharray="4,3"/>
-  <text x="641" y="107" fill="#a64b2c" font-size="7.4" font-weight="600" class="mono" letter-spacing="0.06em">3 MULTI-SEGMENT GRPO HAZARDS PREVENTED</text>
-  <text x="641" y="122" fill="#1f1e1c" font-size="9.8" font-weight="600">两条路线下游均须规避的三类多段梯度陷阱</text>
+  <text x="641" y="107" fill="#a64b2c" font-size="7.4" font-weight="600" class="mono" letter-spacing="0.06em">3 MULTI-SEGMENT GRPO BIASES PREVENTED</text>
+  <text x="641" y="122" fill="#1f1e1c" font-size="9.8" font-weight="600">两条路线下游均须规避的三类多段梯度偏差</text>
   <text x="641" y="140" fill="#1f1e1c" font-size="9">① 祖先重复梯度 <tspan fill="#a64b2c" font-size="8.2" font-weight="600" class="mono">(c_t×)</tspan><tspan fill="#4e4b45">：共享 A_1 跨叶叠加</tspan></text>
-  <text x="641" y="159" fill="#1f1e1c" font-size="9">② 组内多票偏移 <tspan fill="#a64b2c" font-size="8.2" font-weight="600" class="mono">(Cov(K,R)&lt;0)</tspan><tspan fill="#4e4b45">：多段拉偏均值</tspan></text>
-  <text x="641" y="178" fill="#1f1e1c" font-size="9">③ 短尾段杠杆放大 <tspan fill="#a64b2c" font-size="8.2" font-weight="600" class="mono">(1/n_i)</tspan><tspan fill="#4e4b45">：短尾梯度暴涨</tspan></text>
+  <text x="641" y="159" fill="#1f1e1c" font-size="9">② 组内多票偏移 <tspan fill="#a64b2c" font-size="8.2" font-weight="600" class="mono">(Cov(K,R)&lt;0)</tspan><tspan fill="#4e4b45">：多段拉低均值</tspan></text>
+  <text x="641" y="178" fill="#1f1e1c" font-size="9">③ 短尾段权重放大 <tspan fill="#a64b2c" font-size="8.2" font-weight="600" class="mono">(1/n_i)</tspan><tspan fill="#4e4b45">：短尾梯度偏移</tspan></text>
 
   <!-- ==================== BOTTOM CAMP CONTAINERS ==================== -->
   <!-- Camp 1 Container: Terracotta Accent -->
@@ -117,7 +117,7 @@
     <!-- PB_1 (300t) -->
     <rect x="106" y="118" width="90" height="34" rx="5" fill="#f2efe7" stroke="#b8b2a6" stroke-width="1"/>
     <text x="151" y="132" fill="#1f1e1c" font-size="9" font-weight="600" class="mono" text-anchor="middle">PB_1 (300t)</text>
-    <text x="151" y="145" fill="#6b675e" font-size="8" text-anchor="middle">系统 / 初始提示</text>
+    <text x="151" y="145" fill="#6b675e" font-size="8" text-anchor="middle">系统 / 初始 prompt</text>
 
     <!-- A_1 (200t, 共享祖先) -->
     <rect x="216" y="117" width="112" height="36" rx="5" fill="#faf9f5"/>
@@ -220,7 +220,7 @@
     <rect x="252" y="444" width="210" height="46" rx="5" fill="#ffffff" stroke="#d9c4bc" stroke-width="1"/>
     <text x="261" y="456" fill="#a64b2c" font-size="7.2" font-weight="600" class="mono" letter-spacing="0.06em">SESSION-LEVEL GRPO</text>
     <text x="261" y="471" fill="#1f1e1c" font-size="9.4" font-weight="600">同 rollout_id 组内 1 票</text>
-    <text x="261" y="483.5" fill="#6b675e" font-size="8.1">广播优势 A_r + w_i 或 token-mean 归一</text>
+    <text x="261" y="483.5" fill="#6b675e" font-size="8.1">广播 A_r，按 w_i 或 token-mean 归一</text>
 
     <!-- Camp 1 Cost Strip -->
     <rect x="34" y="498" width="428" height="44" rx="5" fill="#faf9f5"/>
@@ -387,7 +387,7 @@
     <text x="508" y="536.5" fill="#4e4b45" font-size="8.2">需树因果 Attention 内核（FA3 / Flex / MSA2）与树感知 CP 扫描负载均衡</text>
   </g>
 
-  <!-- ==================== BOTTOM HAIRLINE TAKEAWAY BAR ==================== -->
+  <!-- ==================== BOTTOM SUMMARY BAR ==================== -->
   <rect x="24" y="560" width="912" height="30" rx="6" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
-  <text x="480" y="578.5" fill="#1f1e1c" font-size="10" font-weight="500" text-anchor="middle">工程取舍：Camp 1 算子零侵入、跨框架落地快且保证梯度无偏；长前缀高分叉下重算开销主导时，切入 Camp 2 换取前缀共享吞吐收益。</text>
+  <text x="480" y="578.5" fill="#1f1e1c" font-size="10" font-weight="500" text-anchor="middle">工程取舍：Camp 1 不改算子且梯度无偏。长前缀高分叉导致重算开销占主导时，再切入 Camp 2 共享前缀计算。</text>
 </svg>
