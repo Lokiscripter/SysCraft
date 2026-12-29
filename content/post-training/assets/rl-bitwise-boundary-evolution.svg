@@ -103,9 +103,9 @@
   <text x="88" y="85" fill="#2b4c7e" font-size="7" text-anchor="middle" letter-spacing="0.08em"
         font-family="'Geist Mono', ui-monospace, monospace">KERNEL</text>
   <text x="246" y="102" fill="#1f1e1c" font-size="13" font-weight="600" text-anchor="middle"
-        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">浮点归约序与 Batch 形状漂移</text>
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">浮点归约序与 batch shape 漂移</text>
   <text x="246" y="124" fill="#4e4b45" font-size="12" text-anchor="middle"
-        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">固定 GEMM 分块、RMSNorm 与 TP 归约树，消除批大小依赖</text>
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">固定 GEMM 分块、RMSNorm 与 TP 归约树，消除 batch size 依赖</text>
   <text x="246" y="142" fill="#6b675e" font-size="9" text-anchor="middle"
         font-family="'Geist Mono', ui-monospace, monospace">split-k=1 · fixed Split-KV · batch invariance</text>
 
@@ -183,8 +183,8 @@
         font-family="'Geist Mono', ui-monospace, monospace">LAYER 1 · SYSTEM</text>
   <text x="232" y="464" fill="#1f1e1c" font-size="13" font-weight="600" text-anchor="middle"
         font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">低开销底层一致层（保推理优先）</text>
-  <text x="232" y="488" fill="#4e4b45" font-size="12" text-anchor="middle"
-        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">批不变算子 + 端到端低精度 QAT + 按需 R3 路由回放</text>
+  <text x="232" y="488" fill="#4e4b45" font-size="11.5" text-anchor="middle"
+        font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">Batch Invariance 算子 + 端到端低精度 QAT + 按需 R3 路由回放</text>
   <text x="232" y="510" fill="#4e4b45" font-size="12" text-anchor="middle"
         font-family="'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif">吞吐代价控制在 5% 以内，消除同权重数值噪声</text>
   <text x="232" y="530" fill="#6b675e" font-size="9" text-anchor="middle"

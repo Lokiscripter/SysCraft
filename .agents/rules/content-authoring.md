@@ -319,10 +319,12 @@ rg "^keywords:" content/
 在中文技术正文与 Frontmatter（`title` / `subtitle` / `summary`）中，行业内一线工程师日常直接以英文称呼的 LLM / Systems / Infra 专有名词与固定短语，应保留其自然英文形式，避免生硬的逐字直译：
 
 - **Token 与分词操作**：使用 `token` / `token ID` / `token 级`、`tokenize` / `detokenize` / `retokenize` / `tokenization`（避免 `词元`、`令牌`、`词元 ID`、`词元级`、`词元化`、`反分词`、`重分词`、`重词元化`）。
-- **RL 策略与概率输出**：使用 `on-policy` / `off-policy`（工程语境避免 `同策略`、`在策略`、`离策略`；注意勿误改「不同策略」「在策略梯度中」等正常中文短语）；直接指代张量输出或接口字段时使用 `logit` / `logprob` / `log_prob`（避免 `对数几率`、`候选对数概率`）；涉及异步滞后指标与漂移专名时使用 `staleness`（避免 `陈旧度`）、`Mean-Score Drift`（避免 `均值分数漂移`）；`prompt` / `rollout` 在工程师自然使用英文的语境中优先保留英文。
+- **RL 领域核心概念与专有术语**：
+  - 严格区分 `reward` 与 `return`，**严禁将 `reward` 译为「回报」**（RL 理论中 `return` 才对应折扣/累积回报 $G_t = \sum_{k=t}^T \gamma^{k-t} r_k$，`reward` 是单步或终局奖励信号）；工程语境中优先使用 `reward`、`Outcome Reward`、`Reward Model`、`group reward`、`length reward`、`reward 骤降`，仅在指代轨迹累积回报 $G_t$ 时明确写 `return` / `累积 return`。
+  - 高频 RL 专有词沿用英文原词：`baseline`、`advantage`、`surrogate loss`、`stop-gradient`、`prompt` / `response`、`actor` / `critic`、`rollout`、`on-policy` / `off-policy`、`staleness`、`clip` / `clipping`、`logits` / `logprob` / `log_prob`、`mini-batch` / `epoch`、`Importance Ratio`、`Log-Derivative Trick`、`Mean-Score Drift`（避免反复直译为 `基线`、`优势`、`正/负优势`、`全零优势`、`代理损失`、`停止梯度`、`提示词`、`同策略/在策略/离策略`、`陈旧度`、`对数几率`、`候选对数概率`、`均值分数漂移`）；首现如需交代中文含义，仅括号标注一次（如 `baseline（基线）`、`advantage（优势函数）`），后文统一用英文原词。注意勿误改「不同策略」「在策略梯度中」等正常中文短语。
 - **批处理与推理系统机制**：使用 `Batch Invariance` / `batch-invariant`、`batch size` / `batch shape`（避免 `批不变性`、`批不变`、`批无关`、`批大小`、`批形状`、`批次大小`）；使用 `Continuous Batching`、`Chunked Prefill`、`Paged KV Cache` / `PagedAttention`、`KV Cache`（避免 `连续批处理`、`分块预填充`、`分页 KV 缓存`、`键值缓存`）。
 - **采样与常规超参**：使用 `top-p` / `top-k`（优先 `top-p` / `top-p 采样`，避免 `核采样`）、`dropout`（避免 `随机失活`）、`seed` / `RNG seed`（避免生硬的 `RNG 种子`）。
-- **保持自然平衡（禁止夹生中英混排）**：成熟通行的中文系统术语应自然保留（如 `权重`、`梯度`、`显存`、`算子`、`路由`、`截断`、`采样`、`掩码`、`吞吐`、`时延`、`归一化`、`激活函数`、`量化`、`重计算`、`微调`、`预训练`、`后训练`、`推理`、`负载均衡`、`集合通信`、`张量并行`、`流水线并行`、`专家并行`、`上下文并行`、`序列并行`、`训推一致`、`注意力`、`残差`、`词表`、`优势`、`奖励`、`前缀缓存`、`微批` 等）；本规则仅消除生硬直译，不刻意制造夹生 Chinglish。
+- **保持自然平衡（禁止夹生中英混排）**：一线工程师日常用中文表达的成熟主干术语应自然保留（如 `策略梯度`、`策略更新`、`重要性采样`、`方差`、`无偏`、`期望`、`概率`、`分布`、`轨迹`、`思维链`、`熵坍缩`、`裁剪`（可与 `clip` 按语境自然混用）、`权重`、`梯度`、`显存`、`算子`、`路由`、`截断`、`采样`、`掩码`、`吞吐`、`时延`、`归一化`、`激活函数`、`量化`、`重计算`、`微调`、`预训练`、`后训练`、`推理`、`负载均衡`、`集合通信`、`张量并行`、`流水线并行`、`专家并行`、`上下文并行`、`序列并行`、`训推一致`、`注意力`、`残差`、`词表`、`前缀缓存`、`微批` 等）；本规则仅消除生硬直译与语义混淆，不刻意制造夹生 Chinglish。
 - **格式与边界约束**：保持中英文之间规范留白（如 `单个 token 的`、`在 off-policy 场景下`），替换时同步消除冗余括号复读（如 `批不变性（Batch Invariance）` → `Batch Invariance`）；不得为迎合替换而破坏 Frontmatter `keywords` 与 [`scripts/i18n-glossary.json`](../../scripts/i18n-glossary.json) 的词表一致性，也不得改动代码块、LaTeX 公式及 `## 参考文献` 中的原始文献题名。
 
 ### 6.2 反 AI 套话与反二代技术博客模板腔规范
