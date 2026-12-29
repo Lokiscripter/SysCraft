@@ -62,13 +62,13 @@ description: 在 SysCraft 中新增、整理、迁移、编辑或翻译 content/
 
 ```yaml
 ---
-title: "从 Roofline 到 Triton 融合算子：理解 GPU 访存层次与 Kernel 优化"
-subtitle: "从 HBM / L2 / Shared Memory 带宽壁垒出发，拆解算子融合、分块计算与内存合并访问"
+title: "GPU 访存层次与 Triton 融合算子优化：基于 Roofline 的带宽建模"
+subtitle: "HBM、L2 与 Shared Memory 带宽限制下的算子融合、分块计算与合并访存"
 date: "2026-12-03"
 updated: "2026-12-03"
 category: "hardware-kernel"
 keywords: ["Triton", "CUDA", "Roofline", "Kernel 融合"]
-summary: "大模型底层算子调优的核心往往不是手写汇编，而是看清数据在 HBM、L2 Cache、Shared Memory 与寄存器之间的搬运路径。本文从 Roofline 模型出发，梳理算子融合与 Triton 分块调优的基本思路。"
+summary: "大模型底层算子调优从测量 HBM、L2 Cache、Shared Memory 与寄存器之间的数据搬运开始。下文基于 Roofline 模型推导算子融合与 Triton 分块调优的收益边界。"
 featured: false
 ---
 ```
@@ -200,13 +200,7 @@ rg "^keywords:" content/
 
 ### 4.5 交互式 HTML 演示（```` ```interactive ````）
 
-针对需要动态演示状态演进与参数联动的系统机制，本站原生支持 ```` ```interactive ```` 代码块，与静态 SVG、Mermaid 共同构成三层视觉分工：
-
-- **静态 SVG（`./assets/*.svg`）**：复杂多泳道拓扑、硬件 Roofline / 显存排布、高密度架构对照图。
-- **Mermaid（```` ```mermaid ````）**：组件 UML 类图、调用时序图、简洁状态机与决策流程图。
-- **交互式 HTML 实验台（```` ```interactive ```` + `./assets/<slug>-lab.html`）**：需要单步播放、状态演进、多场景切换、参数滑块或节点双向联动的动态算法/系统机制演示（如前缀树建树、调度状态机、权重公式推演）。
-
-**Markdown 语法与内置能力**：
+针对需要单步播放、状态演进、参数滑块或节点联动的动态机制演示，正文使用标准 ```` ```interactive ```` 围栏引用 `content/<pillar>/assets/<topic>-lab.html`（英文配对版引用同一路径，仅翻译 `title="..."`）：
 
 ````markdown
 ```interactive title="演示图注标题" height="720"
@@ -214,44 +208,8 @@ rg "^keywords:" content/
 ```
 ````
 
-- 围栏属性支持 `title="..."`（或单引号，渲染于顶部工具栏与底部 `<figcaption>`）及可选 `height="720"`（初始展示高度，默认 `680`，钳位在 `320–1400` 像素）；代码块正文取首个非空有效路径行（自动忽略 `%%` 注释行）。英文配对版 `<slug>.en.md` 引用**完全相同**的 `./assets/<topic>-lab.html`，仅翻译 `title="..."`。
-- 阅读器按需通过 Vite 非 eager 懒加载分包引入交互式 HTML（对首页与不含交互演示的文章**零体积开销**，且原生兼容 `vite dev`、`vite build` 与 `VITE_SINGLEFILE=1` 单文件构建），并在 `sandbox="allow-scripts" loading="lazy"` 的 `srcdoc` `<iframe>` 内隔离运行，同时自动提供「展开全屏」（`94vw × 90vh` 模态弹窗）、「新窗口打开」与「重置」操作。
-
-**资产规范与运行时协议**：
-
-1. **归档、命名与体积**：存放于对应栏目 `content/<pillar>/assets/`，文件名使用 ASCII 小写短横线且以 `.html` 结尾（推荐 `<topic>-lab.html`）。单文件体积目标 `< 120 KB`，超过 `200 KB` 巡检警告，超过 `400 KB` 阻断提交。
-2. **完全自包含（零外部强依赖）**：使用纯原生 HTML / CSS / SVG / JS 编写，**禁止**引入外部 CDN 脚本或远程字体强依赖（统一使用本地/系统字体栈），确保离线阅读与单文件构建均可稳定运行。
-3. **双主题同步协议（`syscraft-theme`）**：样式同时支持 `:root`（Warm Alabaster 浅色主题）与 `html[data-theme="dark"]`（Warm Charcoal 暗色主题）；站点挂载时会注入初始 `data-theme`，并在切换主题时向 iframe 发送 `{ type: 'syscraft-theme', theme: 'light' | 'dark' }` 消息：
-   ```js
-   window.addEventListener('message', (e) => {
-     if (e.data && e.data.type === 'syscraft-theme' && (e.data.theme === 'dark' || e.data.theme === 'light')) {
-       document.documentElement.setAttribute('data-theme', e.data.theme);
-     }
-   });
-   ```
-4. **双语同步协议（`syscraft-lang`）**：与 `syscraft-theme` 对称，站点挂载时会在 `<html>` 注入初始 `data-lang="zh|en"`，并在切换语言时向 iframe 发送 `{ type: 'syscraft-lang', lang: 'zh' | 'en' }`（同时桥接脚本更新 `document.documentElement.setAttribute('data-lang', lang)` 并派发 `CustomEvent('syscraft-lang', { detail: { lang } })`）。实验台应据此实时切换界面文案、场景名、节点标签与检视面板，**保持当前播放状态、选中节点与主题不变**，并在语言切换重渲染后调用 `reportHeight()` 同步高度：
-   ```js
-   const applyLang = (lang) => {
-     if (lang !== 'zh' && lang !== 'en') return;
-     document.documentElement.setAttribute('data-lang', lang);
-     document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
-     renderAll();
-     reportHeight();
-   };
-   window.addEventListener('message', (e) => {
-     if (e.data && e.data.type === 'syscraft-lang') applyLang(e.data.lang);
-   });
-   window.addEventListener('syscraft-lang', (e) => applyLang(e.detail?.lang));
-   ```
-5. **自适应高度协议（`syscraft-resize`）**：挂载时站点会注入 `window.__SYSCRAFT_FRAME_ID__`，实验台应通过 `ResizeObserver` 监听内容高度变化并向父页面上报 `{ type: 'syscraft-resize', id: window.__SYSCRAFT_FRAME_ID__, height }`，消除双滚动条并触发阅读器自动重算右侧 TOC 锚点：
-   ```js
-   const reportHeight = () => {
-     const h = Math.ceil(document.documentElement.scrollHeight);
-     window.parent?.postMessage({ type: 'syscraft-resize', id: window.__SYSCRAFT_FRAME_ID__ || '', height: h }, '*');
-   };
-   ```
-6. **双宽度响应式布局**：布局须同时适配**正文内联窄栏**（约 `700px`，窄屏自动将画布与检视面板纵向堆叠）与**全屏展开弹窗**（`94vw`，最大 `1480px`，宽屏展开为多列工作区），且在中/英文模式下均无文本溢出或 SVG 标签裁切。
-7. **脱敏与公开边界检查**：交互式 HTML 属于公开构建产物，入库前务必排查并清除任何内部项目名称、私有仓库路径或敏感配置/标识符，仅保留公开通用的系统与算法术语。
+- **核心约束**：纯原生 HTML / CSS / SVG / JS 单文件，零外部 CDN 脚本或字体强依赖；体积目标 `< 120 KB`（`> 200 KB` 警告，`> 400 KB` 阻断）；须实现 `syscraft-theme`（亮/暗双主题）、`syscraft-lang`（中/英实时同步且保持播放状态）与 `syscraft-resize`（`ResizeObserver` 高度上报）三协议，同时适配正文窄栏（`~700px`）与全屏弹窗（`94vw`），并完成公开脱敏。
+- **完整协议代码模板与视觉验收步骤**：见 [`syscraft-visual-asset`](../skills/syscraft-visual-asset/SKILL.md) 及其随附参考 [`references/interactive-html-protocol.md`](../skills/syscraft-visual-asset/references/interactive-html-protocol.md)。
 
 ### 4.6 架构与流程必配图规则（强制覆盖要求）
 
@@ -310,7 +268,7 @@ rg "^keywords:" content/
 
 - **工程导向，直奔因果**：讲清楚系统权衡、瓶颈量化与可复用的定位/调优思路，不只是罗列 API。
 - **平实克制**：避免浮夸营销措辞（如「第一性原理」「彻底讲透」「天花板」「吊打」「降维打击」等），用数据和机制说话。
-- **入库前深度校对与去套话门禁（必过）**：所有新增文章在进入英文翻译与最终发布前，以及存量文章大改后，**必须**执行 [`.agents/skills/syscraft-proofread-article/SKILL.md`](../skills/syscraft-proofread-article/SKILL.md)，完成一手出处事实核验、公式/逻辑与工程边界审查、共享配图同步，以及按第 6.1–6.3 节（专有名词自然化 + 反 AI 模板腔 + ASD-STE100 结构化描述）完成双语润色。
+- **入库前深度审校与硬门槛（必过）**：所有新增文章在进入英文翻译与最终发布前，以及存量文章大改后，**必须**执行 [`.agents/skills/syscraft-review-article/SKILL.md`](../skills/syscraft-review-article/SKILL.md)，完成一手出处事实核验、公式/逻辑与工程边界审查、共享配图同步，以及按第 6.1–6.4 节完成 ASD-STE100 重构与 `npm run style:audit -- --strict` 量化验收。
 - **公开仓库脱敏底线**：本仓库为 GitHub Public 仓库，入库前务必排查 Markdown 正文、代码注释、SVG 与交互式 HTML，确保不含内部项目代号、私有仓库路径、内网地址、密钥/Token 或未公开实验数据。
 - **读者视角**：`content/` 下只放面向读者的技术内容，不要把仓库开发手册、设计规范或 Agent 提示词写成文章放进 `content/`。
 
