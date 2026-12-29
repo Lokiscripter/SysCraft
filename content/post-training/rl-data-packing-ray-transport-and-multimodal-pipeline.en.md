@@ -1,126 +1,134 @@
 ---
 title: "RL Training Data Planes and Multimodal Pipelines"
-subtitle: "Five variable-length packing layouts, Karmarkar-Karp DP sync, decoupled TransferQueue transport, and image, audio, and video RL data planes"
+subtitle: "Five variable-length packing formats, Karmarkar-Karp DP sync, decoupled TransferQueue transport, and multimodal RL data pipelines"
 keywords: ["Sequence Packing", "NestedTensor", "TransferQueue", "Ray", "Multimodal RL"]
-summary: "Long-tail rollouts and multimodal inputs shift the post-training bottleneck from GPU compute to the data plane. Using main-branch code from verl, NeMo-RL, ROLL, AReaL, Miles, OpenRLHF, and VeOmni, this note compares five tensor packing layouts, DP-synchronized dynamic batching, decoupled Ray transport planes, and payload compression for image, audio, and video RL."
-sourceUpdated: "2026-12-25"
+summary: "Long-tail rollouts and multimodal inputs shift the post-training bottleneck from GPU compute to the data plane. Based on main-branch code from verl, NeMo-RL, ROLL, AReaL, Miles, OpenRLHF, and VeOmni, this article compares five packing formats and DP-synchronized dynamic batching. It also covers decoupled Ray transport and payload compression for image, audio, and video RL."
+sourceUpdated: "2026-12-29"
 ---
 
-In short, single-turn text RLHF, the training data plane rarely shows up on a profiler: 512 prompts of similar length padded into a 2D `[B, S]` tensor and broadcast through a Ray Driver total a few tens of MiB—negligible next to forward and backward compute.
+In short, single-turn text RLHF, the training data plane rarely limits throughput. A trainer pads 512 short prompts into a 2D `[B, S]` tensor and broadcasts it through a Ray Driver. The transfer totals a few tens of MiB and finishes far faster than forward and backward compute.
 
-Once post-training moves to long chain-of-thought reasoning (RLVR), multi-turn Agentic RL, and multimodal (image, audio, video) workloads, three assumptions behind that data plane break simultaneously:
+Long chain-of-thought reasoning (RLVR), multi-turn Agentic RL, and multimodal (image, audio, video) training break three assumptions behind that layout.
 
-1. **Heavy-tailed sequence lengths**: A single batch mixes 256-token short answers with 32K-token reasoning traces, leaving 60%–90%+ of HBM, FLOPs, and serialization bandwidth spent on padding tokens in a 2D padded tensor.
-2. **Single-controller Ray transport bottlenecks**: Classic single-controller pipelines route full `DataProto` payloads through a single Ray Driver for `concat`, `repeat`, and `chunk` before writing to Plasma `/dev/shm`, saturating Driver RAM, Python `pickle` CPU, and the head-node NIC.
-3. **Multimodal payloads multiplied by GRPO group size**: Decoded float tensors for a high-resolution image or a 64-frame video are hundreds to thousands of times larger than text tokens. Multiplied by a GRPO group size of $G = 8\text{–}16$, a single global batch inflates into hundreds of GiB or even TiB, exhausting host RAM and `/dev/shm`.
+First, sequence lengths become heavy-tailed. One batch mixes 256-token answers with 32K-token trajectories. A 2D padded matrix wastes 60% to 90%+ of HBM, FLOPs, and serialization bandwidth on padding tokens.
 
-This guide walks through four layers—tensor packing representations, cross-DP dynamic micro-batching, Ray rollout-to-train transport, and multimodal RL data-plane architecture—verified against open-source `main` branches as of December 2026.
+Second, a single-controller Ray driver becomes a bottleneck. Legacy pipelines send full `DataProto` payloads to one Ray Driver for `concat`, `repeat`, and `chunk` before writing to Plasma `/dev/shm`. As clusters grow, Driver RAM, Python `pickle` CPU, and the head-node NIC saturate quickly.
 
-> [!NOTE] Scope Boundaries with Companion Guides
-> - [LogP Memory Optimization under Context Parallelism and Sequence Packing](/post/verl-cp-packing-logp-memory-opt): focuses on computing `log_probs` locally after the LM head before gathering scalars across CP, plus causal shift alignment; this article focuses on how data is packed, binned, and transported before entering the model.
-> - [Async RL System Architecture Evolution: verl, AReaL, ROLL, NeMo-RL, and Miles](/post/async-rl-architecture-evolution-verl-areal-roll-nemo-miles): covers asynchronous control loops, partial rollout, and staleness samplers; this article focuses on the data plane carrying variable-length tensors and multimodal payloads.
-> - [Trajectory Compaction and Branching in Agentic RL](/post/agentic-rl-trajectory-compaction-branching) and [Harbor, Harbor Hub, and the Agentic RL Ecosystem](/post/harbor-agentic-rl-harness-ecosystem): cover TITO gateways and prefix-tree training; Section 1.2 briefly contrasts flat 1D packing against prefix-shared tree packing.
-> - [Megatron-LM Loss Scaling Evolution and Parallel Equivalence](/post/megatron-loss-scaling-evolution-and-parallel-equivalence) and [PyTorch H2D/D2H Async Transfer and CPU Offload](/post/pytorch-async-transfer-cpu-offload-pipeline): correspond to variable-microbatch gradient normalization in Section 2.3 and pinned-memory DMA / offload boundaries in Section 3.2.
+Third, multimodal payloads multiply by the GRPO group size. Decoded float tensors for one high-resolution image or 64-frame video are hundreds to thousands of times larger than text tokens. Multiplied by $G = 8\text{–}16$, a single global batch reaches hundreds of GiB or several TiB and exhausts host RAM and `/dev/shm`.
+
+This article covers four layers in order: tensor packing formats, cross-DP dynamic micro-batching, Ray rollout-to-train transport, and multimodal RL data planes. All framework mechanics and parameters are verified against open-source `main` branches as of December 2026.
+
+> [!NOTE] Scope Boundaries Across Related Articles
+> - [LogP Memory Optimization under Context Parallelism and Sequence Packing](/post/verl-cp-packing-logp-memory-opt) covers local `log_probs` calculation after the LM head, scalar gathering across CP, and causal shift alignment. This article covers packing, binning, and transport before data enters the model.
+> - [Async RL System Architecture Evolution: verl, AReaL, ROLL, NeMo-RL, and Miles](/post/async-rl-architecture-evolution-verl-areal-roll-nemo-miles) covers async control loops, partial rollout, and staleness samplers. This article covers the data plane that moves variable-length tensors and multimodal payloads.
+> - [Trajectory Compaction and Branching in Agentic RL](/post/agentic-rl-trajectory-compaction-branching) and [Harbor, Harbor Hub, and the Agentic RL Ecosystem](/post/harbor-agentic-rl-harness-ecosystem) cover TITO gateways and prefix-tree training. Section 1.2 contrasts flat 1D packing against prefix-shared tree packing.
+> - [Megatron-LM Loss Scaling Evolution and Parallel Equivalence](/post/megatron-loss-scaling-evolution-and-parallel-equivalence) and [PyTorch H2D/D2H Async Transfer and CPU Offload](/post/pytorch-async-transfer-cpu-offload-pipeline) correspond to variable-microbatch gradient normalization in Section 2.3 and pinned-memory DMA boundaries in Section 3.2.
 
 ---
 
-## 1. Variable-Length Trajectory Packaging and Compression Spectrum
+## 1. Variable-Length Trajectory Packing and Storage Formats
 
-### 1.1 Why 2D Padding Breaks Under RL Long-Tail Distributions
+### 1.1 Why 2D Padding Fails Under Heavy-Tailed RL Lengths
 
-In standard PyTorch batching, $B$ variable-length samples are padded to the batch maximum $S_{\max} = \max_{1 \le i \le B} L_i$, forming a dense 2D tensor `[B, S_max]` paired with an `attention_mask`. The fraction of wasted padding slots is:
+In standard PyTorch batching, a collator pads $B$ variable-length samples to the batch maximum $S_{\max} = \max_{1 \le i \le B} L_i$. This produces a dense 2D tensor `[B, S_max]` paired with an `attention_mask`. The fraction of wasted padding slots is:
 
 $$
 \text{Waste}_{\text{pad}} = 1 - \frac{\sum_{i=1}^{B} L_i}{B \cdot S_{\max}}
 $$
 
-Response lengths in RLVR math and coding tasks follow heavy-tailed distributions. Two concrete examples show the magnitude of the waste:
+Response lengths in RLVR math and coding tasks follow heavy-tailed distributions. Two concrete examples show the resulting overhead.
 
-- **4-sample micro-batch**: For lengths `[1200, 320, 4096, 640]`, valid tokens total $6{,}256$, while the 2D padded matrix holds $4 \times 4{,}096 = 16{,}384$ elements—**61.8%** padding waste.
-- **32-sample long-tail batch**: For $B = 32$ containing 24 short trajectories (512 tokens), 6 medium trajectories (2,048 tokens), 1 long trajectory (8,192 tokens), and 1 straggler hitting 32,768 tokens, valid tokens total $24 \times 512 + 6 \times 2{,}048 + 8{,}192 + 32{,}768 = 65{,}536$, whereas the 2D padded matrix allocates $32 \times 32{,}768 = 1{,}048{,}576$ slots—**93.75% padding waste**.
+In a 4-sample micro-batch with lengths `[1200, 320, 4096, 640]`, valid tokens total $6{,}256$. The 2D padded matrix holds $4 \times 4{,}096 = 16{,}384$ elements, which wastes **61.8%** of all slots.
 
-RL trajectories also suffer from **dual-side padding**. During batched generation, prompts are typically left-padded so generation starts at a shared column, while variable-length responses are right-padded. Valid tokens end up sandwiched in the middle band with padding on both sides. Even if 2D attention enables `mask_compress` to skip trailing all-pad columns, FFN linear projections, saved activations, and interior padded segments still consume GPU memory and FLOPs.
+In a 32-sample long-tail batch ($B = 32$), suppose 24 trajectories have 512 tokens, 6 have 2,048 tokens, 1 has 8,192 tokens, and 1 reaches 32,768 tokens. Valid tokens total $24 \times 512 + 6 \times 2{,}048 + 8{,}192 + 32{,}768 = 65{,}536$. The 2D padded matrix allocates $32 \times 32{,}768 = 1{,}048{,}576$ slots, wasting **93.75%**.
 
-### 1.2 Step-by-Step Comparison Across Five Tensor Packaging Formats
+RL trajectories also suffer from **dual-side padding**. During batched rollout, inference engines left-pad prompts so generation starts at one aligned column, then right-pad variable-length responses. Valid tokens sit in the middle band with padding on both flanks. Even if 2D attention enables `mask_compress` to skip trailing all-pad columns, FFN linear layers, saved activations, and interior pad bands still consume HBM and FLOPs.
 
-To remove that 60%–90%+ overhead, production RL frameworks have converged on five progressively richer tensor representations. The diagram below traces the same 4-trajectory batch from dual-side 2D padding into each compressed memory layout and metadata index:
+### 1.2 Comparing Five Tensor Packing Formats
+
+To remove this 60%–90%+ padding waste, RL frameworks use five progressively richer tensor formats. The diagram below traces the same 4-trajectory batch from dual-side 2D padding into each compressed memory layout and metadata index:
 
 ![Before-and-after memory layout comparison transforming one variable-length RL batch from dual-side 2D padding into Flat 1D Packed, PyTorch Jagged NestedTensor, Megatron THD PackedSeqParams, and Prefix-Shared tree packing](./assets/rl-packing-before-after-layouts.svg)
 
-#### 1. 2D Padded `TensorDict` + `attention_mask`
+#### 1. 2D Padded `TensorDict` and `attention_mask`
 
-This is the legacy default in `verl`'s `DataProto` (`verl/protocol.py`) and standard PyTorch `DataLoader` pipelines: every sample is padded to `[B, S_max]` with a matching `attention_mask`. Its advantage is universal slicing, concatenation, and model compatibility; its downside is that compute, HBM activations, and inter-process transfer all scale with $B \cdot S_{\max}$.
+This layout is the legacy default in `verl`'s `DataProto` (`verl/protocol.py`) and standard PyTorch `DataLoader` pipelines. The collator pads every sample to `[B, S_max]` and attaches a matching `attention_mask`. Slicing, concatenation, and model forward interfaces stay uniform across frameworks. However, compute, activation HBM, and inter-process transfer all scale with $B \cdot S_{\max}$.
 
-The cell-level micro-trace below uses a minimal $B = 3$ batch with `(prompt, response)` lengths `(2, 2)`, `(1, 1)`, and `(3, 3)`—12 valid tokens inside an 18-slot `[3, 6]` grid—to show how dual-side padding creates hollow flanks alongside cell-aligned `attention_mask` and masked-cumsum `position_ids` for left-padded RoPE:
+The cell-level trace below uses a minimal $B = 3$ batch inside an 18-slot `[3, 6]` grid. Its three trajectories have `(prompt, response)` lengths `(2, 2)`, `(1, 1)`, and `(3, 3)`, totaling 12 valid tokens. The figure shows the left-padded prompt and right-padded response holes alongside `attention_mask` and masked-cumsum `position_ids` for left-padded RoPE:
 
 ![Detailed 2D dual-padded TensorDict layout for a B=3 batch inside a 3x6 grid showing left-padded prompts, right-padded responses, cell-aligned attention_mask, and masked cumsum position_ids](./assets/rl-detail-2d-dual-padded.svg)
 
-#### 2. Flat 1D Packed / Unpadded (`[1, T_total]` + `cu_seqlens` / `position_ids`)
+#### 2. Flat 1D Packed (`[1, T_total]` with `cu_seqlens` and `position_ids`)
 
-Flat 1D packing strips all PAD tokens via `unpad_input` (`verl`'s `use_remove_padding` / `rmpad`, `OpenRLHF`'s `--packing_samples`, and `VeOmni`'s `position_ids` packing), concatenating all $B$ valid sequences end-to-end into one contiguous 1D buffer `[1, T_total]` where $T_{\text{total}} = \sum_{i=1}^{B} L_i$.
+Flat 1D packing strips all PAD tokens via `unpad_input` before model forward. Frameworks expose this as `use_remove_padding` (`rmpad`) in `verl`, `--packing_samples` in `OpenRLHF`, and `position_ids` packing in `VeOmni`. The packer concatenates all $B$ valid sequences end-to-end into one contiguous 1D buffer `[1, T_total]`, where $T_{\text{total}} = \sum_{i=1}^{B} L_i$.
 
-Every FFN, normalization, and linear projection runs at 100% token density. To prevent cross-sample attention leakage between sequence $i$ and sequence $i+1$, frameworks carry two lightweight metadata arrays:
+After flattening, every FFN, normalization, and linear projection runs at 100% token density. To prevent attention leakage between sample $i$ and sample $i+1$, frameworks carry two lightweight metadata arrays.
 
-- **`cu_seqlens`** (Cumulative Sequence Lengths, shape `[B + 1]`, `int32`): records start/end offsets in the flat buffer (`[0, 1200, 1520, 5616, 6256]` for the 4-sample example) and feeds `flash_attn_varlen_func` alongside `max_seqlen` to compute block-diagonal causal attention without materializing a 2D mask.
-- **`position_ids`** (per-sample reset): resets to `0` at every sample boundary (`[0..1199, 0..319, 0..4095, 0..639]`) so RoPE phases never bleed across samples; restoring outputs to 2D sample rows uses the saved `indices` via `pad_input`.
+The first array is `cu_seqlens` (Cumulative Sequence Lengths, shape `[B + 1]`, `int32`). It stores sample boundaries in the 1D buffer, such as `[0, 1200, 1520, 5616, 6256]` for the 4-sample batch. The model passes `cu_seqlens` and `max_seqlen` to `flash_attn_varlen_func` to run block-diagonal causal attention on chip.
 
-One operational boundary matters for graph compilation: because $T_{\text{total}}$ varies every step, raw flat 1D packing triggers repeated recompilations under `torch.compile` or CUDA Graphs. Both `VeOmni` (`docs/usage/data_packing_and_dyn_bsz.md`) and `verl` (`pad_to_length`) solve this with **tail bucket padding (`pad_packed_to_length`)**: real sequences are packed tightly first, and a single dummy pad segment is appended at the tail (with `IGNORE_INDEX` labels and one extra boundary entry in `cu_seqlens`) to stabilize the compiled tensor shape without reintroducing internal holes.
+The second array is per-sample `position_ids`, which resets to `0` at every sample start (`[0..1199, 0..319, 0..4095, 0..639]`). This reset isolates RoPE phases across adjacent samples. When a caller needs 2D sample rows back, `pad_input` restores them using the saved `indices`.
 
-Tracing the same `[3, 6]` micro-batch, the diagram below walks through `unpad_input` extracting the 12 valid tokens with restore `indices = [1, 2, 3, 4, 8, 9, 12..17]`, `cu_seqlens = [0, 4, 6, 12]`, the 12×12 block-diagonal causal attention mask inside `flash_attn_varlen_func`, and the three output options (`pad_input` scatter, zero-repad packed loss, and tail bucket padding):
+Flat 1D packing has one boundary under graph compilation. Because $T_{\text{total}}$ changes every step, raw flat packing triggers repeated recompilations under `torch.compile` and CUDA Graphs. Both `VeOmni` (`docs/usage/data_packing_and_dyn_bsz.md`) and `verl` (`pad_to_length`) solve this with **tail bucket padding (`pad_packed_to_length`)**. The packer concatenates real sequences tightly first, then appends one dummy pad segment at the tail to match a fixed bucket length. That tail segment uses `IGNORE_INDEX` labels and adds one trailing entry to `cu_seqlens`, stabilizing graph shapes without adding internal holes.
+
+Using the same `[3, 6]` micro-batch, the diagram below traces `unpad_input` extracting all 12 valid tokens. It shows restore `indices = [1, 2, 3, 4, 8, 9, 12..17]`, `cu_seqlens = [0, 4, 6, 12]`, the 12×12 block-diagonal mask in `flash_attn_varlen_func`, and three output paths (`pad_input` scatter, direct packed loss, and tail bucket padding):
 
 ![Detailed Flat 1D Packed rmpad transformation tracing 3x6 to 1x12 via unpad_input, restore indices, reset position_ids, 12x12 block-diagonal varlen attention mask, pad_input vs direct packed loss, and tail bucket padding](./assets/rl-detail-flat-1d-rmpad.svg)
 
 #### 3. PyTorch `NestedTensor` (Jagged Layout, `torch.jagged`)
 
-Flat 1D packing eliminates compute-time padding, but it decouples the data buffer from its boundary metadata (`cu_seqlens` and `indices`): any batch slicing, shuffling, or filtering must manually keep those sidecar arrays synchronized. Worse, if tensors remain 2D padded while moving from Rollout to Trainer and only unpad inside the model forward, network transfers and host RAM still pay the 60%–90% padding tax.
+Flat 1D packing removes compute-time padding, but it separates the data buffer from its boundary metadata (`cu_seqlens` and `indices`). Whenever framework code slices, shuffles, or filters samples, callers must update those sidecar arrays manually. Also, if tensors stay 2D padded during rollout-to-train transfer and unpad only inside forward, network I/O and host RAM still pay the 60%–90% padding overhead.
 
-**PyTorch Jagged `NestedTensor` (NJT, `layout=torch.jagged`)** promotes `cu_seqlens` into a first-class PyTorch tensor type:
+**PyTorch Jagged `NestedTensor` (NJT, `layout=torch.jagged`)** binds `cu_seqlens` directly into a native PyTorch tensor type. Physical storage holds two compact buffers: a contiguous 1D `values` tensor (`[T_total, ...]`) and `offsets` (`[B + 1]`, `int64`, equivalent to `cu_seqlens`). Logical shape exposes `(B, j1, ...)`, where `j1` is a symbolic ragged dimension. NJTs fit directly inside `TensorDict` and support sample indexing, concatenation, and splitting without separate masks or manual offset tracking.
 
-- Physical storage consists of a contiguous 1D **`values`** buffer (`[T_total, ...]`) paired with **`offsets`** (`[B + 1]`, `int64`, semantically identical to `cu_seqlens`).
-- Logical shape exposes **`(B, j1, ...)`** (where `j1` is a symbolic ragged dimension), allowing NJTs to live directly inside `TensorDict` and support sample-level indexing, concatenation, and splitting without separate masks or manual offset bookkeeping.
+December 2026 `main` branches show two major frameworks using NJT as their core data container.
 
-Live source checks from December 2026 show NJT anchoring the data containers of two major frameworks:
+In **`verl` V1** (`verl-project/verl@10ad34e263a8`), `verl/utils/tensor/tensordict_utils.py` implements `nested_tensor_from_tensor_list` and `concat_nested_tensors`. The trainer stores `input_ids`, `position_ids`, `log_probs`, `entropy`, and `teacher_ids` as Jagged `NestedTensor` objects. Inside `FSDPEngineWithLMHead.prepare_model_inputs` (`verl/workers/engine/fsdp/transformer_impl.py`), the engine extracts `input_ids.values().unsqueeze(0)` and `input_ids.offsets()` as `packed_cu_seqlens` with zero copy. After computing scalar `log_probs`, it wraps the output back with `torch.nested.nested_tensor_from_jagged(log_probs, cu_seqlens)`.
 
-- **`verl` V1 (`verl-project/verl@10ad34e263a8`)**: `verl/utils/tensor/tensordict_utils.py` implements `nested_tensor_from_tensor_list` and `concat_nested_tensors`, storing `input_ids`, `position_ids`, `log_probs`, `entropy`, and `teacher_ids` as Jagged `NestedTensor`s. At `FSDPEngineWithLMHead.prepare_model_inputs` (`verl/workers/engine/fsdp/transformer_impl.py`), the engine unwraps `input_ids.values().unsqueeze(0)` and `input_ids.offsets()` with zero copy, then re-wraps scalar `log_probs` via `torch.nested.nested_tensor_from_jagged(log_probs, cu_seqlens)`.
-- **`NeMo-RL` (`NVIDIA-NeMo/RL@dcaba545448b`)**: `nemo_rl/data_plane/codec.py` implements a wire-jagged codec (`pack_jagged_fields`, `to_nested_by_length`, `materialize`) that packs variable-length columns into Jagged `NestedTensor`s at every `TransferQueue` write boundary and materializes padded views only on consumer demand.
+In **`NeMo-RL`** (`NVIDIA-NeMo/RL@dcaba545448b`), `nemo_rl/data_plane/codec.py` provides a wire-jagged codec (`pack_jagged_fields`, `to_nested_by_length`, `materialize`). Workers pack variable-length columns into Jagged `NestedTensor` objects at every `TransferQueue` write boundary. Consumers materialize padded views only when downstream code requires fixed dimensions.
 
-Engineering teams should keep NJT's current **boundaries** in view: native PyTorch `F.scaled_dot_product_attention` and `torch.compile` support symbolic `j1`, but standard NJT only permits a single ragged dimension, and custom Triton kernels, FlashAttention varlen, Ulysses SP/CP, Megatron-Core, and MoE dispatchers still expect dense tensors. The production pattern is therefore: **keep Jagged `NestedTensor` across transport, buffers, dynamic batching, and `TensorDict` slicing, and zero-copy unwrap `.values()` + `.offsets()` right at the kernel/engine boundary**. Also call `.contiguous()` on per-sample slices before `as_nested_tensor`, preventing non-contiguous views over large backing buffers from failing `values.numel()` checks on some accelerator backends.
+NJT still has clear operator boundaries. Native PyTorch `F.scaled_dot_product_attention` and `torch.compile` support symbolic `j1` to avoid shape recompilation. However, standard NJT allows only one ragged dimension, and custom Triton kernels, FlashAttention varlen, Ulysses SP/CP, Megatron-Core, and MoE dispatchers expect dense tensors. Frameworks therefore keep Jagged `NestedTensor` across transport, buffers, dynamic batching, and `TensorDict` slicing, then zero-copy unwrap `.values()` and `.offsets()` at kernel boundaries. Call `.contiguous()` on each sample slice before `as_nested_tensor` so non-contiguous views over large storages do not fail `values.numel()` checks on certain accelerators.
 
-Using the same 12-token example of lengths `[4, 2, 6]`, the anatomy below separates NJT's logical `(B=3, j1, D)` TensorDict view from its contiguous physical `_values`, `_offsets`, and cached length bounds, then shows `__torch_dispatch__` routing alongside the zero-copy unwrap and `.contiguous()` guardrails at engine boundaries:
+Using the 12-token example of lengths `[4, 2, 6]`, the diagram below separates NJT's logical `(B=3, j1, D)` view from its physical `_values`, `_offsets`, and cached bounds. It also shows `__torch_dispatch__` routing alongside zero-copy unwrapping and `.contiguous()` checks at the `FSDPEngine` boundary:
 
-![Detailed PyTorch Jagged NestedTensor anatomy separating logical (B=3, j1, D) view from physical _values and _offsets storage, PyTorch Dispatcher routing, and zero-copy unwrap with contiguity guardrails at FSDP2 and CP boundaries](./assets/rl-detail-pytorch-nested-tensor.svg)
+![Detailed PyTorch Jagged NestedTensor anatomy separating logical (B=3, j1, D) view from physical _values and _offsets storage, PyTorch Dispatcher routing, and zero-copy unwrap with contiguity checks at FSDP2 and CP boundaries](./assets/rl-detail-pytorch-nested-tensor.svg)
 
 #### 4. Megatron-Core `THD` Format and `PackedSeqParams`
 
-Megatron-LM and TransformerEngine (TE) use **`qkv_format="thd"`** (Total tokens × Heads × Head-dim, replacing `[S, B, H, D]` `sbhd` or `[B, S, H, D]` `bshd`) together with `PackedSeqParams` (`NVIDIA/Megatron-LM@f1cd7f6b7405`, `megatron/core/packed_seq_params.py`).
+Megatron-LM and TransformerEngine (TE) adopt **`qkv_format="thd"`** (Total tokens × Heads × Head-dim), replacing `[S, B, H, D]` (`sbhd`) and `[B, S, H, D]` (`bshd`). The `PackedSeqParams` dataclass in `megatron/core/packed_seq_params.py` (`NVIDIA/Megatron-LM@f1cd7f6b7405`) stores all sequence boundaries and parallel metadata.
 
-Unlike bare 1D concatenation, `THD` introduces controlled **per-sample alignment padding** to satisfy multi-dimensional parallelism and low-precision kernels:
+Unlike plain 1D flattening, `THD` adds controlled **per-sample alignment padding** for multi-dimensional parallelism and low-precision kernels.
 
-- **Dual cumulative pointers**: `PackedSeqParams` tracks both true valid boundaries (`cu_seqlens_q` / `cu_seqlens_kv`) and padded boundaries (`cu_seqlens_q_padded` / `cu_seqlens_kv_padded`).
-- **Topology- and quantization-dependent alignment**: TP-SP with contiguous CP aligns each sample to a multiple of $\text{TP} \cdot \text{CP}$; Megatron's default causal load-balanced Zigzag CP splits each sequence into $2 \cdot \text{CP}$ head/tail chunks and therefore aligns each sample to $2 \cdot \text{TP} \cdot \text{CP}$; enabling TE FP8 or NVFP4 adds quantization block alignment (rounding total length to `align_size * 128`).
-- **CUDA Graph, Mamba, and HybridEP extensions**: `PackedSeqParams.__post_init__` precomputes `seq_idx` (`[0,0,0,1,1,2,2,...]`) from `cu_seqlens_q_padded` and `total_tokens` for Mamba/hybrid CUDA Graph capture, and carries `local_cp_size`, `cp_group`, and `cp_partition_mode` for runtime dynamic CP. Under MoE Expert Parallelism, uneven packed lengths across EP ranks can hang overlapped collectives; `NeMo-RL` adds `moe_hybridep_prepad_packed_inputs: true` to align packed lengths once before forward rather than issuing per-layer alignment collectives inside every MoE block.
+First, `PackedSeqParams` separates valid lengths from aligned lengths with dual cumulative pointers. It maintains true valid offsets (`cu_seqlens_q` and `cu_seqlens_kv`) alongside padded offsets (`cu_seqlens_q_padded` and `cu_seqlens_kv_padded`).
 
-Tracing valid lengths `[4, 2, 6]` under `TP=1, CP=2` (alignment modulus $2 \cdot \text{TP} \cdot \text{CP} = 4$), the diagram below shows why `PackedSeqParams` carries both `cu_seqlens_q = [0, 4, 6, 12]` (valid token mask) and `cu_seqlens_q_padded = [0, 4, 8, 16]` (physical `[16, H, D]` stride), and how Zigzag CP splits each aligned sequence into 4 head/tail chunks across `CP Rank 0` and `CP Rank 1` (8 local tokens each):
+Second, the parallel topology and quantization recipe set the alignment modulus. Under TP-SP with Contiguous CP, the packer aligns each sample to a multiple of $\text{TP} \cdot \text{CP}$. Under Megatron's default Zigzag CP, which splits every sequence into $2 \cdot \text{CP}$ head-and-tail chunks for causal load balance, each sample aligns to $2 \cdot \text{TP} \cdot \text{CP}$. Enabling TE FP8 or NVFP4 adds quantization block alignment, rounding total length to a multiple of `align_size * 128`.
+
+Third, recent mainline `PackedSeqParams` extends `THD` for CUDA Graphs, Mamba, and MoE HybridEP. In `__post_init__`, it precomputes `seq_idx` (`[0,0,0,1,1,2,2,...]`) from `cu_seqlens_q_padded` and `total_tokens` for Mamba and hybrid CUDA Graph capture. It also adds `local_cp_size`, `cp_group`, and `cp_partition_mode` for per-micro-batch dynamic CP. Under MoE Expert Parallelism, mismatched packed lengths across EP ranks can hang overlapped collectives. `NeMo-RL` adds `moe_hybridep_prepad_packed_inputs: true` to align EP packed lengths once before forward instead of running per-layer alignment collectives inside every MoE block.
+
+Tracing valid lengths `[4, 2, 6]` under `TP=1, CP=2` (modulus $2 \cdot \text{TP} \cdot \text{CP} = 4$), the diagram below shows the `[T_padded=16, H, D]` physical layout. It contrasts `cu_seqlens_q = [0, 4, 6, 12]` with `cu_seqlens_q_padded = [0, 4, 8, 16]` and shows how Zigzag CP splits each aligned sample into 4 head-and-tail chunks across `CP Rank 0` and `CP Rank 1` (8 local tokens each):
 
 ![Detailed Megatron-Core THD and PackedSeqParams anatomy showing lengths 4/2/6 aligned to 2*TP*CP=4 (16 tokens), dual cu_seqlens_q vs cu_seqlens_q_padded pointers, seq_idx, TE masking contract, and Zigzag CP rank sharding](./assets/rl-detail-megatron-thd-packedseqparams.svg)
 
-#### 5. Prefix-Shared / Tree Packing (Boundary vs Flat 1D Packing)
+#### 5. Prefix-Shared and Tree Packing (Boundary With Flat 1D Packing)
 
-All four formats above concatenate trajectories flatly. In GRPO (where $G = 8\text{–}16$ responses share a long prompt) or multi-turn Agentic RL (where branches share tens of thousands of prefix tokens), flat 1D packing still computes the shared prefix $G$ or $K$ times. **Prefix-Shared / Tree Packing** (Tree-MSA, AReaL-DTA, PrefixFlow, psRL) stores the shared prefix once with logical-depth `position_ids` and a tree causal mask, keeping forward outputs and backward gradients exact while cutting prefix compute toward $1/K$. See [Trajectory Compaction and Branching in Agentic RL](/post/agentic-rl-trajectory-compaction-branching) Section 4.3 for tree kernels, MoE routing multiplicity accounting, and tree-aware CP; for single-turn RL or workloads where shared prefixes account for less than 30% of tokens, flat 1D / NJT / THD remains the right default.
+All four formats above concatenate trajectories as flat independent rows. In GRPO, $G = 8\text{–}16$ responses share one long prompt. In multi-turn Agentic RL, branches share tens of thousands of prefix tokens. Flat 1D packing still recomputes those shared prefixes $G$ or $K$ times.
 
-Using a minimal GRPO group—one 4-token shared prompt `P` with $G = 3$ responses `R0[3]`, `R1[2]`, and `R2[3]`—the diagram below contrasts 20 repeated flat tokens against 12 tree-packed tokens, highlighting logical-depth `position_ids` restarting at `4`, exact shared-KV backward gradient accumulation, and the 12×12 tree causal attention visibility mask (blue shared-prompt KV column vs hatched sibling-isolation blocks):
+**Prefix-Shared / Tree Packing** (Tree-MSA, AReaL-DTA, PrefixFlow, psRL) stores each shared prefix once in a tree layout. It uses logical-depth `position_ids` and a tree causal mask to keep forward outputs and backward gradients exact while reducing prefix compute toward $1/K$. Section 4.3 of [Trajectory Compaction and Branching in Agentic RL](/post/agentic-rl-trajectory-compaction-branching) details tree kernels, MoE routing multiplicity, and tree-aware CP. For single-turn RL or workloads where shared prefixes stay below 30% of tokens, flat 1D, NJT, and THD remain simpler and faster to deploy.
+
+The diagram below uses one minimal GRPO group: a 4-token shared prompt `P` with $G = 3$ responses `R0[3]`, `R1[2]`, and `R2[3]`. It compresses 20 flat tokens to 12 tree-packed tokens using depth-`4` `position_ids` and exact shared-KV gradient accumulation. On the right, the 12×12 tree visibility mask shows blue shared-KV columns against hatched sibling-isolation blocks:
 
 ![Detailed Prefix-Shared tree packing anatomy for a GRPO group compressing 20 flat tokens to 12 with logical-depth position_ids, exact shared-KV backward gradient accumulation, and a 12x12 tree causal visibility mask](./assets/rl-detail-prefix-tree-packing.svg)
 
+The table below summarizes the core trade-offs across all five packing formats:
+
 | Packing Format | Physical Memory Layout | Padding Waste | Metadata & Indexing | Framework / Kernel Compatibility | Primary Adopters |
 | :--- | :--- | :---: | :--- | :--- | :--- |
-| **2D Padded `TensorDict`** | Dense `[B, S_max]` | Severe (60%–90%+) | `attention_mask [B, S_max]` | Universal; zero kernel requirements | Legacy `verl DataProto`, basic prototypes |
-| **Flat 1D Packed (`rmpad`)** | Contiguous `[1, T_total]` | 0% (optional tail bucket pad) | External `cu_seqlens`, `position_ids`, `indices` | FlashAttn varlen, FSDP + Ulysses; manual slice sync | `verl` `rmpad`, `OpenRLHF`, `VeOmni` |
-| **PyTorch `NestedTensor` (NJT)** | `values [T_total]` + `offsets [B+1]` | 0% | Encapsulated `(B, j1)` tensor object | Native `TensorDict`, SDPA, `torch.compile`; unwrap `.values()` at FA/CP | `verl` V1, `NeMo-RL` TQ wire codec |
+| **2D Padded `TensorDict`** | Dense `[B, S_max]` | Severe (60%–90%+) | `attention_mask [B, S_max]` | Universal, zero kernel requirements | Legacy `verl DataProto`, basic prototypes |
+| **Flat 1D Packed (`rmpad`)** | Contiguous `[1, T_total]` | 0% (optional tail bucket pad) | External `cu_seqlens`, `position_ids`, `indices` | FlashAttn varlen, FSDP + Ulysses, manual slice sync | `verl` `rmpad`, `OpenRLHF`, `VeOmni` |
+| **PyTorch `NestedTensor` (NJT)** | `values [T_total]` + `offsets [B+1]` | 0% | Encapsulated `(B, j1)` tensor object | Native `TensorDict`, SDPA, `torch.compile`, unwrap `.values()` at FA/CP | `verl` V1, `NeMo-RL` TQ wire codec |
 | **Megatron-Core `THD`** | Contiguous `[T_padded, H, D]` | Minimal (per-sample align pad) | `PackedSeqParams` (dual `cu_seqlens`, `seq_idx`) | Megatron-Core, TE FP8/NVFP4, Zigzag CP, HybridEP | `verl` Megatron, `Miles`/`Slime`, `NeMo-RL` |
 | **Prefix-Shared / Tree Packing** | Deduplicated prefix + branch suffixes | Removes $O(K \cdot L_{\text{prefix}})$ repeats | Tree topology + logical `position_ids` + tree mask | Requires tree-attention or DFS adjoint-cache kernels | MiniMax Tree-MSA, AReaL-DTA, PrefixFlow |
 
-The minimal PyTorch skeleton below bridges a 2D padded batch into a Jagged `NestedTensor`, a zero-copy 1D `rmpad` view, and Megatron `THD` aligned buffers:
+The minimal PyTorch skeleton below converts a 2D padded batch into a Jagged `NestedTensor`, a zero-copy 1D `rmpad` view, and aligned Megatron `THD` buffers:
 
 ```python title="packed_jagged_thd_bridge.py"
 import torch
@@ -163,66 +171,80 @@ def build_jagged_and_thd(
 
 ---
 
-## 2. Dynamic Batch Size, Balanced Bin Packing, and Cross-DP Synchronization
+## 2. Dynamic Batch Size, Balanced Bin Packing, and Cross-DP Sync
 
-Flattening a 2D batch into 1D tokens is only half the fix. If micro-batches are still formed by a fixed sample count (for example, `micro_batch_size = 4`), one micro-batch can draw four 16K trajectories (64K tokens) and OOM immediately, while its neighbor draws four 512-token trajectories (2K tokens) and stalls waiting for peers. Production training therefore pairs Sequence Packing with **Dynamic Batch Size** (token-budgeted micro-batching).
+Flattening a 2D batch into 1D tokens solves only half of the problem. If a trainer still groups micro-batches by fixed sample count (such as `micro_batch_size = 4`), one micro-batch can draw four 16K trajectories (64K tokens) and OOM. Its neighbor may draw four 512-token trajectories (2K tokens) and stall waiting for peers. Trainers must pair Sequence Packing with **Dynamic Batch Size** (token-budgeted micro-batching).
 
-### 2.1 Token-Budget Splitting and Analytical FLOPs Workload Modeling
+### 2.1 Token-Budget Splitting and Analytical FLOPs Modeling
 
-Dynamic Batch Size replaces fixed sample counts with a per-micro-batch token budget: **total valid tokens per micro-batch $\le$ `max_token_len`**.
+Dynamic Batch Size replaces a fixed sample count with a token budget: **total valid tokens per micro-batch $\le$ `max_token_len`**.
 
-However, balancing DP ranks or micro-batches by linear token count $\sum L_i$ alone breaks down on long contexts: FFN projections scale linearly as $\mathcal{O}(L)$, whereas self-attention scales quadratically as $\mathcal{O}(L^2)$. One 16K sequence and sixteen 1K sequences carry the same token count, yet the 16K sequence performs $16\times$ more attention FLOPs.
+Balancing DP ranks or micro-batches by linear token sum $\sum L_i$ alone fails on long sequences. FFN projections scale linearly as $\mathcal{O}(L)$, whereas self-attention scales quadratically as $\mathcal{O}(L^2)$. One 16K sequence and sixteen 1K sequences hold the same token count, yet the 16K sequence performs $16\times$ more attention FLOPs.
 
-In `verl/utils/tensor/seqlen_balancing.py` (`verl-project/verl@10ad34e263a8`), `calculate_workload()` models analytical FLOPs directly—calling a model's registered `FlopsCounter` estimator when available, and falling back to an explicit linear-plus-quadratic cost:
+In `verl/utils/tensor/seqlen_balancing.py` (`verl-project/verl@10ad34e263a8`), `calculate_workload()` models analytical FLOPs directly. It queries a model's registered `FlopsCounter` when available, or falls back to an explicit linear-plus-quadratic estimate:
 
 $$
 W(L) = \frac{6 H}{r_{\text{full}}} \cdot L + L^2
 $$
 
-where $H$ is `hidden_size` and $r_{\text{full}} \in (0, 1]$ is the fraction of full-attention layers in hybrid linear/sliding-attention architectures ($r_{\text{full}} = 1$ for standard full-attention transformers; when no config is supplied, the fallback linear coefficient defaults to `24576`, matching $H = 4096$).
+Here $H$ is `hidden_size` and $r_{\text{full}} \in (0, 1]$ is the fraction of full-attention layers in hybrid attention architectures. Standard full-attention transformers use $r_{\text{full}} = 1$. When no model config is passed, the fallback linear coefficient defaults to `24576` ($H = 4096$).
 
-Across open-source frameworks, bin-packing design choices diverge cleanly:
+Open-source frameworks adopt distinct strategies for dynamic batching and bin packing.
 
-- **`verl`**: Couples packing and dynamic batching (`use_remove_padding=True` + `use_dynamic_bsz=True`), pre-rounding per-sample lengths by `sequence_length_alignment`, weighting items by `calculate_workload()`, and partitioning with **Karmarkar-Karp**; also supports `force_group_size` (keeping paired RM samples atomic) and `get_group_balanced_partitions` (co-locating same-`uid` shared-prefix groups on one DP rank).
-- **`NeMo-RL`**: Treats **Sequence Packing** (concatenating multiple sequences into one packed stream) and **Dynamic Batching** (sorting similar-length sequences into smaller 2D padded micro-batches) as mutually exclusive in `docs/design-docs/sequence-packing-and-dynamic-batching.md`. `nemo_rl/data/packing/algorithms.py` ships six bin packers: **Modified First Fit Decreasing (MFFD, Johnson & Garey 1985)** as the trainer default, **Balanced Greedy Knapsack** for Energon SFT, plus `FFD`, `Greedy Knapsack`, `Concatenative`, and `First Fit Shuffle`.
-- **`AReaL`**: Exposes `packing_algorithm` inside `MicroBatchSpec` (`docs/en/algorithms/sequence_packing.md`), supporting fast `ffd` (default) and `kk` (Karmarkar-Karp, recommended for high DP counts and bimodal length distributions).
-- **`VeOmni`**: Adds `dyn_bsz_count_mode` (`total` physical tokens vs `effective` non-ignored label tokens) paired with `dyn_bsz_physical_overflow_ratio` (default `1.5`), preventing prompt-heavy samples with short responses from overflowing GPU memory when balancing by effective tokens.
+`verl` couples packing with dynamic batching (`use_remove_padding=True` and `use_dynamic_bsz=True`). The planner rounds per-sample costs up by `sequence_length_alignment`, weights items with `calculate_workload()`, and partitions with **Karmarkar-Karp**. It also provides `force_group_size` to keep paired RM samples together and `get_group_balanced_partitions` to place same-`uid` shared-prefix groups on one DP rank.
 
-### 2.2 Karmarkar-Karp Partitioning, Hard-Cap Feasibility Retries, and PP Bubble Reordering
+`NeMo-RL` treats **Sequence Packing** (concatenating sequences into one stream) and **Dynamic Batching** (sorting similar lengths into smaller 2D padded micro-batches) as mutually exclusive in `docs/design-docs/sequence-packing-and-dynamic-batching.md`. Its `nemo_rl/data/packing/algorithms.py` ships six bin packers. The trainer defaults to **Modified First Fit Decreasing (MFFD, Johnson & Garey 1985)**, Energon SFT defaults to **Balanced Greedy Knapsack**, and `FFD`, `Greedy Knapsack`, `Concatenative`, and `First Fit Shuffle` are also available.
 
-Given per-sample workloads, naive greedy assignment (`greedy_partition`, placing each item into the least-loaded bin) leaves wide max-min spreads on bimodal distributions. Both `verl` and `AReaL` use the **Karmarkar-Karp Largest Differencing Method (LDM)**:
+`AReaL` exposes `packing_algorithm` inside `MicroBatchSpec` (`docs/en/algorithms/sequence_packing.md`). It supports fast `ffd` by default and `kk` (Karmarkar-Karp) for high DP degrees or bimodal length distributions.
 
-1. Wrap each sample in an initial $k$-subset state (one non-empty subset, $k-1$ empty) pushed into a max-heap keyed by `spread = sets[0].sum - sets[-1].sum`.
-2. Pop the two states with the largest spread and merge their subsets in opposite sorted order (largest with smallest, second-largest with second-smallest), re-sort, and push back.
-3. Repeat until one state remains; its $k$ subsets form a near-optimal balanced partition.
+`VeOmni` adds `dyn_bsz_count_mode` to budget by either physical `total` tokens or `effective` non-ignored label tokens. It pairs this mode with `dyn_bsz_physical_overflow_ratio` (default `1.5`) so prompt-heavy samples with short responses cannot exceed HBM capacity.
 
-Connecting Karmarkar-Karp directly to `max_token_len` exposes a subtle failure mode: **the lower bound $\lceil \sum L_i / \text{max\_token\_len} \rceil$ does not guarantee that every bin fits under `max_token_len`**. Samples are indivisible, and Karmarkar-Karp balances quadratic workload $W(L)$ rather than raw linear tokens. For example, three samples of length `[5000, 5000, 5000]` under `max_token_len = 8192` have a lower bound of $\lceil 15000 / 8192 \rceil = 2$ micro-batches, yet any 2-way split places two samples together (`10000 > 8192`), triggering OOM or an assertion failure at pack time.
+### 2.2 Karmarkar-Karp Partitioning, Feasibility Retries, and PP Reordering
 
-While earlier workarounds wrote custom max-capped heap splitters (`heapq_partition_with_max`), `verl` `main` (`verl/utils/tensor/seqlen_balancing.py` L508–L528) resolves this with a cluster-wide feasibility loop:
+Once per-sample workloads are set, the planner splits $N$ samples into $k$ balanced bins. Naive greedy assignment (`greedy_partition`, placing each item in the lightest bin) leaves wide max-min spreads on bimodal distributions. Both `verl` and `AReaL` use the **Karmarkar-Karp Largest Differencing Method (LDM)**:
 
-1. Reserve alignment headroom (`max_token_len = max_token_len // batch_length_alignment * batch_length_alignment`) and compute the initial `num_micro_batches`.
-2. Inside a `while True` loop, run `get_seqlen_balanced_partitions(workloads, num_micro_batches, equal_size=False)` and check whether every local partition satisfies `sum(aligned_lens) <= max_token_len`.
-3. Synchronize the boolean flag across the DP group via `dist.all_reduce(within_limit, op=ReduceOp.MIN, group=dp_group)`. If **any** DP rank overflows, every rank increments `num_micro_batches += step` (`step = num_batches_divided_by or 1`) and re-partitions until all ranks pass.
+1. Wrap each sample in a $k$-subset state (one filled subset, $k-1$ empty) inside a max-heap keyed by `spread = sets[0].sum - sets[-1].sum`.
+2. Pop the two largest-spread states (`state0` and `state1`), pair their subsets in opposite sorted order, re-sort, and push back.
+3. Repeat until one state remains to obtain the $k$ balanced partitions.
 
-Under Pipeline Parallelism (PP), micro-batch ordering also governs 1F1B warmup and cooldown bubbles. When `use_dynamic_bsz_balance=True`, `verl` sorts partitions by descending workload and reorders them via `micro_bsz_idx[::2][::-1] + micro_bsz_idx[1::2]`, placing **lighter micro-batches at both ends** and heavier ones in the steady-state middle to shrink exposed pipeline bubbles.
+Connecting Karmarkar-Karp directly to `max_token_len` exposes an edge case: **the lower bound $\lceil \sum L_i / \text{max\_token\_len} \rceil$ does not guarantee that every bin fits under `max_token_len`**. Samples are indivisible, and Karmarkar-Karp balances quadratic cost $W(L)$ rather than linear token sums. For three samples of length `[5000, 5000, 5000]` under `max_token_len = 8192`, the lower bound is $\lceil 15000 / 8192 \rceil = 2$ micro-batches. Yet any 2-way split puts two samples in one bin (`10000 > 8192`) and triggers an OOM or assertion failure.
+
+Earlier implementations wrote custom max-capped heap splitters (`heapq_partition_with_max`) or split bins afterward. Current `verl` `main` (`verl/utils/tensor/seqlen_balancing.py` L508–L528) uses a cluster-wide feasibility loop:
+
+1. Reserve alignment headroom (`max_token_len // batch_length_alignment * batch_length_alignment`) and compute the initial `num_micro_batches`.
+2. Run `get_seqlen_balanced_partitions(workloads, num_micro_batches, equal_size=False)` inside `while True`, and verify `sum(aligned_lens) <= max_token_len` locally.
+3. Sync the boolean flag across DP with `dist.all_reduce(within_limit, op=ReduceOp.MIN, group=dp_group)`. If any rank overflows, all ranks add `step = num_batches_divided_by or 1` to `num_micro_batches` and retry.
+
+Under Pipeline Parallelism (PP), micro-batch order controls 1F1B warmup and cooldown bubbles. When `use_dynamic_bsz_balance=True`, `verl` sorts bins by descending workload and reorders them via `micro_bsz_idx[::2][::-1] + micro_bsz_idx[1::2]`. This places lighter micro-batches at both ends and heavier bins in the middle steady-state phase, shrinking exposed PP bubbles.
 
 ![Dynamic Batch Size pipeline showing analytical FLOPs workload modeling, Karmarkar-Karp partitioning with AllReduce(MIN) hard-cap feasibility retries, and unsynced DP deadlock vs synced PP end-light ordering](./assets/rl-dynamic-bsz-kk-dp-sync.svg)
 
-### 2.3 Why Cross-DP Micro-Batch Sync and Global Token Normalization Are Mandatory
+### 2.3 Cross-DP Micro-Batch Sync and Global Token Normalization
 
-Distributed dynamic micro-batching enforces two non-negotiable invariants:
+Distributed dynamic micro-batching enforces two strict invariants.
 
-1. **`same_micro_num_in_dp=True` prevents NCCL collective deadlocks**: Under FSDP, ZeRO-3, and Megatron DDP, collective operations fire inside each micro-batch (parameter All-Gather, MoE All-to-All) and at the step-end gradient reduction. If DP Rank 0 packs 3 micro-batches while DP Rank 1 packs 4, Rank 0 finishes MB 3 and enters step-end gradient `AllReduce` while Rank 1 enters MB 4 and waits inside FSDP `AllGather`—**locking both ranks on mismatched collectives until NCCL Watchdog times out**.
-   Every major framework enforces uniform micro-batch counts across DP:
-   - `verl`: runs `AllReduce(MAX)` on the initial `num_micro_batches`, respects `min_num_micro_batch` (PP) and `roundup_divisible(..., num_batches_divided_by)` (VPP), synchronizes the feasibility loop with `AllReduce(MIN)`, and even `AllReduce`s fatal constraint violations (`max_group_token_len`, `min_num_groups`) before raising `ValueError` so no single rank aborts early and hangs its peers.
-   - `NeMo-RL`: plans all per-rank bins once on the driver via `preshard.shard_meta_for_dp` (`bin_count_multiple=DP_world`) and attaches `micro_batch_indices` to `meta.extra_info`, explicitly prohibiting workers from re-packing locally.
-   - `OpenRLHF`: rounds `num_batch` up to a multiple of effective DP actors in `experience_maker.py`, noting explicitly that ZeRO-3 parameter gathering requires identical forward counts across DP ranks.
-2. **Dynamic micro-batches require global token-level loss normalization**: Because each micro-batch now holds a different number of samples and valid tokens (e.g., MB 1 holds one 8K trajectory while MB 2 holds eight 1K trajectories), averaging loss per micro-batch and dividing by $G$ reproduces the gradient weighting distortion derived in [Megatron-LM Loss Scaling Evolution and Parallel Equivalence](/post/megatron-loss-scaling-evolution-and-parallel-equivalence). Dynamic Batch Size must pair with **global token-mean normalization** (Megatron `--calculate-per-token-loss` or DAPO `token-mean`: sum per-token losses across all DP ranks and micro-batches, then divide once by $N_{\text{global}}$) while preserving the local-logprob alignment rules from [LogP Memory Optimization under CP and Sequence Packing](/post/verl-cp-packing-logp-memory-opt).
+#### Synchronizing Micro-Batch Counts to Prevent NCCL Deadlocks
 
-> [!TIP] Protecting the Backward-Start Memory Peak
-> Even with Sequence Packing and `max_token_len` caps, Actor updates hit peak HBM right as backward starts and recomputed activations peak simultaneously. Because forward and backward passes do not read AdamW first/second moments (~$8\Psi$ bytes before sharding), decoupling `backward` from `optimizer.step`—keeping optimizer moments in pinned host memory during forward/backward and swapping them in only around `optimizer.step`—frees substantial HBM headroom for higher `max_token_len` budgets (see [PyTorch H2D/D2H Async Transfer and CPU Offload](/post/pytorch-async-transfer-cpu-offload-pipeline) for pinned-memory and non-blocking DMA boundaries).
+Under FSDP, ZeRO-3, and Megatron DDP, collectives fire inside every micro-batch (parameter All-Gather, MoE All-to-All) and at step-end gradient reduction. Suppose DP Rank 0 packs 3 micro-batches while DP Rank 1 packs 4. Rank 0 finishes MB 3 and enters step-end gradient `AllReduce`, whereas Rank 1 enters MB 4 and waits in FSDP `AllGather`. Both ranks deadlock on mismatched collectives until NCCL Watchdog times out.
 
-The skeleton below captures the workload estimation, `AllReduce(MAX/MIN)` feasibility loop, and PP light-ends ordering:
+Major frameworks enforce equal micro-batch counts across all DP ranks.
+
+`verl` runs `AllReduce(MAX)` on the initial `num_micro_batches`, honors `min_num_micro_batch` (PP) and `roundup_divisible(..., num_batches_divided_by)` (VPP), and syncs feasibility retries via `AllReduce(MIN)`. Before raising `ValueError`, it also syncs `max_group_token_len` and `min_num_groups` across DP so one rank never aborts early and hangs its peers.
+
+`NeMo-RL` plans all bins once on the driver in `nemo_rl/data_plane/preshard.py` via `shard_by_batch_size(..., bin_count_multiple=DP_world)` using `KVBatchMeta.sequence_lengths`. It writes `micro_batch_indices` into `meta.extra_info` and prohibits workers from re-packing locally.
+
+`OpenRLHF` rounds `num_batch` up to a multiple of effective DP actors in `openrlhf/trainer/ppo_utils/experience_maker.py`. Its source comments state that ZeRO-3 parameter gathering requires identical forward counts on every DP rank.
+
+#### Global Token-Level Loss Normalization for Dynamic Micro-Batches
+
+After dynamic batching, micro-batches in one global step hold different sample counts and valid token totals. For example, MB 1 may hold one 8K trajectory while MB 2 holds eight 1K trajectories. Averaging loss per micro-batch and dividing by $G$ reproduces the gradient skew derived in [Megatron-LM Loss Scaling Evolution and Parallel Equivalence](/post/megatron-loss-scaling-evolution-and-parallel-equivalence).
+
+Dynamic Batch Size must pair with **global token-mean normalization** (Megatron `--calculate-per-token-loss` or DAPO `token-mean`). Ranks sum per-token losses across all DP ranks and micro-batches, then divide once by $N_{\text{global}}$ at step end. Under CP, this boundary must also match the local `log_probs` shift rules in [LogP Memory Optimization under CP and Sequence Packing](/post/verl-cp-packing-logp-memory-opt).
+
+> [!TIP] Managing the Backward-Start Memory Peak
+> Even with Sequence Packing and `max_token_len` limits, Actor updates hit peak HBM right as backward begins and recomputed activations peak. Forward and backward passes never read AdamW first and second moments (~$8\Psi$ bytes before sharding). Keep only model weights and FP32 master weights on GPU during forward and backward, leave optimizer moments in pinned host memory, and swap them in only around `optimizer.step`. This frees HBM headroom for larger `max_token_len` budgets (see [PyTorch H2D/D2H Async Transfer and CPU Offload](/post/pytorch-async-transfer-cpu-offload-pipeline) for pinned-memory DMA limits).
+
+The code below shows the workload estimation, `AllReduce(MAX/MIN)` feasibility loop, and PP end-light ordering:
 
 ```python title="dp_synced_dynamic_packer.py"
 import math
@@ -270,81 +292,92 @@ def plan_dp_synced_micro_batches(
 
 ---
 
-## 3. Rollout-to-Train Data Movement in Ray-Based RL Frameworks
+## 3. Rollout-to-Train Data Movement in Ray-Based RL Systems
 
-Once intra-node packing and DP balancing are solved, the next bottleneck on multi-node clusters shifts outside the GPU to the **Ray transport path connecting Rollout workers to Trainer ranks**.
+Once intra-node packing and DP balancing are in place, the next multi-node bottleneck moves outside the GPU. It sits on the **Ray transport path connecting Rollout workers to Trainer ranks**.
 
-### 3.1 Why Single-Controller DataProto, Driver RPC, and Plasma Shared Memory Stall
+### 3.1 Bottlenecks in Single-Controller DataProto, Driver RPC, and Plasma
 
-Early Ray-based RL frameworks (exemplified by `verl`'s legacy `RayPPOTrainer` prior to v0.9) coupled control flow and bulk tensor movement on a single Python Driver:
+Early Ray-based RL trainers (such as `verl`'s pre-v0.9 `RayPPOTrainer`) coupled control orchestration and bulk tensor movement on one Python Driver:
 
-1. **Fan-in to one Driver**: Dozens or hundreds of Rollout workers return `DataProto` objects (`batch: TensorDict` plus `non_tensor_batch: dict[str, np.ndarray(dtype=object)]`) over Ray RPC to the single Driver process.
-2. **Driver-side concatenation, duplication, and sharding**: The Driver runs `DataProto.concat()`, GRPO `repeat(G)`, reward/advantage computation, and `chunk()` for the training DP mesh.
-3. **Fan-out via Plasma Object Store**: The Driver serializes each shard into Ray's Plasma store (backed by Linux `/dev/shm`), from which every Trainer rank calls `ray.get()` and deserializes its slice.
+1. Rollout workers send `DataProto` objects (`batch: TensorDict` and `non_tensor_batch: dict[str, np.ndarray(dtype=object)]`) over Ray RPC to one Driver process.
+2. The Driver runs `DataProto.concat()`, GRPO `repeat(G)`, reward and advantage computation, and `chunk()` for the training DP mesh.
+3. The Driver serializes each shard into Ray's Plasma store (Linux `/dev/shm`), and Trainer ranks call `ray.get()` to deserialize their slices.
 
-Beyond a few dozen GPUs or 16K–32K contexts, this design hits four compounding limits:
+Above a few dozen GPUs or 16K–32K contexts, this path hits four limits.
 
-- **Driver RAM doubling and OOM**: `concat` allocates a full global contiguous buffer, while `repeat`, `chunk`, and Plasma serialization create overlapping copies whose footprint grows linearly with global batch size.
-- **Python `pickle` overhead on `non_tensor_batch`**: Ray maps contiguous numeric NumPy/PyTorch buffers cleanly through shared memory, but `non_tensor_batch` stores ragged lists, conversation histories, tool JSON, and media objects inside `np.ndarray(dtype=object)`. Every cross-process hop triggers Python `pickle` serialization/deserialization and multi-second GC pauses on the Driver CPU.
-- **Plasma `/dev/shm` ceiling and object size caps**: Container `/dev/shm` is typically capped at 30%–50% of host RAM, so bulk writes trigger disk object spilling; furthermore, `alibaba/ROLL` (`remote_batch_transfer.md`) documents a hard **4 GB per-object `msgpack` limit**, forcing large `non_tensor_batch` payloads to be sharded across multiple storage units.
-- **Head-node NIC fan-in/fan-out congestion**: In disaggregated clusters, every byte crosses the network twice—Rollout pool → Driver NIC → Trainer pool—bottlenecking the entire cluster on one host's NIC.
+First, Driver host RAM doubles and OOMs. `concat` allocates one contiguous global buffer, while `repeat`, `chunk`, and Plasma writes create overlapping copies that scale linearly with global batch size.
 
-### 3.2 Modern Data-Plane Architectures Across Six Open-Source Frameworks
+Second, `non_tensor_batch` triggers heavy Python `pickle` overhead. Ray maps contiguous numeric NumPy and PyTorch arrays through shared memory with near-zero copy. However, `non_tensor_batch` stores ragged lists, chat histories, tool JSON, and media objects inside `np.ndarray(dtype=object)`. Every cross-process hop runs Python `pickle` element by element, saturating a single CPU core and causing multi-second GC pauses.
 
-Between 2025 and 2026, open-source RL frameworks converged on a clean split: **keep orchestration centralized on a lightweight single controller passing KB-scale metadata and keys, while moving bulk tensors worker-to-worker through a distributed data plane**.
+Third, Plasma `/dev/shm` hits size ceilings and object caps. Container `/dev/shm` typically covers only 30%–50% of host RAM, so bulk writes trigger disk object spilling. In addition, `alibaba/ROLL` (`remote_batch_transfer.md`) documents a hard **4 GB per-object `msgpack` limit**, requiring large `non_tensor_batch` payloads to split across storage units.
+
+Fourth, the head-node NIC congests under fan-in and fan-out. In disaggregated clusters, every byte crosses the network twice: from Rollout nodes to the Driver NIC, then out to Trainer nodes. One host NIC therefore throttles the entire cluster.
+
+### 3.2 Decoupled Data Planes Across Six Open-Source Frameworks
+
+Between 2025 and 2026, open-source RL frameworks adopted a decoupled architecture. A lightweight single controller still orchestrates steps using KB-scale metadata and keys. Meanwhile, bulk tensors move worker-to-worker through a distributed storage plane.
 
 ![Comparison between legacy coupled Ray Driver and Plasma transfer versus decoupled control-plane metadata and worker-to-worker TransferQueue RDMA/RDT data plane with DP leader broadcast](./assets/rl-ray-coupled-driver-vs-transferqueue.svg)
 
-Inspecting `main` branches across six frameworks as of December 2026 shows how each implements this separation:
+Main-branch code from December 2026 shows how six frameworks implement this separation.
 
 #### 1. `verl` (`verl-project/verl@10ad34e263a8`): From `DataProtoFuture` to `TransferQueue` and `RayRDT`
 
-`verl` moved through three generations: full `DataProto` via Driver → `DataProtoFuture` (`verl/protocol.py`) passing lazy Ray `ObjectRef`s → native **`TransferQueue`** integration in V1 via PR `#5401` (`Ascend/TransferQueue`, rooted in `AsyncFlow` `arXiv:2507.01663`).
+`verl` progressed through three transport stages. Early versions sent full `DataProto` batches through the Driver, and a middle stage introduced `DataProtoFuture` (`verl/protocol.py`) to pass lazy Ray `ObjectRef`s. In April 2026, PR `#5401` integrated **`TransferQueue`** (`Ascend/TransferQueue`, derived from `AsyncFlow`, `arXiv:2507.01663`) into V1 `main`.
 
-`TransferQueue` models the data plane as a distributed 2D table indexed by `(sample_row, field_column)`:
-- **Control plane (`TransferQueueController`)**: tracks per-`(sample, field)` production and consumption bitmaps without touching tensor bytes, pairing with pluggable `Sampler` classes (`GRPOGroupNSampler`) and `StreamingDataLoader`.
-- **Data plane (pluggable `StorageManager`)**: exposes async `put_data`, `get_data`, and `clear_data` across four backends—distributed CPU Ray actors (`SimpleStorageUnit`, default), **`MooncakeStore`** (GPU↔DRAM RDMA), **`Yuanrong`** (HBM/DRAM/SSD hierarchy), and **`RayRDT`** (Ray Direct Transport, transferring tensors directly actor-to-actor over NCCL/NIXL/RDMA without Plasma).
+`TransferQueue` organizes the data plane as a distributed 2D table indexed by `(sample_row, field_column)` for fields such as `input_ids`, `rollout_log_probs`, and `advantages`. Its control plane (`TransferQueueController`) tracks per-`(sample, field)` bitmaps without touching tensor bytes, pairing with pluggable `Sampler` classes (`GRPOGroupNSampler`) and `StreamingDataLoader`.
 
-Published numbers in `verl/docs/data/transfer_queue.md` report a **49.1%** end-to-end speedup for multimodal post-training on 128 × H100 GPUs, a **91%** reduction in head-node data-plane peak RAM on a 32-node GLM-5.2 run (Dressage), and stress-test stability with 8,192+ concurrent clients writing 2 TB across 4 nodes.
+Its pluggable `StorageManager` exposes async `put_data`, `get_data`, and `clear_data` across four backends. `SimpleStorageUnit` (default) uses distributed CPU Ray actors, **`MooncakeStore`** adds GPU↔DRAM RDMA, and **`Yuanrong`** manages an HBM/DRAM/SSD hierarchy. The fourth backend, **`RayRDT`** (Ray Direct Transport), sends tensors actor-to-actor over NCCL, NIXL, or RDMA without Plasma.
+
+Benchmarks in `verl/docs/data/transfer_queue.md` report a **49.1%** end-to-end speedup for multimodal post-training on 128 × H100 GPUs. On a 32-node GLM-5.2 run (Dressage), head-node data-plane peak RAM dropped by **91%**. Stress tests also verified 8,192+ concurrent clients writing 2 TB across 4 nodes.
 
 #### 2. `NeMo-RL` (`NVIDIA-NeMo/RL@dcaba545448b`): `SingleControllerActor`, Wire-Jagged `TransferQueue`, and DP Leader Broadcast
 
-`NeMo-RL` enforces zero bulk tensor traffic on the controller across every stage (`nemo_rl/data_plane/README.md`, `preshard.py`):
-- **Wire-jagged writes**: Rollout workers compress variable-length columns with `codec.pack_jagged_fields` directly into `TransferQueue` (`simple` or `mooncake_cpu` with GPUDirect RDMA staging and local NVMe SSD spill at `offload_threshold: 0.8`), returning only lightweight `KVBatchMeta` (`keys`, `sequence_lengths`, `tags`, `extra_info`) to the controller.
-- **Zero-I/O DP pre-sharding**: Using only `KVBatchMeta.sequence_lengths`, the driver runs `preshard.shard_meta_for_dp()` to assign length-balanced micro-batches and stamps `global_forward_pad_seqlen` into `extra_info` so DP ranks never materialize mismatched sequence dimensions.
-- **Replica-group leader fetch + intra-group NCCL broadcast**: For each DP replica group (spanning TP × CP × PP), **only Rank 0 fetches explicit `select_fields` from `TransferQueue`**, then broadcasts one field at a time over GPU NCCL (`_broadcast_batched_data_dict`) to its TP/CP/PP peers—cutting cross-node data-plane read volume by $\text{TP} \times \text{CP} \times \text{PP}$.
-- **Built-in data-plane observability**: `MetricsDataPlaneClient` reports `step/frac_of_step` (slowest-rank wall time divided by step duration) alongside `step/codec/{pack_s, unpack_s}` to isolate transport bottlenecks from packing overhead.
+`NeMo-RL` keeps bulk tensor traffic off the controller at every stage (`nemo_rl/data_plane/README.md`, `preshard.py`).
+
+At write time, Rollout workers compress variable-length columns with `codec.pack_jagged_fields` directly into `TransferQueue`. Backends include `simple` and `mooncake_cpu` (which supports GPUDirect RDMA staging and spills to local NVMe SSD at `offload_threshold: 0.8`). Workers return only lightweight `KVBatchMeta` (`keys`, `sequence_lengths`, `tags`, `extra_info`) to the controller.
+
+At sharding time, the driver reads only `KVBatchMeta.sequence_lengths` and calls `preshard.shard_meta_for_dp()` with zero tensor I/O. It stamps `global_forward_pad_seqlen` into `extra_info` so DP ranks never materialize mismatched sequence shapes for MoE All-to-All or CP.
+
+At read time, only Rank 0 of each DP replica group (spanning TP × CP × PP) fetches explicit `select_fields` from `TransferQueue`. That leader then broadcasts one field at a time over GPU NCCL (`_broadcast_batched_data_dict`) to its TP, CP, and PP peers. This design cuts cross-node data-plane read volume by $\text{TP} \times \text{CP} \times \text{PP}$.
+
+For observability, `MetricsDataPlaneClient` logs `step/frac_of_step` (slowest-rank wall time over step duration) and `step/codec/{pack_s, unpack_s}`. Engineers can separate transport bandwidth limits from packing CPU cost immediately.
 
 #### 3. `ROLL` (`alibaba/ROLL@344f0838734a`): `RemoteBatch` Proxy and Lazy Materialization
 
-`ROLL` introduced **`RemoteBatch`** in PR `#463` (`docs_roll/.../remote_batch_transfer.md`) as a low-friction wrapper over `DataProto`: `DataProto.to_remote()` uploads tensor and non-tensor columns to the transfer backend (`RowRemoteBatch` on `TransferQueue` by default, or `ColumnRemoteBatch` on `RayMemoryStore`) and passes only key metadata through Ray. Consumers retain `TensorDict`-like slicing via `BatchProxy`, call `RemoteBatch.materialize(fields)` lazily for required columns, and release storage with `drop()`.
+`ROLL` added **`RemoteBatch`** in PR `#463` (`docs_roll/.../remote_batch_transfer.md`) as a lightweight wrapper over `DataProto`. Calling `DataProto.to_remote()` uploads tensor and non-tensor fields to the backend (`RowRemoteBatch` on `TransferQueue` by default, or `ColumnRemoteBatch` on `RayMemoryStore`) and passes only key handles through Ray. Consumers slice and concat via `BatchProxy`, fetch columns lazily with `RemoteBatch.materialize(fields)`, and free storage via `drop()`.
 
-The `ROLL` docs flag two concrete operational caveats: sharding `SimpleStorage` across `num_data_storage_units: 16` CPU actors avoids the 4 GB `msgpack` limit but requires ~34+ spare CPUs per node (raising `RuntimeError` immediately if insufficient rather than hanging silently), and manually calling `to_remote()` inside Agentic env workers can leak remote entries when samples are later filtered out before `drop()`.
+The `ROLL` docs note two operational limits. First, sharding `SimpleStorage` across `num_data_storage_units: 16` CPU actors avoids the 4 GB `msgpack` cap. However, this requires ~34+ spare CPUs per node and raises `RuntimeError` immediately if resources fall short. Second, calling `to_remote()` manually inside Agentic env workers can leak remote entries if later filters discard samples before `drop()`.
 
 #### 4. `AReaL` (`inclusionAI/AReaL@7379e0d8e192`), `Miles / Slime` (`693d7cb74c02` / `7acc88139631`), and `OpenRLHF` (`69686e5d108a`)
 
-- **`AReaL`**: Delivers trajectories directly from inference workers to training via a replay buffer and sharded **`RTensor`** RPC transport (`areal/infra/rpc/rtensor.py`), bypassing Driver concatenation and supporting alias-preserving multimodal deduplication (Section 4.2).
-- **`Miles` / `Slime`**: Uses `DefaultDataBuffer` / `RolloutDataSourceWithBuffer` and sticky routing, relying on shared-memory zero-copy views on colocated nodes while offloading multi-terabyte weight refreshes to P2P RDMA across disaggregated pools (see [Async RL System Architecture Evolution](/post/async-rl-architecture-evolution-verl-areal-roll-nemo-miles) Section 3.5), and shrinking multimodal rollout payloads via single-sentinel emission.
-- **`OpenRLHF`**: `RemoteExperienceMaker` (`openrlhf/trainer/ppo_utils/experience_maker.py`) dispatches `Experience` lists through `RayActorGroup.async_run_method_batch` using Ray `ObjectRef`s and Plasma; clean for small-to-medium text runs, but still bound by Driver concatenation and Plasma copies when carrying heavy multimodal tensors.
+`AReaL` moves trajectories directly from inference workers to training through a replay buffer and sharded **`RTensor`** RPC transport (`areal/infra/rpc/rtensor.py`). It avoids Driver concatenation and supports alias-preserving multimodal deduplication (Section 4.2).
+
+`Miles` and `Slime` organize trajectory streams via `DefaultDataBuffer`, `RolloutDataSourceWithBuffer`, and sticky routing. Colocated nodes reuse shared-memory views to limit copies. Disaggregated clusters offload multi-terabyte weight updates to P2P RDMA (see [Async RL System Architecture Evolution](/post/async-rl-architecture-evolution-verl-areal-roll-nemo-miles) Section 3.5). On multimodal runs, Rollout emits single media sentinels to minimize payload size.
+
+`OpenRLHF`'s `RemoteExperienceMaker` (`openrlhf/trainer/ppo_utils/experience_maker.py`) dispatches `Experience` lists via `RayActorGroup.async_run_method_batch` over Ray `ObjectRef`s and Plasma. This path stays simple for small-to-medium text jobs, but Driver concatenation and Plasma copies still constrain heavy multimodal batches.
+
+The table below compares all six frameworks across packing, dynamic batching, Ray transport, and multimodal paths:
 
 | Framework (Verified Commit) | Container & Packing Format | Dynamic Batching & DP Sync | Rollout → Train Data Plane | Multimodal Pipeline Features |
 | :--- | :--- | :--- | :--- | :--- |
-| **`verl` V1** (`10ad34e263a8`) | Jagged `NestedTensor` + 1D `rmpad`; Megatron `THD` `PackedSeqParams` | `calculate_workload` + KK LDM; `AllReduce(MAX/MIN)` cap loop + PP end-light order | `TransferQueue` (PR `#5401`: `Simple` / `Mooncake` / `Yuanrong` / `RayRDT`) | `RLHFDataset` `run_in_executor` thread decode; 3D/4D M-RoPE + VLM `rmpad` / THD |
-| **`NeMo-RL`** (`dcaba545448b`) | `BatchedDataDict` + wire-jagged `TransferQueue`; Megatron `THD` + HybridEP pre-pad | 6 packers (MFFD default); zero-I/O `shard_meta_for_dp` + `global_forward_pad_seqlen` | `SingleControllerActor` + `TransferQueue` (`simple` / `mooncake_cpu` GDR + NVMe SSD) + DP leader NCCL bcast | Energon `PackedTensor` carrying jagged boundaries over TP broadcast |
-| **`ROLL`** (`344f0838734a`) | `DataProto` + 1D sequence packing; `mcore_adapter` THD mixin | Token-budget dynamic batching with DP-aligned micro-batch counts | `RemoteBatch` (PR `#463`, `RowRemoteBatch` on `TransferQueue`) + lazy `materialize` | `rlvr_vlm` on `RemoteBatch`; 16 storage units to bypass 4 GB `msgpack` cap |
-| **`AReaL`** (`7379e0d8e192`) | Flat 1D packing `seqpack.py`; Megatron packed CP | `MicroBatchSpec` (`ffd` / `kk`) + `n_mbs` / `n_mbs_divisor` sync | Replay buffer + sharded `RTensor` RPC transport | **Group-shared `processor_cache` + `RTensor(preserve_tensor_aliases=True)` 1:G dedup** |
+| **`verl` V1** (`10ad34e263a8`) | Jagged `NestedTensor` + 1D `rmpad`, Megatron `THD` `PackedSeqParams` | `calculate_workload` + KK LDM, `AllReduce(MAX/MIN)` cap loop + PP end-light order | `TransferQueue` (PR `#5401`: `Simple` / `Mooncake` / `Yuanrong` / `RayRDT`) | `RLHFDataset` `run_in_executor` thread decode, 3D/4D M-RoPE + VLM `rmpad` / THD |
+| **`NeMo-RL`** (`dcaba545448b`) | `BatchedDataDict` + wire-jagged `TransferQueue`, Megatron `THD` + HybridEP pre-pad | 6 packers (MFFD default), zero-I/O `shard_meta_for_dp` + `global_forward_pad_seqlen` | `SingleControllerActor` + `TransferQueue` (`simple` / `mooncake_cpu` GDR + NVMe SSD) + DP leader NCCL bcast | Energon `PackedTensor` carrying jagged boundaries over TP broadcast |
+| **`ROLL`** (`344f0838734a`) | `DataProto` + 1D sequence packing, `mcore_adapter` THD mixin | Token-budget dynamic batching with DP-aligned micro-batch counts | `RemoteBatch` (PR `#463`, `RowRemoteBatch` on `TransferQueue`) + lazy `materialize` | `rlvr_vlm` on `RemoteBatch`, 16 storage units to bypass 4 GB `msgpack` cap |
+| **`AReaL`** (`7379e0d8e192`) | Flat 1D packing `seqpack.py`, Megatron packed CP | `MicroBatchSpec` (`ffd` / `kk`) + `n_mbs` / `n_mbs_divisor` sync | Replay buffer + sharded `RTensor` RPC transport | **Group-shared `processor_cache` + `RTensor(preserve_tensor_aliases=True)` 1:G dedup** |
 | **`Miles` / `Slime`** (`693d7cb74c02`) | Megatron `THD` + FSDP/TorchTitan `packed_sequences` | Token-budget micro-batches + `dp_schedule` cross-step session lock | `DefaultDataBuffer` + shared memory / sticky router (P2P RDMA weights) | **Single-sentinel rollout emission**, trainer-side grid/audio expansion + CP `log_probs` re-alignment |
 | **`OpenRLHF`** (`69686e5d108a`) | `--packing_samples` 1D packing + Ring Attention | `get_seqlen_balanced_partitions` + ZeRO-3 equal-MB round-up | `RemoteExperienceMaker` + Ray `ObjectRef` / Plasma store | `mm_train_inputs_list` dispatched via `RayActorGroup` |
 
 ---
 
-## 4. Multimodal RL (Image, Audio, Video): Payload Pressure and Five Production Solutions
+## 4. Multimodal RL (Image, Audio, Video): Payload Volume and Five Engineering Solutions
 
-If long-context text pushes the RL data plane from invisible to important, **image, audio, and video RL** changes payload size by orders of magnitude. Carrying text-era `DataProto` habits straight into VLM or Omni RL routinely crashes the very first step with host OOM, `/dev/shm` exhaustion, or `pickle` CPU stalls.
+Long-context text makes the data plane worth optimizing, whereas **image, audio, and video RL** increases payload volume by orders of magnitude. Reusing text-era `DataProto` transport for VLM or Omni RL often crashes step 1 with host OOM, `/dev/shm` exhaustion, or `pickle` stalls.
 
-### 4.1 Byte-Volume Accounting Across Modalities and the GRPO Group Multiplier
+### 4.1 Byte Volume Across Modalities and the GRPO Group Multiplier
 
-Using native dynamic-resolution VLM parameters (Qwen2.5-VL / Qwen3-VL: `patch_size=14`, `temporal_patch_size=2`, 3 RGB channels → raw patch dim $d_p = 3 \times 2 \times 14 \times 14 = 1{,}176$) alongside typical audio and video settings, the table below accounts for **a single prompt** and **one global batch (512 prompts × GRPO group size $G = 8$ = 4,096 trajectories, or $G = 16$ = 8,192 trajectories)** in binary units ($1\text{ MiB} = 2^{20}\text{ B}$, $1\text{ GiB} = 2^{30}\text{ B}$):
+Below we compute exact byte sizes using native dynamic-resolution VLM parameters (Qwen2.5-VL / Qwen3-VL: `patch_size=14`, `temporal_patch_size=2`, 3 RGB channels, so $d_p = 3 \times 2 \times 14 \times 14 = 1{,}176$) plus typical audio and video formats. The table covers one prompt and one global batch of 512 prompts at $G = 8$ (4,096 trajectories) and $G = 16$ (8,192 trajectories) in binary units ($1\text{ MiB} = 2^{20}\text{ B}$, $1\text{ GiB} = 2^{30}\text{ B}$):
 
 | Modality & Specification | Encoded / Raw Compact Size | Decoded Float Tensor (FP32 / BF16) | 512 Prompts × 1 Copy (Deduplicated) | 512 Prompts × $G=8$ (Naive Repeat) | 512 Prompts × $G=16$ (Naive Repeat) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -355,103 +388,121 @@ Using native dynamic-resolution VLM parameters (Qwen2.5-VL / Qwen3-VL: `patch_si
 | **Video 64f @ 448×448** (`grid=(32,32,32)` = 32,768 patches) | `~4.0 MiB` (MP4) | `147.00 MiB` / `73.50 MiB` | `73.50 GiB` (FP32) / **`2.00 GiB` (MP4)** | **`588.00 GiB`** (FP32) | **`1,176.00 GiB`** (1.15 TiB) |
 | **Long video 128f @ 560×560** (`grid=(64,40,40)` = 102,400 patches) | `~10.0 MiB` (MP4) | `459.38 MiB` / `229.69 MiB` | `229.69 GiB` (FP32) / `5.00 GiB` (MP4) | **`1,837.5 GiB`** (1.79 TiB) | **`3,675.0 GiB`** (3.59 TiB) |
 
-Two failure mechanisms jump straight off that ledger:
+Two failure mechanisms stand out from these numbers.
 
-1. **The GRPO group multiplier pushes single-step volume from GiB to TiB**: Repeating 512 text prompts $G=8$ times costs only 0.41 GiB. Repeating 512 64-frame 448×448 videos $G=8$ times as decoded FP32 tensors explodes to **588.00 GiB** (**1.15 TiB** at $G=16$), far exceeding single-node Driver RAM and `/dev/shm`.
-2. **Storing ragged media in `non_tensor_batch` breaks `pickle` sharing**: Because image resolutions and video frame counts vary across samples, `pixel_values` and `PIL.Image` objects cannot stack into a fixed 2D tensor, so legacy collators (`verl/utils/dataset/rl_dataset.py` `collate_fn`) place them inside `np.ndarray(dtype=object)`. Calling `DataProto.repeat(G)` runs `np.repeat(val, G, axis=0)`, which only duplicates Python object references inside one process—but once `chunk()` splits the batch across workers and Ray RPC / `msgpack` serializes each chunk independently, memoization across chunks disappears and the same image or video gets pickled $G$ separate times, saturating CPU cores, memory bandwidth, and Plasma storage.
+First, the GRPO group multiplier pushes single-step volume from GiB to TiB. Repeating 512 text prompts $G=8$ times costs only 0.41 GiB. Repeating 512 64-frame 448×448 videos $G=8$ times as decoded FP32 tensors grows to **588.00 GiB**, or **1.15 TiB** at $G=16$. That volume exceeds single-node Driver RAM and `/dev/shm`.
 
-### 4.2 Wire Slimming: 1:G Deduplication, Encoded-Byte Lazy Decode, and Frozen-Encoder Trade-Offs
+Second, placing ragged media inside `non_tensor_batch` breaks `pickle` sharing. Image resolutions and video frame counts vary across samples, so `pixel_values` and `PIL.Image` objects cannot stack into a fixed 2D tensor. Legacy collators (`verl/utils/dataset/rl_dataset.py` `collate_fn`) therefore store `multi_modal_data` and `multi_modal_inputs` in `np.ndarray(dtype=object)`. Calling `DataProto.repeat(G)` runs `np.repeat(val, G, axis=0)`, which duplicates only object pointers inside the Driver. Once `chunk()` splits the batch across workers and Ray RPC or `msgpack` serializes each chunk separately, cross-chunk memoization disappears. The runtime pickles each image or video $G$ times, saturating CPU cores, memory bandwidth, and Plasma storage.
 
-Three transport-layer techniques cut multimodal data-plane traffic by two to three orders of magnitude. The figure below contrasts the log-scale batch volume across compression stages and traces the zero-pixel-return Rollout-to-Trainer pipeline:
+### 4.2 Wire Reduction: 1:G Deduplication, Lazy Decode, and Frozen-Encoder Trade-Offs
+
+Three transport-layer techniques cut multimodal data-plane traffic by two to three orders of magnitude. The figure below compares log-scale batch volume across compression stages and traces the zero-pixel-return rollout-to-trainer pipeline:
 
 ![Quantitative log-scale comparison of multimodal GRPO batch byte volumes for 512 prompts times G=8 and the three-stage deduplicated lazy-decode pipeline](./assets/rl-multimodal-grpo-dedup-compression.svg)
 
 #### Solution 1: Prompt-Level 1:G Group Deduplication
 
-In GRPO, RLOO, and DAPO, all $G$ responses in a prompt group condition on the **exact same input image, audio clip, or video**. Storage and preprocessing should materialize **1** media payload per `prompt_id` (or content hash), while all $G$ trajectories hold lightweight references (`1:G` sharing).
+In GRPO, RLOO, and DAPO, all $G$ responses in one prompt group condition on the exact same image, audio clip, or video. Storage and preprocessing should materialize **1** media payload per `prompt_id` (or content hash) while all $G$ trajectories share lightweight references (`1:G` sharing).
 
-A concrete production implementation lives in **`inclusionAI/AReaL`** (`tests/v2/inference_service/test_group_multimodal_transport.py`): the v2 data proxy attaches a shared `processor_cache` to each GRPO group so $G$ concurrent rollout requests trigger exactly **1** image-processor invocation (`processor.call_count == unique_images`) and store **1** `RTensor` shard. When training calls `RTensor.localize(trajectory, preserve_tensor_aliases=True)`, each shard crosses the wire exactly **once** and localizes back into $G$ references aliasing the same underlying tensor—an immediate $8\times\text{–}16\times$ reduction with zero information loss.
+**`inclusionAI/AReaL`** (`tests/v2/inference_service/test_group_multimodal_transport.py`) demonstrates this pattern in code. Its v2 data proxy attaches one shared `processor_cache` to each GRPO group so $G$ rollout requests invoke preprocessing once (`processor.call_count == unique_images`) and write **1** `RTensor` shard. When training calls `RTensor.localize(trajectory, preserve_tensor_aliases=True)`, each shard crosses the network **once** and localizes into $G$ references aliasing the same tensor. This cuts multimodal volume by $G\times$ ($8\times\text{–}16\times$) with zero information loss.
 
-#### Solution 2: Pass Encoded Bytes or Content-Addressed URIs—Never Ship Raw Media Back from Rollout
+#### Solution 2: Pass Encoded Bytes or URIs Without Returning Raw Media From Rollout
 
-Even after 1:G deduplication, 512 64-frame videos still weigh 73.50 GiB as FP32 `pixel_values`, whereas their H.264/MP4 encoded bytes take only **2.00 GiB** (**36.8×** smaller). For 512 1008×1008 images, JPEG bytes take **0.125 GiB** vs 11.63 GiB FP32 (**93×** smaller, or **744×** smaller than naive $G=8$ FP32). If media lives on shared cluster storage (Lustre, object store, or distributed cache), passing 512 ~256-byte URIs / `sample_id`s puts just **128 KiB** on the control wire.
+Even after 1:G deduplication, 512 64-frame videos occupy 73.50 GiB as FP32 `pixel_values`, whereas H.264/MP4 encoded bytes take **2.00 GiB** (**36.8×** smaller). For 512 1008×1008 images, JPEG bytes occupy **0.125 GiB** versus 11.63 GiB FP32 (**93×** smaller, or **744×** smaller than naive $G=8$ FP32). When media sits on shared storage (Lustre, object store, or distributed cache), passing 512 ~256-byte URIs or `sample_id`s puts just **128 KiB** on the control wire.
 
-Production multimodal pipelines therefore enforce two rules:
+Multimodal RL pipelines enforce two rules based on this gap.
 
-1. **Rollout never sends raw media back to Trainer**: Rollout decodes the prompt media locally to generate text responses and writes back **only `response_token_ids`, `rollout_log_probs`, `reward`, and `sample_id`** (plus lightweight URIs if multi-turn tools produce new visual observations). The Trainer reloads the encoded bytes directly from shared storage/cache by `sample_id`, eliminating the most expensive return leg across the cluster.
-2. **Lazy decode at Trainer ingress**: Decode JPEG/MP4/FLAC into `pixel_values` just before ViT/audio forward using a background CPU thread pool (or GPU `nvJPEG` / NVIDIA DALI). Watch out for one async-runtime trap: running synchronous PIL / `qwen_vl_utils` decoding and `smart_resize` directly inside an `asyncio` AgentLoop blocks the event loop and starves hundreds of concurrent HTTP sockets. `verl`'s `RLHFDataset.process_vision_info` (`verl/utils/dataset/rl_dataset.py` L444–L458) explicitly offloads decoding via `loop.run_in_executor(None, ...)`, leveraging GIL release in PIL/NumPy to keep the event loop responsive.
+First, Rollout never sends raw media tensors back to the Trainer. Rollout decodes prompt media locally to generate text responses, then writes back only `response_token_ids`, `rollout_log_probs`, `reward`, and `sample_id` (plus lightweight URIs for newly generated multi-turn visual observations). The Trainer reloads encoded bytes directly from shared storage or cache by `sample_id`, removing the heaviest return transfer across the cluster.
 
-#### Solution 3: Exact Byte Accounting for Frozen vs Unfrozen Vision/Audio Encoders
+Second, the Trainer decodes encoded bytes lazily at ingress. A background CPU thread pool (or GPU `nvJPEG` / NVIDIA DALI) decodes JPEG, MP4, or FLAC into `pixel_values` right before ViT or audio forward. Avoid running synchronous PIL, `qwen_vl_utils`, or `smart_resize` calls directly on an `asyncio` AgentLoop event loop, which blocks hundreds of concurrent HTTP sockets. `verl`'s `RLHFDataset.process_vision_info` (`verl/utils/dataset/rl_dataset.py` L444–L458) offloads decoding via `loop.run_in_executor(None, ...)`, using GIL release in PIL and NumPy to keep the event loop responsive.
 
-Many VLM RL runs freeze the vision or audio encoder (`freeze_vision_tower=True`) and update only the LLM backbone. A natural question follows: can we cache post-projector visual embeddings in the data plane to skip ViT forward on the Trainer?
+#### Solution 3: Exact Byte Accounting for Frozen Versus Unfrozen Encoders
 
-Checking exact bytes for Qwen2.5-VL-7B (2×2 spatial patch merger reducing token count by $4\times$, LLM hidden size $D = 3{,}584$, BF16 = 2 bytes/elem):
+Many VLM RL runs freeze the vision or audio encoder (`freeze_vision_tower=True`) and train only the LLM parameters. Engineers often ask whether caching post-projector visual embeddings in the data plane avoids repeated ViT forward passes on the Trainer.
 
-- **1008×1008 image** (5,184 patches → **1,296 visual tokens**):
-  - Unfrozen ViT (must retain/re-decode `pixel_values` for ViT backward): `23.26 MiB` (FP32) or `11.63 MiB` (BF16).
-  - Frozen ViT post-projector `[1296, 3584]` BF16 cache: **`8.86 MiB`** (**2.62×** smaller than FP32 `pixel_values`, **1.31×** smaller than BF16 `pixel_values`, yet **35× larger** than `0.25 MiB` JPEG).
-- **64-frame 448×448 video** (32,768 patches → **8,192 visual tokens**):
-  - Unfrozen ViT: `147.00 MiB` (FP32) or `73.50 MiB` (BF16).
-  - Frozen ViT post-projector `[8192, 3584]` BF16 cache: **`56.00 MiB`** (**2.62×** smaller than FP32, yet **14× larger** than `4.0 MiB` MP4).
+Exact byte counts for Qwen2.5-VL-7B (2×2 spatial merger cutting tokens by $4\times$, LLM hidden size $D = 3{,}584$, BF16 at 2 bytes per element) clarify the trade-off.
 
-This accounting corrects a common misconception—**caching visual embeddings is not automatically smaller on the wire than transferring encoded media**. The real decision boundary is sharp:
-- **Unfrozen encoder (`freeze_vision_tower=False`)**: ViT backward requires raw `pixel_values`, so cached embeddings cannot be used; stick to 1:G encoded bytes/URI + lazy Trainer decode.
-- **Frozen encoder (`freeze_vision_tower=True`)**: Caching 1:G shared BF16 `[N_vis, D]` embeddings pays off when Rollout and Trainer are **colocated or linked by high-bandwidth RDMA/DRAM** AND the same prompts are consumed across multiple passes per step (multi-epoch Actor updates + Reference `log_probs` + Critic). Over slower networks with single-pass consumption, transferring compact JPEG/MP4 bytes and re-running ViT locally is both faster and lighter on memory.
+For a `1008×1008` image (5,184 patches merged to **1,296 visual tokens**), an unfrozen ViT needs `pixel_values` for backward: `23.26 MiB` (FP32) or `11.63 MiB` (BF16). Caching frozen post-projector `[1296, 3584]` BF16 embeddings takes **`8.86 MiB`**. That cache is **2.62×** smaller than FP32 `pixel_values` and **1.31×** smaller than BF16 `pixel_values`, yet **35× larger** than `0.25 MiB` JPEG bytes.
 
-### 4.3 Ragged Multimodal Patch Packing and Heterogeneous Cross-DP Load Balancing
+For a 64-frame `448×448` video (32,768 patches merged to **8,192 visual tokens**), an unfrozen ViT needs `147.00 MiB` (FP32) or `73.50 MiB` (BF16). Caching frozen post-projector `[8192, 3584]` BF16 embeddings takes **`56.00 MiB`**, which is **2.62×** smaller than FP32 yet **14× larger** than `4.0 MiB` MP4 bytes.
 
-Once multimodal payloads reach the GPU, two layout challenges remain: **packing variable-resolution patches without spatial padding** and **balancing mixed-modality encoder compute across DP ranks**.
+Caching visual embeddings is therefore not automatically smaller on the wire than shipping encoded media. The decision depends on two conditions.
+
+When `freeze_vision_tower=False`, ViT backward requires raw `pixel_values`, so cached embeddings cannot work. Use 1:G encoded bytes or URIs with lazy Trainer decode.
+
+When `freeze_vision_tower=True`, caching 1:G shared BF16 `[N_vis, D]` embeddings pays off only when two conditions hold together. First, Rollout and Trainer must be **colocated or linked by high-bandwidth RDMA / shared DRAM**. Second, each step must consume those prompts across multiple passes (multi-epoch Actor updates, Reference `log_probs`, and Critic forward). Over slower networks with single-pass consumption, shipping compact JPEG/MP4 bytes and running ViT locally is faster and uses less memory.
+
+### 4.3 Multimodal Patch Packing and Heterogeneous Cross-DP Load Balancing
+
+Once multimodal payloads reach the GPU, two layout tasks remain: **packing variable-resolution patches without spatial padding** and **balancing mixed-modality encoder compute across DP ranks**.
 
 ![Variable-resolution ragged multimodal patch packing with 3D M-RoPE injection and two-stage All-to-All vision encoder load balancing across DP ranks](./assets/rl-multimodal-patch-pack-and-dp-balance.svg)
 
 #### Solution 4: Ragged Patch Packing, Sentinel Expansion, and M-RoPE Alignment
 
-Modern native-resolution VLMs (Qwen2.5-VL, Qwen3-VL, Kimi-VL) avoid fixed-grid spatial padding by flattening all images and video frames in a micro-batch into one 2D ragged tensor:
+Older VLMs (such as LLaVA with fixed 336×336 grids) rescale all images to one grid, causing resolution distortion and spatial padding. Native dynamic-resolution VLMs (Qwen2.5-VL, Qwen3-VL, Kimi-VL) flatten all images and video frames in a micro-batch into one 2D ragged tensor.
 
-- **Varlen ViT packing**: Concatenate per-image `(1, H_i, W_i)` and per-video `(T_i, H_i, W_i)` patches into `pixel_values [total_patches, d_p]`, derive `cu_seqlens_vit` from `image_grid_thw` / `video_grid_thw`, and execute ViT FlashAttention varlen with zero spatial padding.
-- **3D/4D M-RoPE injection into packed LLM streams**: After 2×2 spatial merging, splice visual tokens into the packed 1D LLM sequence with multi-dimensional **M-RoPE `position_ids`** (`[3, 1, T_total]` for Temporal, Height, Width—or `[4, 1, T_total]` in `verl`'s `FSDPEngineWithLMHead`), resetting cleanly at each `cu_seqlens` boundary.
-- **Two practical open-source patterns**:
-  - **`Miles` single-sentinel expansion (`miles/backends/training_utils/data/multimodal.py`)**: Rollout emits only **1** media sentinel token per image/audio item to avoid bloating `input_ids` during sampling; on the Trainer side, `expand_multimodal_rollout_data_in_place` expands sentinels using `grid_thws` / `mm_audio_num_tokens` and automatically re-gathers and re-slices `rollout_log_probs` when `CP > 1` with `qkv_format="thd"`.
-  - **`NeMo-RL` `PackedTensor` boundary transport (`nemo_rl/data/energon/multimodal/packing.py`)**: Because TP replica broadcasts reject Python lists of jagged tensors, Energon wraps per-pack `cu_seqlens` and `cu_seqlens_padded` in `PackedTensor(boundaries, dim_to_pack=0)` for direct NCCL broadcast.
+On the vision side, the packer concatenates per-image `(1, H_i, W_i)` and per-video `(T_i, H_i, W_i)` patches into `pixel_values [total_patches, d_p]`. It derives `cu_seqlens_vit` from `image_grid_thw` and `video_grid_thw` and runs ViT FlashAttention varlen with zero spatial padding.
 
-#### Solution 5: Heterogeneous Multimodal Dynamic Batching and Two-Stage DP Balancing
+On the LLM side, 2×2 spatial merging reduces visual tokens before splicing them into the packed 1D text stream. The model builds multi-dimensional **M-RoPE `position_ids`** (`[3, 1, T_total]` for Temporal, Height, Width, or `[4, 1, T_total]` in `verl`'s `FSDPEngineWithLMHead`), resetting at every `cu_seqlens` boundary.
 
-When training mixes text-only prompts, single images, multi-image documents, audio, and long videos, **balancing DP ranks purely by LLM sequence length causes severe ViT stragglers**. Suppose DP Rank 0 holds a 64-frame video prompt plus a short answer (8K total LLM tokens, 32,768 ViT patches), while DP Rank 1 holds an 8K text-only trajectory (0 ViT patches). Both ranks spend equal time in the LLM backbone, yet DP Rank 1 sits completely idle while DP Rank 0 runs forward and backward across 32,768 visual patches.
+Two open-source implementation details address common multimodal packing issues.
 
-Production systems address this with two complementary mechanisms:
+In **`Miles`** (`miles/backends/training_utils/data/multimodal.py`), Rollout emits only **1** media sentinel token per image or audio clip to avoid bloating `input_ids` during generation. On the Trainer, `expand_multimodal_rollout_data_in_place` expands sentinels using `grid_thws` or `mm_audio_num_tokens`. When `CP > 1` with `qkv_format="thd"`, it also re-gathers and re-slices `rollout_log_probs` automatically.
 
-1. **Two-stage decoupled encoder All-to-All balancing**: Exemplified by `ByteDance-Seed/VeOmni` (`0ad0411835c3`, `Qwen3VLEncoderDataBalance` in `veomni/utils/data_balance/data_balance.py`), which separates ViT balancing from LLM balancing:
-   - Before ViT forward, `balance_data(pixel_values, grid_thw)` gathers patch counts $p_i = T_i \cdot H_i \cdot W_i$ across the DP group, assigns items greedily using quadratic patch workload $w_i = p_i^2$ (`post_mbs_balancing_greedy_without_pad`), and runs a cross-DP `All-to-All` to spread visual patches evenly across every GPU.
-   - After ViT forward (including `deepstack_feature_lists`), `data_bridge()` runs `reverse_all_to_all_redistribution` to return visual embeddings to their original DP owners for the already LLM-balanced backbone pass; during backward, gradients automatically flow back through the reverse `All-to-All` to the rank that computed the ViT forward.
-2. **Static joint cost-model DP sharding**: When inter-node bandwidth is tight or the vision tower is frozen, the driver can weight samples with a joint cost inside `shard_meta_for_dp` / Karmarkar-Karp:
+In **`NeMo-RL`** (`nemo_rl/data/energon/multimodal/packing.py`), TP replica broadcasts reject Python lists of jagged tensors. Energon wraps per-pack `cu_seqlens` and `cu_seqlens_padded` in `PackedTensor(boundaries, dim_to_pack=0)` so NCCL can broadcast them directly.
+
+#### Solution 5: Heterogeneous Multimodal Batching and Two-Stage DP Balancing
+
+When training mixes text prompts, single images, multi-image documents, audio, and long videos, **balancing DP ranks only by LLM sequence length creates severe ViT stragglers**. Suppose DP Rank 0 holds a 64-frame video prompt plus a short answer (8K LLM tokens, 32,768 ViT patches). Meanwhile, DP Rank 1 holds an 8K text-only trajectory with 0 ViT patches. Both ranks spend equal time in the LLM layers, while DP Rank 1 sits idle during Rank 0's ViT forward and backward passes.
+
+Two complementary methods handle heterogeneous multimodal workloads.
+
+The first method is **two-stage All-to-All balancing for the vision encoder**, implemented in `ByteDance-Seed/VeOmni` (`0ad0411835c3`, `Qwen3VLEncoderDataBalance` in `veomni/utils/data_balance/data_balance.py`). This method separates ViT balancing from LLM balancing. Before ViT forward, `balance_data(pixel_values, grid_thw)` gathers patch counts $p_i = T_i \cdot H_i \cdot W_i$ across DP, partitions items greedily by quadratic cost $w_i = p_i^2$ (`post_mbs_balancing_greedy_without_pad`), and runs a cross-DP `All-to-All` to spread patches evenly across GPUs. After ViT forward (including `deepstack_feature_lists`), `data_bridge()` runs `reverse_all_to_all_redistribution` to return visual embeddings to their original DP owners for the LLM-balanced pass. During backward, gradients flow back through that reverse `All-to-All` to the GPU that ran ViT forward.
+
+The second method is **static joint cost-model DP sharding**. When inter-node bandwidth is tight or the vision encoder is frozen, the driver weights samples with a joint cost inside `shard_meta_for_dp` or Karmarkar-Karp:
 
 $$
 W_{\text{total}} = \alpha \cdot W_{\text{ViT}}(N_{\text{patch}}) + W_{\text{LLM}}(L_{\text{seq}})
 $$
 
-   where $\alpha$ is calibrated via offline profiling of per-patch vs per-token latency. Static joint sharding avoids `All-to-All` communication, though when a single long video dominates a micro-batch, two-stage `All-to-All` redistribution is still needed to split encoder work across multiple GPUs.
+Offline profiling calibrates $\alpha$ as the latency ratio between one visual patch and one LLM token. Static joint sharding avoids extra `All-to-All` transfers. However, when one long video dominates a micro-batch, two-stage `All-to-All` redistribution is still required to split encoder work across GPUs.
 
 ---
 
-## 5. Architecture Selection and Production Troubleshooting Checklist
+## 5. Architecture Selection and Troubleshooting Checklist
 
-### 5.1 Recommended Data-Plane Stack by Workload Profile
+### 5.1 Selecting a Data-Plane Stack by Workload Scale
 
-Not every RL run needs distributed RDMA storage and two-stage encoder `All-to-All` on day one. Match the stack to workload scale:
+Not every RL workload requires distributed RDMA storage and two-stage encoder `All-to-All` on day one. Choose the stack by workload scale:
 
 | Workload Profile | Tensor Container & Packing | Rollout → Train Data Plane | Multimodal & Balancing Priorities |
 | :--- | :--- | :--- | :--- |
 | **Small/medium text RL** ($\le 32$ GPUs, response $\le 4\text{K}$) | Flat 1D `rmpad` or Megatron `THD` + `use_dynamic_bsz=True` | `verl` `DataProtoFuture` / local shared-memory queue | Enforce `same_micro_num_in_dp=True` and global token-mean loss |
-| **Large-scale long-CoT / Agentic RL** (100–1,000+ GPUs, 16K–128K) | PyTorch Jagged `NestedTensor` across transport & `TensorDict`; zero-copy unwrap to `rmpad` / `THD` (upgrade to Prefix-Tree Packing when prefix sharing is high) | `TransferQueue` (`Mooncake` RDMA / `RayRDT`) + zero-I/O `shard_meta_for_dp` + DP leader fetch with intra-replica NCCL broadcast | Add CP local `log_probs`, quadratic `calculate_workload`, and PP end-light ordering |
-| **Multimodal RL (Image / Audio / Video)** | Jagged NJT / `THD` for text; ragged `[total_patches, d_p]` + `grid_thw` + M-RoPE + single-sentinel expansion | Mandatory 1:G content-addressed store + encoded bytes (JPEG/MP4/FLAC) + lazy Trainer decode; **never ship raw pixels back from Rollout** | Unfrozen ViT: lazy decode + two-stage `All-to-All` encoder balance; Frozen ViT: evaluate local BF16 feature cache only for colocated multi-pass reuse |
+| **Large-scale long-CoT / Agentic RL** (100–1,000+ GPUs, 16K–128K) | PyTorch Jagged `NestedTensor` across transport & `TensorDict`, zero-copy unwrap to `rmpad` / `THD` (upgrade to Prefix-Tree Packing when prefix sharing is high) | `TransferQueue` (`Mooncake` RDMA / `RayRDT`) + zero-I/O `shard_meta_for_dp` + DP leader fetch with intra-replica NCCL broadcast | Add CP local `log_probs`, quadratic `calculate_workload`, and PP end-light ordering |
+| **Multimodal RL (Image / Audio / Video)** | Jagged NJT / `THD` for text, ragged `[total_patches, d_p]` + `grid_thw` + M-RoPE + single-sentinel expansion | Mandatory 1:G content-addressed store + encoded bytes (JPEG/MP4/FLAC) + lazy Trainer decode, **never ship raw pixels back from Rollout** | Unfrozen ViT: lazy decode + two-stage `All-to-All` encoder balance, Frozen ViT: evaluate local BF16 feature cache only for colocated multi-pass reuse |
 
-### 5.2 Five High-Frequency Failure Modes to Check First
+### 5.2 Five High-Frequency Failure Modes
 
-1. **Random NCCL Watchdog hangs after enabling `use_dynamic_bsz`**: Verify `same_micro_num_in_dp=True` is active on every role (Actor, Ref, Critic) and that the `num_micro_batches` feasibility retry synchronizes via `AllReduce(MIN)` across DP; under Megatron MoE HybridEP, confirm `moe_hybridep_prepad_packed_inputs: true` or `global_forward_pad_seqlen` is set.
-2. **Intermittent OOMs despite Sequence Packing**: Verify the planner does not trust `ceildiv(total_seqlen, max_token_len)` without checking indivisible-sample overflow; when using `pad_to_length` or `2 * TP * CP` Zigzag alignment, confirm `sequence_length_alignment` is included *before* bin packing rather than expanding packed sequences past `max_token_len` afterward.
-3. **Ray Driver CPU spikes, climbing host RAM, or `/dev/shm` alerts**: Audit `non_tensor_batch` for large `object`-dtype arrays or un-deduplicated `PIL.Image` / `pixel_values`; check whether `DataProto.concat` / `repeat(G)` still runs on the Driver instead of `TransferQueue` / `RemoteBatch`; on `ROLL` `SimpleStorage`, verify `num_data_storage_units` is high enough to stay under the 4 GB `msgpack` object cap.
-4. **Collapsed multimodal Rollout concurrency and HTTP timeouts**: Check whether synchronous image/video decoding (`PIL`, `cv2`, `smart_resize`) is running directly on the `asyncio` event loop instead of offloading to a thread pool (`run_in_executor`) or dedicated preprocessing workers.
-5. **Sawtooth GPU utilization with idle DP ranks in multimodal RL**: Compare per-rank ViT forward/backward vs LLM forward/backward durations in a profiler; flat LLM bars paired with wildly uneven ViT bars confirm text-only DP balancing is creating ViT stragglers—enable two-stage `All-to-All` encoder balancing or a joint ViT+LLM cost model.
+#### 1. Random NCCL Watchdog Hangs After Enabling `use_dynamic_bsz`
+
+Verify that `same_micro_num_in_dp=True` is active across Actor, Ref, and Critic roles. Confirm that the `num_micro_batches` feasibility retry loop runs `AllReduce(MIN)` across DP. Under Megatron MoE HybridEP, verify `moe_hybridep_prepad_packed_inputs: true` or `global_forward_pad_seqlen`.
+
+#### 2. Intermittent Single-Step OOMs With Sequence Packing Enabled
+
+Confirm that the planner checks indivisible-sample overflow instead of trusting `ceildiv(total_seqlen, max_token_len)`. When `pad_to_length` or `2 * TP * CP` Zigzag alignment is active, apply `sequence_length_alignment` before bin packing so post-pack padding never exceeds `max_token_len`.
+
+#### 3. Ray Driver CPU Spikes, Growing Host RAM, or `/dev/shm` Alerts
+
+Audit `non_tensor_batch` for large `object`-dtype arrays or duplicated `PIL.Image` and `pixel_values` objects. Check whether `DataProto.concat` and `repeat(G)` still run on the Driver instead of `TransferQueue` or `RemoteBatch`. On `ROLL` `SimpleStorage`, raise `num_data_storage_units` to stay under the 4 GB `msgpack` cap.
+
+#### 4. Low Multimodal Rollout Concurrency and HTTP Timeouts
+
+Check whether synchronous image or video decoding (`PIL`, `cv2`, `smart_resize`) runs directly on the `asyncio` event loop. Move decoding to a thread pool (`run_in_executor`) or dedicated preprocessing workers.
+
+#### 5. Sawtooth GPU Utilization and Idle DP Ranks in Multimodal Training
+
+Compare per-rank ViT forward/backward bars against LLM forward/backward bars in a profiler. Flat LLM bars paired with uneven ViT bars show text-only DP balancing is causing ViT stragglers. Enable two-stage `All-to-All` encoder balancing or a joint ViT+LLM cost model.
 
 ---
 
