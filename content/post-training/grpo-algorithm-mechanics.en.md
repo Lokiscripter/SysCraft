@@ -1,102 +1,104 @@
 ---
-title: "GRPO Algorithm Mechanics and Implementation: From Critic-Free Advantage Estimation to k3 KL Constraints"
-subtitle: "Dissecting group-relative advantage statistics, asymmetric clipping bounds, Schulman k3 KL derivation, and structural biases in the original objective"
+title: "GRPO Algorithm Mechanics and Implementation: Critic-Free Advantage Estimation and k3 KL Constraints"
+subtitle: "Group-relative advantage statistics, asymmetric clipping bounds, Schulman k3 KL derivation, and structural biases in the original objective"
 keywords: ["GRPO", "PPO", "Policy Gradient", "KL Divergence"]
-summary: "GRPO replaces PPO's Critic network with group-sampled baselines under the same prompt and moves the KL penalty from the reward into the loss function. This post breaks down its objective, group-advantage statistical boundaries, asymmetric clip behavior, the value-vs-gradient distinction of Schulman's k3 KL estimator, and an FP32-safe PyTorch implementation."
-sourceUpdated: "2026-12-07"
+summary: "GRPO replaces PPO's Critic network with group-sampled baselines under the same prompt and moves the KL penalty from the reward into the loss function. This article derives the GRPO objective, group-advantage statistical boundaries, asymmetric clip behavior, the value-vs-gradient split in Schulman's k3 KL estimator, and an FP32-safe PyTorch implementation."
+sourceUpdated: "2026-12-29"
 ---
 
-In reinforcement learning post-training for LLMs, classic RLHF-PPO runs into two coupled bottlenecks: **doubled model and optimizer memory overhead**, and **value-estimation bias under sparse terminal rewards**. On tasks like math reasoning and code generation — where feedback arrives only at the end of the sequence (outcome reward) — maintaining a per-token Critic network at the same scale as the Actor both drives up memory cost and lets early baseline errors and GAE bootstrapping bias distort policy updates.
+In RL post-training for LLMs, classic RLHF-PPO hits two coupled bottlenecks: **doubled model and optimizer memory**, and **value-estimation bias under sparse terminal rewards**. Math reasoning and code generation provide feedback only at the end of a sequence (outcome reward). Keeping a per-token Critic at the same scale as the Actor increases memory and compute cost, while early baseline errors and GAE bootstrapping bias distort policy updates.
 
-**GRPO (Group Relative Policy Optimization)**, introduced in DeepSeekMath, removes the standalone Critic altogether: it samples a group of $G$ trajectories in parallel for each prompt, builds the baseline from their group-relative rewards, and moves the KL regularizer out of the reward into the policy loss. This post focuses on GRPO's algorithmic mechanics, mathematical subtleties, and single-step tensor implementation.
+**GRPO (Group Relative Policy Optimization)**, introduced in DeepSeekMath, drops the standalone Critic. For each prompt, it samples $G$ trajectories in parallel, builds a baseline from their group-relative rewards, and moves the KL penalty from the reward into the policy loss. This article derives GRPO's mechanics, statistical boundaries, and single-step tensor implementation.
 
-## 1. From PPO to GRPO: What Dropping the Critic Actually Saves
+## 1. From PPO to GRPO: What Dropping the Critic Saves
 
-Comparing classic RLHF-PPO against original GRPO highlights two structural changes: **the Value Model and GAE path are replaced by group-level normalization**, and **the frozen Reference Model's log-probabilities no longer fold into per-token rewards, feeding instead directly into the Actor loss as a KL regularizer**.
+Comparing classic RLHF-PPO against original GRPO shows two structural changes. First, group-level normalization replaces the Value Model and GAE path. Second, log-probabilities from the frozen Reference Model leave the per-token reward and enter the Actor loss directly as a KL regularizer.
 
 ![Architecture comparison between PPO and GRPO: critic-free design, group-normalized advantage, and loss-side KL constraint](./assets/grpo-vs-ppo-architecture.svg)
 
-Engineering discussions often summarize GRPO's memory gain as "cutting memory in half." Strictly speaking, that refers to **unsharded static memory of trainable models** (excluding forward activations, KV cache, frozen models, and weight-sync peaks). Under a typical mixed-precision setup — BF16 weights and gradients plus FP32 master weights and Adam first/second moments ($18N$ bytes if gradients stay in FP32) — one trainable $N$-parameter model takes roughly **$16N$ bytes** ($2N + 2N + 4N + 8N$), whereas a frozen model in BF16 inference occupies only ~$2N$ bytes:
+Engineers often describe GRPO's memory gain as "cutting memory in half." Strictly speaking, that applies to **unsharded static memory of trainable models**, excluding forward activations, KV cache, frozen models, and weight-sync peaks. Under mixed precision (BF16 weights and gradients, FP32 master weights, Adam first/second moments, or $18N$ bytes if gradients stay in FP32), one trainable $N$-parameter model takes roughly **$16N$ bytes** ($2N + 2N + 4N + 8N$). A frozen model in BF16 inference occupies only ~$2N$ bytes:
 
 | Dimension | Typical RLHF-PPO Setup | Original GRPO Setup |
 | :--- | :--- | :--- |
 | Trainable static state (unsharded) | Actor + same-sized Critic, ~$32N$ bytes | Actor only, ~$16N$ bytes |
-| Advantage & baseline construction | Per-token $V_\phi(q, o_{<t})$ with GAE($\gamma, \lambda$) | Group-normalized returns over $G$ rollouts for the same prompt |
+| Advantage & baseline construction | Per-token $V_\phi(q, o_{<t})$ with GAE($\gamma, \lambda$) | Group-normalized rewards over $G$ rollouts for the same prompt |
 | KL constraint placement | Folded into per-token reward $r_t = R_{\text{eos}}\mathbf{1}[t=T] - \beta \log \frac{\pi_\theta}{\pi_{\text{ref}}}$ before GAE | Subtracted as $-\beta\widehat{D}_{\text{KL}}$ in maximized objective $\mathcal{J}$ (added as $+\beta\widehat{D}_{\text{KL}}$ in minimized loss $\mathcal{L}=-\mathcal{J}$) |
-| Primary compute trade-off | Usually 1 trajectory per prompt, but updates both Actor and Critic | Samples $G$ trajectories per prompt; rollout generation dominates wall time under long chain-of-thought |
+| Primary compute trade-off | Usually 1 trajectory per prompt, updates both Actor and Critic | Samples $G$ trajectories per prompt, rollout generation dominates wall time under long chain-of-thought |
 
-Dropping the Critic removes roughly half of trainable static parameter/optimizer memory plus all Critic forward and backward compute. When a task replaces a neural Reward Model with a rule-based verifier (such as math answer matching or unit tests), another frozen model drops out as well.
+Dropping the Critic removes roughly half of trainable static parameter and optimizer memory, plus all Critic forward and backward compute. When a rule-based verifier (such as math answer checks or unit tests) replaces a neural Reward Model, one frozen model drops out as well.
 
-In exchange, GRPO scales rollout sampling to $G$ trajectories per prompt (commonly $G \in [8, 64]$). With prefix caching enabled in inference engines (vLLM / SGLang), all $G$ trajectories in a group can share prompt-prefill KV cache whenever the weight version matches, the prompt token prefix is identical, and the cache hits (the $G$ decode branches still run independently, and new weight versions typically require redoing prefill). This trades manageable inference overhead for lower training memory and a simpler system.
+In exchange, GRPO samples $G$ trajectories per prompt during rollout (commonly $G \in [8, 64]$). With prefix caching enabled in vLLM or SGLang, all $G$ trajectories share prompt-prefill KV cache whenever the weight version matches, the prompt prefix is identical, and the cache hits. The $G$ decode branches still run independently, and new weight versions typically require redoing prefill. This trades manageable inference overhead for lower training memory and a simpler stack.
 
 > [!IMPORTANT] Engineering Significance of Moving KL to the Loss
-> Both standard RLHF-PPO and original DeepSeekMath GRPO apply **both** probability-ratio clipping and a KL penalty relative to $\pi_{\text{ref}}$; the difference is where KL enters. Mixing signed per-token log-ratio penalties into PPO rewards $r_t$ before GAE alters the return distribution the Value Model must fit. Moving KL to the loss keeps rewards purely reflective of task outcomes, preventing KL fluctuations from contaminating group advantage normalization.
+> Both standard RLHF-PPO and original DeepSeekMath GRPO apply **both** probability-ratio clipping and a KL penalty relative to $\pi_{\text{ref}}$. The difference is where KL enters. Folding signed per-token log-ratio penalties into PPO rewards $r_t$ before GAE shifts the return distribution the Value Model must fit. Moving KL into the loss keeps rewards purely about task outcomes and stops KL noise from distorting group advantage normalization.
 
 ## 2. The GRPO Objective and Tensor Dataflow
 
-For a query $q \sim P(Q)$, GRPO samples a group of $G$ trajectories $\{o_1, \dots, o_G\}$ from the behavior policy $\pi_{\theta_{\text{old}}}$ and maximizes $\mathcal{J}_{\text{GRPO}}(\theta)$ (equivalently minimizing $\mathcal{L}_{\text{GRPO}}(\theta) = -\mathcal{J}_{\text{GRPO}}(\theta)$ via gradient descent):
+For a query $q \sim P(Q)$, GRPO samples $G$ trajectories $\{o_1, \dots, o_G\}$ from behavior policy $\pi_{\theta_{\text{old}}}$ and maximizes $\mathcal{J}_{\text{GRPO}}(\theta)$ (minimizing $\mathcal{L}_{\text{GRPO}}(\theta) = -\mathcal{J}_{\text{GRPO}}(\theta)$ via gradient descent):
 
 $$
 \mathcal{J}_{\text{GRPO}}(\theta) = \mathbb{E}_{q \sim P(Q),\, \{o_i\}_{i=1}^G \sim \pi_{\theta_{\text{old}}}(\cdot \mid q)} \left[ \frac{1}{G} \sum_{i=1}^{G} \frac{1}{|o_i|} \sum_{t=1}^{|o_i|} \left( \min\left( r_{i,t}(\theta)\hat{A}_{i,t},\; \operatorname{clip}\big(r_{i,t}(\theta), 1-\varepsilon, 1+\varepsilon\big)\hat{A}_{i,t} \right) - \beta \widehat{D}_{i,t} \right) \right]
 $$
 
-To avoid symbol collisions between rewards and probability ratios, we use fixed notation throughout:
+To prevent symbol collisions between rewards and probability ratios, this article fixes six symbols:
 
-- $R_i$: scalar task reward for trajectory $i$;
-- $r_{i,t}(\theta) = \frac{\pi_\theta(o_{i,t} \mid q, o_{i,<t})}{\pi_{\theta_{\text{old}}}(o_{i,t} \mid q, o_{i,<t})}$: per-token importance sampling ratio at token $t$ of trajectory $i$;
-- $\hat{A}_{i,t}$: group-relative advantage at token $t$ of trajectory $i$ (under outcome supervision, $\hat{A}_{i,t} = \hat{A}_i$ across the whole response);
-- $\varepsilon$: trust-region clip threshold (commonly $0.2$); $\beta$: KL regularization coefficient;
-- $\widehat{D}_{i,t}$: per-token Schulman k3 KL sample estimate between current policy $\pi_\theta$ and reference policy $\pi_{\text{ref}}$.
+- $R_i$ denotes the scalar task reward for trajectory $i$.
+- $r_{i,t}(\theta) = \frac{\pi_\theta(o_{i,t} \mid q, o_{i,<t})}{\pi_{\theta_{\text{old}}}(o_{i,t} \mid q, o_{i,<t})}$ denotes the per-token importance sampling ratio at token $t$ of trajectory $i$.
+- $\hat{A}_{i,t}$ denotes the group-relative advantage at token $t$ of trajectory $i$ (under outcome supervision, $\hat{A}_{i,t} = \hat{A}_i$ across the whole response).
+- $\varepsilon$ denotes the trust-region clip threshold (commonly $0.2$).
+- $\beta$ denotes the KL regularization coefficient.
+- $\widehat{D}_{i,t}$ denotes the per-token Schulman k3 KL sample estimate between $\pi_\theta$ and reference policy $\pi_{\text{ref}}$.
 
-Mapping this objective onto a single-step training tensor graph (batch size $B$, group size $G$, max completion length $T$) yields the following data dependencies:
+Mapping this objective onto a single-step training tensor graph (batch size $B$, group size $G$, max completion length $T$) gives the data dependencies below:
 
 ![Tensor dataflow and objective computation graph for a single GRPO training step](./assets/grpo-objective-dataflow.svg)
 
-Two implementation details deserve close attention:
+Two implementation details require attention.
 
-1. **Aligning `old_logprobs` semantics**: The behavior log-probabilities $\log \pi_{\theta_{\text{old}}}$ needed for multi-step updates can either be recorded directly from the rollout engine or recomputed on the trainer side with the old weights. Recomputing on the trainer is valid only if weight versions, sampling temperature, and top-p/top-k truncation match the rollout side and train-inference numerical mismatch stays bounded (frameworks like verl distinguish rollout logprobs, proximal old logprobs, and current logprobs under async or mismatched setups).
-2. **Masking and reduction granularity**: Both $\mathcal{J}_{\text{clip}}$ and $\widehat{D}_{\text{KL}}(k_3)$ are computed per token over `[B, G, T]`, masked by `response_mask` to strip prompt and padding positions, and then averaged per response via $\frac{1}{|o_i|}$ in original GRPO (or globally over valid tokens under DAPO).
+First is aligning `old_logprobs` semantics. Multi-step updates need $\log \pi_{\theta_{\text{old}}}$, which can come directly from the rollout engine or from a trainer forward pass on the old weights. Trainer recomputation is valid only if weight versions, sampling temperature, and `top-p` / `top-k` truncation match rollout and numerical mismatch stays bounded. Frameworks such as verl also separate rollout logprobs, proximal old logprobs, and current logprobs under async or mismatched runs.
+
+Second is masking and reduction granularity. The trainer computes $\mathcal{J}_{\text{clip}}$ and $\widehat{D}_{\text{KL}}(k_3)$ per token over `[B, G, T]`, then applies `response_mask` to zero out prompt and padding positions. Original GRPO averages per response via $\frac{1}{|o_i|}$, whereas DAPO averages globally over all valid tokens.
 
 ## 3. Group-Relative Advantage: Why Raw Rewards Fail and Where the Statistical Boundaries Lie
 
 ### 3.1 The Role of a Baseline and the Self-Inclusive Mean Subtlety
 
-Plugging uncentered raw rewards $R_i$ directly into REINFORCE, $\nabla_\theta \mathcal{J}(\theta) = \mathbb{E}_{o \sim \pi_\theta}\big[R(q, o)\,\nabla_\theta \log \pi_\theta(o \mid q)\big]$, is unbiased in expectation, yet causes two practical failures in LLM training. First, when all rewards in a batch are positive (e.g., reward model outputs in $[0.4, 0.9]$), every unclipped trajectory gets a positive coefficient, leaving no direct negative pressure on weaker samples and degrading gradient signal-to-noise ratio under shared parameters and softmax normalization. Second, differences in reward mean and scale across prompts inflate gradient variance.
+Plugging uncentered raw rewards $R_i$ directly into REINFORCE, $\nabla_\theta \mathcal{J}(\theta) = \mathbb{E}_{o \sim \pi_\theta}\big[R(q, o)\,\nabla_\theta \log \pi_\theta(o \mid q)\big]$, is unbiased in expectation, yet causes two failures in LLM training. First, when every reward in a batch is positive (for example, Reward Model outputs in $[0.4, 0.9]$), every unclipped trajectory gets a positive weight. Weaker samples receive no direct negative pressure, hurting gradient signal-to-noise ratio under shared parameters and softmax normalization. Second, differing reward means and scales across prompts inflate gradient variance.
 
-By the policy gradient theorem, subtracting any baseline $b(q)$ that **depends only on prompt $q$ and is conditionally independent of the sampled trajectory $o_i$** keeps the expected gradient strictly unbiased:
+By the policy gradient theorem, subtracting any baseline $b(q)$ that **depends only on prompt $q$ and is conditionally independent of trajectory $o_i$** keeps the expected gradient strictly unbiased:
 
 $$
 \mathbb{E}_{o \sim \pi_\theta(\cdot \mid q)} \big[ b(q)\,\nabla_\theta \log \pi_\theta(o \mid q) \big] = b(q) \sum_o \pi_\theta(o \mid q) \frac{\nabla_\theta \pi_\theta(o \mid q)}{\pi_\theta(o \mid q)} = b(q)\,\nabla_\theta \underbrace{\sum_o \pi_\theta(o \mid q)}_{= 1} = 0
 $$
 
-One statistical nuance is frequently glossed over: GRPO's group mean $\bar{R}_q = \frac{1}{G}\sum_{j=1}^G R_j$ **includes trajectory $i$'s own reward $R_i$**, so it is *not* independent of $o_i$ and cannot directly invoke the identity above. Factoring out the self term gives the exact algebraic identity:
+One statistical detail is often missed: GRPO's group mean $\bar{R}_q = \frac{1}{G}\sum_{j=1}^G R_j$ **includes trajectory $i$'s own reward $R_i$**. It is not independent of $o_i$ and cannot directly invoke the identity above. Factoring out the self term gives the exact relation:
 
 $$
 R_i - \bar{R}_q = R_i - \frac{1}{G}\sum_{j=1}^{G} R_j = \frac{G-1}{G}\left(R_i - \bar{R}_{-i}\right), \qquad \bar{R}_{-i} = \frac{1}{G-1}\sum_{j \ne i} R_j
 $$
 
-When $G > 1$ and the $G$ trajectories are drawn i.i.d., the leave-one-out mean $\bar{R}_{-i}$ (**RLOO**, REINFORCE Leave-One-Out) is strictly independent of $o_i$ and satisfies the unbiased-baseline theorem directly. Thus, in **on-policy REINFORCE without standard-deviation division or length normalization**, subtracting the self-inclusive mean $\bar{R}_q$ produces an expected gradient equal to exactly $\frac{G-1}{G}$ times the true expected-reward gradient (same direction, constant scale factor). Once GRPO also divides by the sample-dependent standard deviation $\sigma_q$, averages per sequence by $\frac{1}{|o_i|}$, and adds clipping, it is no longer a strictly unbiased estimator of the expected-reward gradient — it is a practical surrogate engineered for lower variance and stable scaling.
+When $G > 1$ and the $G$ trajectories are drawn i.i.d., the leave-one-out mean $\bar{R}_{-i}$ (**RLOO**, REINFORCE Leave-One-Out) is strictly independent of $o_i$ and satisfies the unbiased-baseline theorem. Thus, in **on-policy REINFORCE without std division or length normalization**, subtracting $\bar{R}_q$ scales the expected reward gradient by exactly $\frac{G-1}{G}$ without changing direction. Once GRPO divides by sample-dependent $\sigma_q$, averages per sequence by $\frac{1}{|o_i|}$, and adds clipping, it stops being an unbiased estimator of the expected-reward gradient. It acts instead as a practical surrogate tuned for lower variance and stable scaling.
 
 ### 3.2 Group Normalization and Supervision Granularity
 
-Under outcome supervision (DeepSeekMath §4.1.2), GRPO standardizes rewards within each group and broadcasts the scalar to every valid response token:
+Under outcome supervision (DeepSeekMath §4.1.2), GRPO standardizes rewards within each group and broadcasts that scalar to every valid response token:
 
 $$
 \hat{A}_{i,t} = \hat{A}_i = \frac{R_i - \bar{R}_q}{\sigma_q + \delta}, \qquad \bar{R}_q = \frac{1}{G}\sum_{j=1}^G R_j,\quad \sigma_q = \sqrt{\frac{1}{G}\sum_{j=1}^G (R_j - \bar{R}_q)^2}
 $$
 
-where $\delta$ is a small constant preventing division by zero (e.g., `1e-8`). Under process supervision with a process reward model (DeepSeekMath §4.1.3), step-level rewards across all trajectories in the group are pooled and normalized by their joint mean and standard deviation; token $t$'s advantage $\hat{A}_{i,t}$ is then the sum of normalized rewards from all subsequent steps ending at $\text{index}(j) \ge t$.
+Here $\delta$ prevents division by zero (for example, `1e-8`). Under process supervision with a process reward model (DeepSeekMath §4.1.3), the trainer pools step-level rewards across all trajectories in the group and normalizes them by their joint mean and std. Token $t$'s advantage $\hat{A}_{i,t}$ is then the sum of normalized rewards from all steps ending at $\text{index}(j) \ge t$.
 
-Take binary verifiable rewards (`1` correct, `0` wrong) with $G=4$: if 1 trajectory passes and 3 fail, $\bar{R}_q = 0.25$ and population std $\sigma_q \approx 0.433$, giving $\hat{A} \approx +1.73$ to the correct trajectory and $\hat{A} \approx -0.58$ to each failed trajectory (the group advantages sum to $0$, and each trajectory multiplies its own score vector $\nabla_\theta \log \pi_\theta$ to form the parameter update).
+Consider binary verifiable rewards (`1` correct, `0` wrong) with $G=4$. If 1 trajectory passes and 3 fail, $\bar{R}_q = 0.25$ and population std $\sigma_q \approx 0.433$. The passing trajectory gets $\hat{A} \approx +1.73$, and each failed trajectory gets $\hat{A} \approx -0.58$. Group advantages sum to $0$, and each trajectory multiplies its own score vector $\nabla_\theta \log \pi_\theta$ to form the parameter update.
 
 > [!WARNING] Zero-Std Degeneracy
-> When a prompt is too hard (all $G$ wrong) or too easy (all $G$ right), every sample has $R_i - \bar{R}_q = 0$ and all surrogate advantages $\hat{A}_i$ vanish — task gradients disappear (though the KL term still produces gradients if $\beta > 0$) after paying full rollout and forward costs. As accuracy rises on verifiable reasoning tasks, all-correct groups grow and shrink the effective task-gradient batch size. **DAPO** uses Dynamic Sampling to filter out groups with accuracy $0$ or $1$ to keep gradient density high (for continuous rewards, filtering must check reward spread rather than binary pass rate).
+> When a prompt is too hard (all $G$ wrong) or too easy (all $G$ right), every sample has $R_i - \bar{R}_q = 0$ and all surrogate advantages $\hat{A}_i$ vanish. Task gradients drop to zero after paying full rollout and forward costs, though the KL term still produces gradients when $\beta > 0$. As accuracy climbs on verifiable reasoning tasks, all-correct groups shrink the effective task-gradient batch size. **DAPO** uses Dynamic Sampling to drop groups with accuracy $0$ or $1$ and maintain gradient density (for continuous rewards, filter by reward spread rather than binary accuracy).
 
 ## 4. Importance Sampling and Asymmetric Clipping: Prerequisites and Failure Modes
 
 ### 4.1 Why Importance Sampling Is Needed
 
-Because rollout generation is expensive in LLM RL, a batch collected under $\pi_{\theta_{\text{old}}}$ is typically split into mini-batches for multiple gradient updates ($K$ epochs, often multiple optimizer steps per epoch). $\pi_\theta = \pi_{\theta_{\text{old}}}$ holds only before the first step (assuming exact train-inference consistency); from the second update onward, parameters have moved while the data still comes from $\pi_{\theta_{\text{old}}}$.
+Rollout generation is expensive in LLM RL. Trainers collect one batch under $\pi_{\theta_{\text{old}}}$, then split it into mini-batches for multiple gradient updates ($K$ epochs, often multiple optimizer steps per epoch). The equality $\pi_\theta = \pi_{\theta_{\text{old}}}$ holds only before the first update (assuming exact train-inference consistency). From the second step onward, parameters have changed while samples still come from $\pi_{\theta_{\text{old}}}$.
 
 Under support coverage $\pi_\theta \ll \pi_{\theta_{\text{old}}}$, trajectory-level importance sampling corrects the distribution shift without bias:
 
@@ -104,71 +106,77 @@ $$
 \mathbb{E}_{o \sim \pi_\theta(\cdot \mid q)}[f(o)] = \mathbb{E}_{o \sim \pi_{\theta_{\text{old}}}(\cdot \mid q)}\!\left[ \frac{\pi_\theta(o \mid q)}{\pi_{\theta_{\text{old}}}(o \mid q)}\, f(o) \right]
 $$
 
-For autoregressive sequences, the full trajectory ratio is the product $\prod_{t=1}^{|o_i|} \frac{\pi_\theta(o_{i,t} \mid q, o_{i,<t})}{\pi_{\theta_{\text{old}}}(o_{i,t} \mid q, o_{i,<t})}$, whose variance can grow exponentially with length. PPO and GRPO instead use a **per-token surrogate ratio** $r_{i,t}(\theta) = \frac{\pi_\theta(o_{i,t} \mid q, o_{i,<t})}{\pi_{\theta_{\text{old}}}(o_{i,t} \mid q, o_{i,<t})}$ over old prefixes: for fixed advantages and unclipped local objectives, its first-order gradient at $\theta = \theta_{\text{old}}$ matches the on-policy surrogate while avoiding product variance explosion (later work like **GSPO** explores sequence-level geometric-mean ratios as an alternative to reduce token-level variance in MoE models).
+For autoregressive sequences, the trajectory ratio is the product $\prod_{t=1}^{|o_i|} \frac{\pi_\theta(o_{i,t} \mid q, o_{i,<t})}{\pi_{\theta_{\text{old}}}(o_{i,t} \mid q, o_{i,<t})}$, whose variance can grow exponentially with length. PPO and GRPO instead apply a **per-token surrogate ratio** $r_{i,t}(\theta) = \frac{\pi_\theta(o_{i,t} \mid q, o_{i,<t})}{\pi_{\theta_{\text{old}}}(o_{i,t} \mid q, o_{i,<t})}$ over old prefixes. Under fixed advantages and an unclipped local objective, its first-order gradient at $\theta = \theta_{\text{old}}$ matches the on-policy surrogate while avoiding product variance explosion. Later work like **GSPO** explores sequence-level geometric-mean ratios to curb token-level variance on MoE models.
 
 ### 4.2 Ratio Direction and Off-Policy Breakdown
 
-By definition $r_{i,t}(\theta) = \frac{\pi_\theta(o_{i,t} \mid q, o_{i,<t})}{\pi_{\theta_{\text{old}}}(o_{i,t} \mid q, o_{i,<t})}$:
+By definition, $r_{i,t}(\theta) = \frac{\pi_\theta(o_{i,t} \mid q, o_{i,<t})}{\pi_{\theta_{\text{old}}}(o_{i,t} \mid q, o_{i,<t})}$. When $r_{i,t} > 1$, the current policy $\pi_\theta$ assigns higher probability to that token given the prefix than the sampling policy did. When $r_{i,t} < 1$, $\pi_\theta$ assigns lower probability than the sampling policy did.
 
-- **$r_{i,t} > 1$**: the current policy $\pi_\theta$ assigns **higher probability** to that token given the prefix than the sampling policy did;
-- **$r_{i,t} < 1$**: $\pi_\theta$ assigns **lower probability** than the sampling policy did.
+Once $\pi_\theta$ drifts far from $\pi_{\theta_{\text{old}}}$, finite-sample importance weighting degrades quickly even when absolute continuity holds. Two effects drive this failure.
 
-Once $\pi_\theta$ drifts far from $\pi_{\theta_{\text{old}}}$, finite-sample importance correction degrades quickly even when absolute continuity holds:
+First, weight variance grows with chi-squared divergence. The weight variance equals $\operatorname{Var}_{\pi_{\text{old}}}(r) = \mathbb{E}_{\pi_{\text{old}}}[r^2] - 1 = D_{\chi^2}(\pi_\theta \| \pi_{\theta_{\text{old}}})$ (full gradient variance further couples advantages and score vectors). If a token rises from $\pi_{\theta_{\text{old}}} = 0.01$ to $\pi_\theta = 0.80$, its ratio hits $80$, letting a few outliers dominate the batch gradient. Note that $r_{i,t} \approx 1$ on one sampled token does not imply the two policies agree across the vocabulary.
 
-1. **Weight variance grows with chi-squared divergence**: The importance weight variance is $\operatorname{Var}_{\pi_{\text{old}}}(r) = \mathbb{E}_{\pi_{\text{old}}}[r^2] - 1 = D_{\chi^2}(\pi_\theta \| \pi_{\theta_{\text{old}}})$ (full gradient variance further couples advantages and score vectors). If a token moves from $\pi_{\theta_{\text{old}}} = 0.01$ to $\pi_\theta = 0.80$, its ratio hits $80$, letting a handful of outliers dominate the batch gradient. Note also that observing $r_{i,t} \approx 1$ on a single sampled token does not imply the two policies are close across the full vocabulary.
-2. **Support coverage breakdown**: High-reward regions rarely visited by $\pi_{\theta_{\text{old}}}$ cannot provide effective learning signal from stale samples.
+Second, support coverage fails. High-reward regions rarely sampled by $\pi_{\theta_{\text{old}}}$ provide little learning signal from stale data.
 
-### 4.3 True Behavior of the Asymmetric Pessimistic Lower-Bound Clip ($\min$)
+### 4.3 Behavior of the Asymmetric Pessimistic Lower-Bound Clip ($\min$)
 
-GRPO adopts PPO's pessimistic lower-bound surrogate $\tilde{J}_{i,t} = \min\big(r_{i,t}\hat{A}_i,\; \operatorname{clip}(r_{i,t}, 1-\varepsilon, 1+\varepsilon)\hat{A}_i\big)$. Crucially, **$\min$ does not clip $r_{i,t}$ symmetrically on both sides; it applies a one-sided asymmetric clip whose active boundary flips with the sign of $\hat{A}_i$**:
+GRPO uses PPO's pessimistic lower-bound surrogate $\tilde{J}_{i,t} = \min\big(r_{i,t}\hat{A}_i,\; \operatorname{clip}(r_{i,t}, 1-\varepsilon, 1+\varepsilon)\hat{A}_i\big)$. **The $\min$ operator does not clip $r_{i,t}$ symmetrically on both sides. It applies a one-sided asymmetric clip whose active boundary flips with the sign of $\hat{A}_i$**:
 
 | Advantage Sign | Ratio Region | Active Branch | $\frac{\partial \tilde{J}_{i,t}}{\partial r_{i,t}}$ (unweighted per-token surrogate) | Optimization Meaning |
 | :--- | :--- | :--- | :--- | :--- |
-| $\hat{A}_i > 0$ (positive) | $r_{i,t} > 1 + \varepsilon$ | Clipped $(1+\varepsilon)\hat{A}_i$ | **$0$ (cut off)** | Probability already rose past threshold; stop pushing higher |
-| $\hat{A}_i > 0$ (positive) | $r_{i,t} < 1 - \varepsilon$ | Unclipped $r_{i,t}\hat{A}_i$ | **$\hat{A}_i > 0$ (active)** | Good token's probability dropped; keep gradient to pull it back up |
-| $\hat{A}_i < 0$ (negative) | $r_{i,t} < 1 - \varepsilon$ | Clipped $(1-\varepsilon)\hat{A}_i$ | **$0$ (cut off)** | Probability already fell past threshold; stop pushing lower |
-| $\hat{A}_i < 0$ (negative) | $r_{i,t} > 1 + \varepsilon$ | Unclipped $r_{i,t}\hat{A}_i$ | **$\hat{A}_i < 0$ (active)** | Bad token's probability rose; keep gradient to push it back down |
+| $\hat{A}_i > 0$ (positive) | $r_{i,t} > 1 + \varepsilon$ | Clipped $(1+\varepsilon)\hat{A}_i$ | **$0$ (cut off)** | Probability already rose past threshold, stop pushing higher |
+| $\hat{A}_i > 0$ (positive) | $r_{i,t} < 1 - \varepsilon$ | Unclipped $r_{i,t}\hat{A}_i$ | **$\hat{A}_i > 0$ (active)** | Good token probability dropped, keep gradient to pull it back up |
+| $\hat{A}_i < 0$ (negative) | $r_{i,t} < 1 - \varepsilon$ | Clipped $(1-\varepsilon)\hat{A}_i$ | **$0$ (cut off)** | Probability already fell past threshold, stop pushing lower |
+| $\hat{A}_i < 0$ (negative) | $r_{i,t} > 1 + \varepsilon$ | Unclipped $r_{i,t}\hat{A}_i$ | **$\hat{A}_i < 0$ (active)** | Bad token probability rose, keep gradient to push it back down |
 
-Be clear about what Clip **does not guarantee**: it only removes the incentive to move *further* in the advantage direction, and **provides no hard cap on gradient step size** — for example, when $\hat{A}_i < 0$ and $r_{i,t} > 1+\varepsilon$, the unclipped branch stays active with $\frac{\partial \tilde{J}_{i,t}}{\partial \log \pi_\theta} = r_{i,t}\hat{A}_i$, which can still be huge. Clip also neither constrains unsampled actions nor implies a global KL bound.
+Be explicit about what clipping **does not guarantee**. It removes the incentive to move further in the advantage direction, yet **places no hard cap on gradient step size**. For example, when $\hat{A}_i < 0$ and $r_{i,t} > 1+\varepsilon$, the unclipped branch stays active with $\frac{\partial \tilde{J}_{i,t}}{\partial \log \pi_\theta} = r_{i,t}\hat{A}_i$, which can still be large. Clipping also neither constrains unsampled actions nor implies a global KL bound.
 
-During multi-step updates, excessive drift pushes many tokens into the zero-gradient region or creates outlier gradients. Beyond capping `ppo_epochs` and async staleness, practitioners can monitor **approximate KL between $\pi_\theta$ and $\pi_{\theta_{\text{old}}}$ or upper quantiles of $r_{i,t}$**, triggering mini-epoch early stopping above a threshold — a short-horizon guard distinct from long-horizon regularization against $\pi_{\text{ref}}$ below.
+During multi-step updates, large drift pushes many tokens into the zero-gradient region or creates outlier gradients. Beyond capping `ppo_epochs` and async staleness, teams can monitor **approximate KL between $\pi_\theta$ and $\pi_{\theta_{\text{old}}}$ or upper quantiles of $r_{i,t}$** and stop the mini-epoch early above a threshold. This short-horizon check is separate from long-horizon regularization against $\pi_{\text{ref}}$.
 
 ## 5. Schulman's k3 KL Estimator: Value, Gradient, and Ratio Orientation
 
-First, keep the two anchor policies distinct:
+First, keep the two anchor policies distinct. $\pi_{\theta_{\text{old}}}$ is the short-term behavior policy that generated the rollout batch, defines $r_{i,t}$, and is constrained by clipping and update step counts. $\pi_{\text{ref}}$ is the long-term reference policy initialized from SFT or base weights and frozen within an update round to limit drift from the base language distribution. Outer loops in DeepSeekMath Algorithm 1 and DeepSeek-R1-Zero refresh $\pi_{\text{ref}}$ periodically.
 
-- **$\pi_{\theta_{\text{old}}}$ (short-term behavior policy)**: the policy that generated the current rollout batch, used to compute $r_{i,t}$ and constrained by clipping and step count;
-- **$\pi_{\text{ref}}$ (long-term reference policy)**: typically initialized from SFT or base weights and frozen during an inner update round (outer loops in DeepSeekMath Algorithm 1 and DeepSeek-R1-Zero periodically refresh $\pi_{\text{ref}}$ to the latest policy), preventing long-term drift from the base language distribution.
-
-GRPO uses John Schulman's **k3 estimator** for per-token KL regularization (DeepSeekMath Eq. 4):
+GRPO adopts John Schulman's **k3 estimator** for per-token KL regularization (DeepSeekMath Eq. 4):
 
 $$
 \widehat{D}_{i,t} = u_{i,t} - \log u_{i,t} - 1, \qquad u_{i,t} = \frac{\pi_{\text{ref}}(o_{i,t} \mid q, o_{i,<t})}{\pi_\theta(o_{i,t} \mid q, o_{i,<t})} = \exp\big(\log \pi_{\text{ref}} - \log \pi_\theta\big)
 $$
 
-Understanding k3 requires separating **properties of the estimated value** from **properties of the gradient obtained by backpropagating directly through it**:
+Analyzing k3 requires separating properties of the estimated value from properties of the gradient obtained by direct backpropagation.
 
-1. **Pointwise non-negativity**: By convexity ($\log u \le u - 1$ for $u > 0$), $\widehat{D}_{i,t} \ge 0$ always holds, with equality iff $\pi_\theta(o_{i,t} \mid q, o_{i,<t}) = \pi_{\text{ref}}(o_{i,t} \mid q, o_{i,<t})$. When the two policies are close ($u \approx 1$, where $\widehat{D}_{i,t} \approx \frac{1}{2}(\log u)^2$ vs. naive $k_1 = \log\frac{\pi_\theta}{\pi_{\text{ref}}} = -\log u$), k3 typically has lower value variance. However, when outlier tokens have $\pi_\theta \ll \pi_{\text{ref}}$ ($u \gg 1$), k3's heavy tail can actually exceed $k_1$'s variance, and lower value variance does not automatically imply lower gradient noise.
-2. **Unbiased value estimator for a fixed prefix**: Given a fixed prefix, compatible support, no numerical clipping, and on-policy tokens $o_{i,t} \sim \pi_\theta(\cdot \mid q, o_{i,<t})$, we have $\mathbb{E}_{o_{i,t} \sim \pi_\theta}[u_{i,t}] = \sum_x \pi_\theta(x)\frac{\pi_{\text{ref}}(x)}{\pi_\theta(x)} = 1$, which immediately gives:
-   $$
-   \mathbb{E}_{o_{i,t} \sim \pi_\theta}\!\left[\widehat{D}_{i,t}\right] = 1 - \mathbb{E}_{o_{i,t} \sim \pi_\theta}\!\left[\log\frac{\pi_{\text{ref}}}{\pi_\theta}\right] - 1 = \mathbb{E}_{o_{i,t} \sim \pi_\theta}\!\left[\log\frac{\pi_\theta}{\pi_{\text{ref}}}\right] = D_{\text{KL}}\big(\pi_\theta \| \pi_{\text{ref}}\big)
-   $$
-3. **Direct backpropagation on fixed samples gives the reverse-KL gradient**: Treating sampled tokens as constants and differentiating with respect to $\theta$ yields $\nabla_\theta \widehat{D}_{i,t} = (1 - u_{i,t})\nabla_\theta \log \pi_\theta(o_{i,t} \mid q, o_{i,<t})$. Taking expectation under fixed prefix and $o_{i,t} \sim \pi_\theta$ (using $\mathbb{E}_{\pi_\theta}[\nabla_\theta \log \pi_\theta] = 0$):
-   $$
-   \mathbb{E}_{o_{i,t} \sim \pi_\theta}\!\left[\nabla_\theta \widehat{D}_{i,t}\right] = -\mathbb{E}_{o_{i,t} \sim \pi_\theta}\!\left[\frac{\pi_{\text{ref}}}{\pi_\theta}\nabla_\theta \log \pi_\theta\right] = -\mathbb{E}_{o_{i,t} \sim \pi_{\text{ref}}}\!\left[\nabla_\theta \log \pi_\theta\right] = \nabla_\theta D_{\text{KL}}\big(\pi_{\text{ref}} \| \pi_\theta\big)
-   $$
-   In short, **k3's expected value is $D_{\text{KL}}(\pi_\theta \| \pi_{\text{ref}})$, but backpropagating directly through fixed samples yields the expected gradient of $D_{\text{KL}}(\pi_{\text{ref}} \| \pi_\theta)$** (omitting the score-function term from differentiating the sampling distribution $\pi_\theta$; in full sequence objectives, sequence-length weighting and multi-step off-policy sampling add further deviation).
+#### Pointwise Non-Negativity and Variance Bounds
+
+By convexity ($\log u \le u - 1$ for $u > 0$), $\widehat{D}_{i,t} \ge 0$ always holds, with equality iff $\pi_\theta(o_{i,t} \mid q, o_{i,<t}) = \pi_{\text{ref}}(o_{i,t} \mid q, o_{i,<t})$. When the two policies stay close ($u \approx 1$, where $\widehat{D}_{i,t} \approx \frac{1}{2}(\log u)^2$ versus naive $k_1 = \log\frac{\pi_\theta}{\pi_{\text{ref}}} = -\log u$), k3 typically exhibits lower value variance. However, on outlier tokens where $\pi_\theta \ll \pi_{\text{ref}}$ ($u \gg 1$), k3's heavy tail can exceed $k_1$'s variance, and lower value variance does not automatically mean lower gradient noise.
+
+#### Unbiased Value Estimator for a Fixed Prefix
+
+Given a fixed prefix, compatible support, no numerical clipping, and on-policy tokens $o_{i,t} \sim \pi_\theta(\cdot \mid q, o_{i,<t})$, we have $\mathbb{E}_{o_{i,t} \sim \pi_\theta}[u_{i,t}] = \sum_x \pi_\theta(x)\frac{\pi_{\text{ref}}(x)}{\pi_\theta(x)} = 1$. Taking the expectation yields:
+
+$$
+\mathbb{E}_{o_{i,t} \sim \pi_\theta}\!\left[\widehat{D}_{i,t}\right] = 1 - \mathbb{E}_{o_{i,t} \sim \pi_\theta}\!\left[\log\frac{\pi_{\text{ref}}}{\pi_\theta}\right] - 1 = \mathbb{E}_{o_{i,t} \sim \pi_\theta}\!\left[\log\frac{\pi_\theta}{\pi_{\text{ref}}}\right] = D_{\text{KL}}\big(\pi_\theta \| \pi_{\text{ref}}\big)
+$$
+
+#### Direct Backpropagation Gives the Reverse-KL Gradient
+
+Treating sampled tokens as constants and differentiating with respect to $\theta$ gives $\nabla_\theta \widehat{D}_{i,t} = (1 - u_{i,t})\nabla_\theta \log \pi_\theta(o_{i,t} \mid q, o_{i,<t})$. Taking expectation under a fixed prefix and $o_{i,t} \sim \pi_\theta$ (using $\mathbb{E}_{\pi_\theta}[\nabla_\theta \log \pi_\theta] = 0$):
+
+$$
+\mathbb{E}_{o_{i,t} \sim \pi_\theta}\!\left[\nabla_\theta \widehat{D}_{i,t}\right] = -\mathbb{E}_{o_{i,t} \sim \pi_\theta}\!\left[\frac{\pi_{\text{ref}}}{\pi_\theta}\nabla_\theta \log \pi_\theta\right] = -\mathbb{E}_{o_{i,t} \sim \pi_{\text{ref}}}\!\left[\nabla_\theta \log \pi_\theta\right] = \nabla_\theta D_{\text{KL}}\big(\pi_{\text{ref}} \| \pi_\theta\big)
+$$
+
+Thus, **k3's expected value is $D_{\text{KL}}(\pi_\theta \| \pi_{\text{ref}})$, while direct backpropagation on fixed samples gives the expected gradient of $D_{\text{KL}}(\pi_{\text{ref}} \| \pi_\theta)$**. This omits the score-function term from differentiating the sampling distribution $\pi_\theta$. In full sequence objectives, length weighting and multi-step off-policy sampling add further deviation.
 
 > [!WARNING] Real Consequences of Inverting the Ratio and Numerical Implementation Tips
-> Many notes mistakenly write k3 as $v - \log v - 1$ with $v = \frac{\pi_\theta}{\pi_{\text{ref}}}$. Looking only at the pointwise derivative $\nabla_\theta (v - \log v - 1) = (v - 1)\nabla_\theta \log \pi_\theta$, it actually shares the **same sign** as $(1 - u)\nabla_\theta \log \pi_\theta$ whether $\pi_\theta > \pi_{\text{ref}}$ or $\pi_\theta < \pi_{\text{ref}}$; it does not flip direction pointwise. The real bug is that **both the expected objective and the gradient weighting become severely distorted**: under samples from $\pi_\theta$, its expectation is no longer $D_{\text{KL}}(\pi_\theta \| \pi_{\text{ref}})$, and when $\pi_\theta \gg \pi_{\text{ref}}$ the penalty weight blows up linearly as $\pi_\theta/\pi_{\text{ref}}$ while shrinking in the opposite regime.
+> A common bug is writing k3 as $v - \log v - 1$ with $v = \frac{\pi_\theta}{\pi_{\text{ref}}}$. Its pointwise derivative $\nabla_\theta (v - \log v - 1) = (v - 1)\nabla_\theta \log \pi_\theta$ shares the **same sign** as $(1 - u)\nabla_\theta \log \pi_\theta$ whether $\pi_\theta > \pi_{\text{ref}}$ or $\pi_\theta < \pi_{\text{ref}}$, so it does not flip direction pointwise. The actual bug is that **both the expected objective and gradient weighting become distorted**. Under samples from $\pi_\theta$, the expectation no longer equals $D_{\text{KL}}(\pi_\theta \| \pi_{\text{ref}})$, and when $\pi_\theta \gg \pi_{\text{ref}}$ the penalty weight blows up linearly as $\pi_\theta/\pi_{\text{ref}}$ while shrinking in the opposite regime.
 >
-> In code, always write `log_u = ref_logprobs - cur_logprobs`, compute `torch.expm1(log_u) - log_u` in **FP32** to avoid catastrophic cancellation near zero, and clamp extreme log-differences against overflow (note that `exp(20)` already overflows to `inf` in FP16, so KL and ratio math must not run in FP16).
+> In code, always write `log_u = ref_logprobs - cur_logprobs`, compute `torch.expm1(log_u) - log_u` in **FP32** to avoid cancellation near zero, and clamp extreme log-differences against overflow. Note that `exp(20)` overflows to `inf` in FP16, so KL and ratio math must not run in FP16.
 
-In hyperparameter practice, $\beta$ depends heavily on task and reward structure: **DeepSeek-R1-Zero** used a very small $\beta = 0.001$ on verifiable reasoning tasks, while **DAPO** set $\beta = 0$ entirely so long chain-of-thought exploration would not be anchored to the initial SFT distribution. Across multi-mini-batch off-policy updates where samples come from $\pi_{\theta_{\text{old}}} \ne \pi_\theta$, uncorrected k3 also carries off-policy bias, and even adding clipped importance weights does not guarantee strict unbiasedness.
+In hyperparameter tuning, $\beta$ depends strongly on the task and reward structure. **DeepSeek-R1-Zero** used a very small $\beta = 0.001$ on verifiable reasoning tasks, while **DAPO** set $\beta = 0$ so long chain-of-thought exploration is not anchored to the initial SFT distribution. Under multi-mini-batch off-policy updates where samples come from $\pi_{\theta_{\text{old}}} \ne \pi_\theta$, uncorrected k3 carries off-policy bias, and adding clipped importance weights still does not guarantee strict unbiasedness.
 
 ## 6. Numerically Safe PyTorch Implementation and Known Biases in Original GRPO
 
-The `compute_grpo_loss` function below illustrates a minimal implementation covering mixed-precision safety, `NaN`-safe padding cleanup, empty-response handling, and both reduction modes:
+The `compute_grpo_loss` function below shows a minimal implementation covering mixed-precision safety, `NaN`-safe padding cleanup, empty-response handling, and both reduction modes:
 
 ```python title="grpo_loss.py"
 import torch
@@ -278,15 +286,15 @@ def compute_grpo_loss(
     return loss, metrics
 ```
 
-Once applied to long chain-of-thought training, three structural biases built into the original DeepSeekMath GRPO objective surface — and became the primary targets of **DAPO** and **Dr. GRPO**:
+When trained on long chain-of-thought tasks, three structural biases in the original DeepSeekMath GRPO objective emerge. **DAPO** and **Dr. GRPO** target these three biases directly:
 
 | Source of Bias in Original GRPO | Underlying Mechanism & Symptom | Representative Engineering Fix |
 | :--- | :--- | :--- |
-| **Length Bias** | Dividing each response by $\frac{1}{|o_i|}$ before group averaging gives shorter positive responses higher per-token weight, while **longer wrong answers get smaller per-token penalties**, encouraging verbose errors | **DAPO** switches to global equal-weight token averaging (removes per-response $\frac{1}{|o_i|}$ dilution, though the denominator still depends on batch length and requires global valid-token sync across ranks); **Dr. GRPO** normalizes by a fixed max-length constant |
-| **Difficulty Bias** | Dividing by group $\sigma_q$ reweights prompts by difficulty (for binary rewards at fixed $G$, the smallest non-zero population std is $\frac{\sqrt{G-1}}{G}$, amplifying near-all-pass or near-all-fail mixed groups; overall difficulty weighting also depends on mixed-group occurrence rate) | **Dr. GRPO** removes std division and uses $\hat{A}_i = R_i - \bar{R}_q$ directly |
+| **Length Bias** | Dividing each response by $\frac{1}{|o_i|}$ before group averaging gives shorter positive responses higher per-token weight, while **longer wrong answers get smaller per-token penalties**, encouraging verbose errors | **DAPO** switches to global equal-weight token averaging (removes per-response $\frac{1}{|o_i|}$ dilution, though the denominator still depends on batch length and requires global valid-token sync across ranks), **Dr. GRPO** normalizes by a fixed max-length constant |
+| **Difficulty Bias** | Dividing by group $\sigma_q$ reweights prompts by difficulty (for binary rewards at fixed $G$, the smallest non-zero population std is $\frac{\sqrt{G-1}}{G}$, amplifying near-all-pass or near-all-fail mixed groups, while overall difficulty weighting also depends on mixed-group occurrence rate) | **Dr. GRPO** removes std division and uses $\hat{A}_i = R_i - \bar{R}_q$ directly |
 | **Suppressed Low-Probability Exploration** | A symmetric upper clip $1+\varepsilon$ grants absolute probability headroom of only $\varepsilon \pi_{\theta_{\text{old}}}$, giving rare exploratory tokens tiny absolute gains and often accelerating policy entropy collapse in DAPO experiments | **DAPO** uses asymmetric **Clip-Higher** (e.g., $\varepsilon_{\text{low}}=0.2, \varepsilon_{\text{high}}=0.28$), empirically preserving policy entropy and exploration |
 
-When debugging and tuning GRPO in practice, track these signals separately: watch `zero_std_frac` for prompt difficulty imbalance, `clip_frac` plus approximate $\pi_\theta$-vs-$\pi_{\theta_{\text{old}}}$ KL for single-batch off-policy drift, `kl_ref_mean` for long-horizon drift from the reference model, and mean response lengths split by positive vs. negative outcomes to catch length-hacking early.
+When debugging GRPO runs, track four signals separately. Watch `zero_std_frac` for prompt difficulty imbalance, and track `clip_frac` plus approximate $\pi_\theta$-vs-$\pi_{\theta_{\text{old}}}$ KL for single-batch off-policy drift. Track `kl_ref_mean` for long-horizon reference drift, and split mean response lengths by positive versus negative outcomes to catch length hacking early.
 
 ## References
 
