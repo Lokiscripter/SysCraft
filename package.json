@@ -9,10 +9,13 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:preview": "VITE_SINGLEFILE=1 vite build --outDir dist-preview",
+    "check": "npm run i18n:status -- --strict && npm run content:audit && npm run style:audit -- --strict && npm run lint && npm run build",
+    "content:audit": "node scripts/content-audit.mjs",
     "deploy": "npm run build && npx cf deploy ./dist",
     "i18n:status": "node scripts/i18n-status.mjs",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "style:audit": "node scripts/style-audit.mjs"
   },
   "dependencies": {
     "highlight.js": "^11.12.0",

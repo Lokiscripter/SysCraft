@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "description": "Calibrated ASD-STE100 (Issue 9) and anti-AI-flavor hard gate thresholds plus frozen P3 legacy baseline ratchet.",
+  "thresholds": {
+    "maxTotalScore": 10.0,
+    "warnTotalScore": 6.0,
+    "maxBoldColonRatio": 0.4,
+    "minListItemsForBoldRatio": 8,
+    "maxStuffedBullets": 1,
+    "zhBulletMaxUnits": 130,
+    "enBulletMaxChars": 380,
+    "maxZhSemicolonsPer1k": 2.0,
+    "maxEnSemicolons": 2,
+    "maxEnOver25Pct": 20.0,
+    "minEnSentencesForRatio": 10,
+    "maxZhCliches": 2,
+    "maxEnCliches": 2,
+    "maxTerm61Hits": 0,
+    "maxTitleCliches": 0,
+    "maxSummaryCliches": 0,
+    "maxSvgCliches": 0,
+    "warnZhParensPer1k": 15.0
+  },
+  "legacyExempt": {
+    "content/craft-notes/megatron-non-pp-grad-norm-dp-scaling-debug.md": {
+      "frozenMaxScore": 33.5,
+      "reason": "Frozen P3 benchmark (kept untouched by author decision; editing triggers full strict gate via --changed/--file)"
+    },
+    "content/hardware-kernel/collective-comm-autograd-and-ulysses.md": {
+      "frozenMaxScore": 31.0,
+      "reason": "Frozen P3 benchmark (kept untouched by author decision; editing triggers full strict gate via --changed/--file)"
+    },
+    "content/craft-notes/activation-checkpointing-selective-recompute-and-memory-budget.md": {
+      "frozenMaxScore": 30.5,
+      "reason": "Frozen P3 benchmark (kept untouched by author decision; editing triggers full strict gate via --changed/--file)"
+    },
+    "content/hardware-kernel/online-softmax-flashattention-tiling-and-mask-nan.md": {
+      "frozenMaxScore": 29.0,
+      "reason": "Frozen P3 benchmark (kept untouched by author decision; editing triggers full strict gate via --changed/--file)"
+    },
+    "content/pre-training/veomni-fsdp2-ep-devicemesh-design.md": {
+      "frozenMaxScore": 29.0,
+      "reason": "Frozen P3 benchmark (kept untouched by author decision; editing triggers full strict gate via --changed/--file)"
+    },
+    "content/post-training/rl-importance-ratio-grpo-variants-consistency.md": {
+      "frozenMaxScore": 24.5,
+      "reason": "Frozen P3 benchmark (kept untouched by author decision; editing triggers full strict gate via --changed/--file)"
+    }
+  }
+}
