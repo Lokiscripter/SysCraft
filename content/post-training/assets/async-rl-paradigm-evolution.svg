@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 556" width="960" height="556" role="img" aria-labelledby="async-rl-paradigm-evolution-title async-rl-paradigm-evolution-desc" id="async-rl-paradigm-evolution-root">
-  <title id="async-rl-paradigm-evolution-title">Async RL Paradigm Evolution: Eliminating the Long-Tail Rollout Bubble</title>
+  <title id="async-rl-paradigm-evolution-title">Async RL Architecture Evolution: Eliminating the Long-Tail Rollout Bubble</title>
   <desc id="async-rl-paradigm-evolution-desc">Comparison of wall-time timelines across Synchronous Colocated, One-Step Off-Policy Disaggregated, and Fully Asynchronous RL with Partial Rollout.</desc>
   <defs>
       <style>#async-rl-paradigm-evolution-root { color: #1f1e1c; font-family: 'Geist', 'Inter', system-ui, -apple-system, sans-serif; }
@@ -52,7 +52,7 @@
   <!-- Header -->
   <rect x="24" y="16" width="912" height="60" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
   <rect x="36" y="24" width="132" height="16" rx="2" fill="#faf9f5" stroke="#1f1e1c" stroke-opacity="0.28" stroke-width="0.8"/>
-  <text x="102" y="35" fill="#4e4b45" font-size="7.5" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.10em">PARADIGM EVOLUTION</text>
+  <text x="102" y="35" fill="#4e4b45" font-size="7.5" font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.10em">DESIGN EVOLUTION</text>
   <text x="184" y="37" fill="#1f1e1c" font-size="14" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Async RL Execution Timeline: From Sync Colocated Bubbles to Partial Rollout</text>
   <text x="36" y="61" fill="#4e4b45" font-size="10.5" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Disaggregating rollout and training hides compute latency; partial rollout eliminates long-tail straggler stalls.</text>
   <line x1="176" y1="92" x2="928" y2="92" stroke="#4e4b45" stroke-width="1" marker-end="url(#async-rl-paradigm-evolution-arrow)"/>

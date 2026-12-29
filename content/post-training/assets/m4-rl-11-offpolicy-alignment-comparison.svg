@@ -83,7 +83,7 @@
   <line x1="492" y1="164" x2="936" y2="164" stroke="#d9c4bc" stroke-width="1"/>
   <rect x="508" y="120" width="148" height="15" rx="3" fill="none" stroke="#a64b2c" stroke-width="0.9" stroke-opacity="0.55"/>
   <text x="582" y="130.5" fill="#a64b2c" font-size="8" class="mono" text-anchor="middle" letter-spacing="0.05em">ROUTE B · ALGORITHM-FIRST</text>
-  <text x="508" y="153" fill="#1f1e1c" font-size="13.5" font-weight="600">verl + SIS / Score Centering（在损失侧兜底）</text>
+  <text x="508" y="153" fill="#1f1e1c" font-size="13.5" font-weight="600">verl + SIS / Score Centering（在损失侧修正）</text>
 
   <!-- Step B1 -->
   <rect x="508" y="178" width="412" height="76" rx="6" fill="#a64b2c" fill-opacity="0.04" stroke="#d9c4bc" stroke-width="1"/>
@@ -116,5 +116,5 @@
 
   <!-- Bottom Practical Hybrid Takeaway -->
   <rect x="24" y="528" width="912" height="36" rx="6" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
-  <text x="480" y="550" fill="#1f1e1c" font-size="11.5" font-weight="500" text-anchor="middle">迁移判断：中小集群无需一步到位追求 100% 比特对齐。先对齐 Router / Indexer 与量化布局，再以 SIS 或 Score Centering 兜底残余偏移。</text>
+  <text x="480" y="550" fill="#1f1e1c" font-size="11.5" font-weight="500" text-anchor="middle">迁移判断：中小集群无需一步到位追求 100% 比特对齐。先对齐 Router / Indexer 与量化布局，再以 SIS 或 Score Centering 修正残余偏移。</text>
 </svg>

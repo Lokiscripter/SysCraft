@@ -71,7 +71,7 @@
       <rect width="100%" height="100%" rx="8" fill="#faf9f5"/>
 
       <!-- Header -->
-      <text x="32" y="34" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.16em">NUMERICAL CONSISTENCY SPECTRUM</text>
+      <text x="32" y="34" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.16em">NUMERICAL CONSISTENCY LEVELS</text>
       <text x="32" y="58" fill="#1f1e1c" font-size="18" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif">Four Progressive Tiers: Precision to Train-Inference Bitwise Equality</text>
 
       <!-- Left Zone: Scope & Enforcement Boundary -->

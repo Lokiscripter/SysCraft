@@ -59,7 +59,7 @@
 
       <!-- Top Zone: 4-Stage Spectrum (Horizontal Pipeline) -->
       <rect x="32" y="76" width="896" height="156" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1"/>
-      <text x="48" y="96" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.14em">CONSISTENCY SPECTRUM (TYPICAL OVERHEAD VS DEFAULT HIGH-THROUGHPUT KERNELS)</text>
+      <text x="48" y="96" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.14em">CONSISTENCY LEVELS (TYPICAL OVERHEAD VS DEFAULT HIGH-THROUGHPUT KERNELS)</text>
 
       <!-- Connectors between top 4 cards (y=164) -->
       <line x1="244" y1="164" x2="268" y2="164" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#batch-invariance-tradeoff-and-rollout-checklist-arrow)"/>

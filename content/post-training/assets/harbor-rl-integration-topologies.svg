@@ -197,7 +197,7 @@
     <!-- 3C: Tree-MSA / Bitwise Alignment / Predictive P/D -->
     <rect x="634" y="450" width="290" height="80" rx="6" fill="#faf9f5"/>
     <rect x="634" y="450" width="290" height="80" rx="6" fill="#2b4c7e" fill-opacity="0.07" stroke="#2b4c7e" stroke-width="1.3"/>
-    <text x="644" y="465" fill="#2b4c7e" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.07em">CO-DESIGNED RL SUBSTRATE</text>
+    <text x="644" y="465" fill="#2b4c7e" font-size="7.5" font-weight="600" class="mono" letter-spacing="0.07em">INTEGRATED RL SUBSTRATE</text>
     <text x="644" y="481" fill="#1f1e1c" font-size="11" font-weight="600">Tree-MSA · 比特级对齐 · 预测式 P/D</text>
     <text x="644" y="499" fill="#1f1e1c" font-size="9.5">• Tree-MSA 打包 (1.77×) + 比特对齐 (95.64% 效率)</text>
     <text x="644" y="517" fill="#4e4b45" font-size="9.3">• 5s 轨迹预测 P/D 热切 · 托管网络策略翻译</text>

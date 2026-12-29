@@ -97,7 +97,7 @@
   <text x="230" y="510" fill="#4e4b45" font-size="7.8" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Traces symbolic j1; avoids shape recompiles.</text>
   <rect x="504" y="308" width="432" height="236" rx="8" fill="#ffffff" stroke="#2b4c7e" stroke-width="1"/>
   <rect x="516" y="316" width="292" height="14" rx="2" fill="rgba(43,76,126,0.09)" stroke="#2b4c7e" stroke-opacity="0.45" stroke-width="0.8"/>
-  <text x="662" y="326" fill="#2b4c7e" font-size="7.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">4 · ENGINE BOUNDARY &amp; CONTIGUITY GUARDRAIL</text>
+  <text x="662" y="326" fill="#2b4c7e" font-size="7.2" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">4 · ENGINE BOUNDARY &amp; CONTIGUITY CHECK</text>
   <rect x="516" y="344" width="408" height="92" rx="6" fill="#f2efe7" stroke="#d4cfc4" stroke-width="0.9"/>
   <text x="528" y="362" fill="#1f1e1c" font-size="9.0" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Zero-Copy Unwrap at Custom Kernel / CP / MoE Boundary</text>
   <text x="528" y="382" fill="#2b4c7e" font-size="8.0" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">flat = x.values().unsqueeze(0)   # verl FSDPEngine</text>

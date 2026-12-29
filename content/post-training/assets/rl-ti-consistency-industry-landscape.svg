@@ -69,7 +69,7 @@
   <line x1="96" y1="254" x2="924" y2="254" stroke="#d4cfc4" stroke-width="1" stroke-dasharray="4 4"/>
 
   <text x="112" y="100" fill="#6b675e" font-size="7.5" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.10em">PATH A · STRICT BITWISE / ON-POLICY</text>
-  <text x="908" y="100" fill="#a64b2c" font-size="7.5" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="end" letter-spacing="0.10em">CO-DESIGNED · BITWISE + ASYNC</text>
+  <text x="908" y="100" fill="#a64b2c" font-size="7.5" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="end" letter-spacing="0.10em">COMBINED · BITWISE + ASYNC</text>
   <text x="112" y="416" fill="#6b675e" font-size="7.5" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" letter-spacing="0.10em">UNALIGNED SYNC HYBRID</text>
   <text x="908" y="416" fill="#2b4c7e" font-size="7.5" font-weight="600" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="end" letter-spacing="0.10em">PATH B · FAST ROLLOUT + REPLAY + ALGO</text>
 

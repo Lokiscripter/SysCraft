@@ -62,7 +62,7 @@
   <rect width="960" height="620" rx="8" fill="#faf9f5"/>
 
   <!-- PANEL A -->
-  <text x="28" y="24" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">A · TRAINING PARADIGM EVOLUTION</text>
+  <text x="28" y="24" fill="#6b675e" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">A · TRAINING ROUTE EVOLUTION</text>
   <text x="28" y="44" fill="#1f1e1c" font-size="13.5" font-weight="600" font-family="'Geist', 'Inter', system-ui, sans-serif">From Dense-First CPT Migration to Direct Sparse Pre-Training</text>
 
   <rect x="28" y="56" width="904" height="64" rx="6" fill="#1f1e1c" fill-opacity="0.02" stroke="#1f1e1c" stroke-opacity="0.09" stroke-width="0.8"/>

@@ -229,7 +229,7 @@
       <text x="718" y="349" fill="#4e4b45" font-size="7" font-family="'Geist Mono', ui-monospace, Menlo, monospace"
             text-anchor="middle" letter-spacing="0.08em">UNIFIED</text>
       <text x="796" y="370" fill="#1f1e1c" font-size="12" font-weight="600"
-            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">单一旗舰模型能力收口</text>
+            font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">单一旗舰模型能力汇聚</text>
       <text x="796" y="394" fill="#4e4b45" font-size="10.5"
             font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">保留 91%–95%+ 专家峰值，规避混合 RL 干扰</text>
 

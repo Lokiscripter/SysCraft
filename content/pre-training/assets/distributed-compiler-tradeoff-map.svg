@@ -114,7 +114,7 @@
         <text x="56" y="540" fill="#4e4b45" font-size="8.5" font-family="'Geist', 'Inter', system-ui, sans-serif">torch.compile Ecosystem</text>
 
         <rect x="212" y="532" width="14" height="10" rx="2" fill="#ffffff" stroke="#2b4c7e" stroke-width="1.1"/>
-        <text x="232" y="540" fill="#4e4b45" font-size="8.5" font-family="'Geist', 'Inter', system-ui, sans-serif">Source-to-Source Trace Paradigm</text>
+        <text x="232" y="540" fill="#4e4b45" font-size="8.5" font-family="'Geist', 'Inter', system-ui, sans-serif">Source-to-Source Trace Approach</text>
 
         <rect x="444" y="532" width="14" height="10" rx="2" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.2" fill-opacity="0.08"/>
         <text x="464" y="540" fill="#4e4b45" font-size="8.5" font-family="'Geist', 'Inter', system-ui, sans-serif">Deepest Kernel Reorder / Open Gap</text>

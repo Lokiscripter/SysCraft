@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 960 648" width="960" height="648" xmlns="http://www.w3.org/2000/svg"
            role="img" aria-labelledby="ascend-mindspeed-swap-attention-flow-title ascend-mindspeed-swap-attention-flow-desc" id="ascend-mindspeed-swap-attention-flow-root">
-        <title id="ascend-mindspeed-swap-attention-flow-title">Ascend MindSpeed Swap Attention Lifecycle and Layer Co-Design</title>
+        <title id="ascend-mindspeed-swap-attention-flow-title">Ascend MindSpeed Swap Attention Lifecycle and Layer Policy</title>
         <desc id="ascend-mindspeed-swap-attention-flow-desc">Four-state SwapTensor lifecycle using pack_hook, async D2H stream, storage resize_(0) HBM release, one-layer-ahead H2D prefetch, and unpack_hook, paired with Transformer layer selective recompute versus async swap division and NUMA binding.</desc>
         <defs>
       <style>#ascend-mindspeed-swap-attention-flow-root { --paper: #faf9f5;
@@ -74,7 +74,7 @@
         <rect x="44" y="364" width="428" height="16" rx="2" fill="#faf9f5"/>
         <text x="52" y="376" fill="#6b675e" font-size="8" font-weight="500"
               font-family="'Geist Mono', 'SFMono-Regular', Menlo, Consolas, ui-monospace, monospace"
-              letter-spacing="0.14em">TRANSFORMER LAYER CO-DESIGN · RECOMPUTE VS ASYNC SWAP</text>
+              letter-spacing="0.14em">TRANSFORMER LAYER POLICY · RECOMPUTE VS ASYNC SWAP</text>
 
         <!-- ARROWS (drawn BEFORE boxes; strictly orthogonal, 8px label gaps) -->
         <!-- 1. State 1 (Device) -> State 2 (D2H In-Flight) -->
