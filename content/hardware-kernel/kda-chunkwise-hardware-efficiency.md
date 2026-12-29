@@ -2,83 +2,92 @@
 title: "Kimi Delta Attention（KDA）的逐通道门控与 Chunkwise 硬件高效实现"
 subtitle: "分析线性注意力逐通道衰减的数值与算力瓶颈，推导 Key 绑定化简与 WY / UT 分块矩阵化算子"
 date: "2026-12-09"
-updated: "2026-12-09"
+updated: "2026-12-29"
 category: "hardware-kernel"
 keywords: ["KDA", "线性注意力", "Gated DeltaNet", "Chunkwise 并行", "Tensor Core"]
-summary: "Kimi Delta Attention（KDA）引入逐通道对角遗忘门控，本身并不比标量门控的 Gated DeltaNet 更硬件友好。本文回顾线性注意力从累加记忆到门控 Delta 规则的演化，推导逐通道衰减在 Chunkwise 并行中的数值与算力瓶颈，并说明 KDA 如何通过 Key 绑定与 WY/UT 变换将计算收回 Tensor Core GEMM。"
+summary: "Kimi Delta Attention（KDA）引入逐通道对角遗忘门控，本身并不比标量门控的 Gated DeltaNet 更硬件友好。本文梳理线性注意力从累加记忆到门控 Delta 规则的演变，推导逐通道衰减在 Chunkwise 并行中的数值与算力瓶颈，并说明 KDA 如何通过 Key 绑定与 WY/UT 变换将计算收回 Tensor Core GEMM。"
 featured: false
 ---
 
-工程讨论中常出现一个容易误解的说法：「Kimi Delta Attention（KDA）比 Gated DeltaNet（GDN）更硬件友好」。事实恰恰相反：KDA 把遗忘门从每个注意力头共享一个标量细化为逐通道对角矩阵 $\operatorname{Diag}(\boldsymbol{\alpha}_t)$，这种表达形式在分块并行化时比标量门控更难处理，也更容易引发数值上溢。
+工程讨论中常出现一个误解：「Kimi Delta Attention（KDA）比 Gated DeltaNet（GDN）更硬件友好」。事实恰恰相反。KDA 把遗忘门从每个注意力头共享一个标量细化为逐通道对角矩阵 $\operatorname{Diag}(\boldsymbol{\alpha}_t)$。这种形式在分块并行化时比标量门控更难处理，也更容易引发数值上溢。
 
-KDA 真正的算子贡献不是「逐通道门控天然便宜」，而是通过一组代数约束，把通用对角加低秩（DPLR）转移矩阵里的低秩向量全部绑定到当前 Key 上。这个约束砍掉了分块算法里的两步二级分块（Secondary Chunking）和三次矩阵乘法，使逐通道门控的 Kernel 吞吐在 64K 长度内达到通用 DPLR 实现的约 2 倍，并逼近标量门控的 GDN。
+KDA 的算子贡献并非「逐通道门控天然便宜」。相反，它施加了一组代数约束，把通用对角加低秩（DPLR）转移矩阵里的低秩向量全部绑定到当前 Key 上。这个约束砍掉了分块算法里的两步二级分块（Secondary Chunking）和三次矩阵乘法。结果是逐通道门控 Kernel 在 64K 长度内达到通用 DPLR 实现约 2 倍的吞吐，并接近标量门控的 GDN。
 
-为避免不同文献在矩阵转置约定上混用，全文统一采用 Kimi Linear 与 `flash-linear-attention`（`fla/ops/kda`）的形状约定：单头序列长度为 $T$，键与查询维度为 $d_k$，值维度为 $d_v$（常见 $d_k = d_v = d_h$）；第 $t$ 步的输入列向量满足 $\mathbf{q}_t, \mathbf{k}_t \in \mathbb{R}^{d_k}$、$\mathbf{v}_t \in \mathbb{R}^{d_v}$，状态矩阵为 $\mathbf{S}_t \in \mathbb{R}^{d_k \times d_v}$（$\mathbf{S}_0 = \mathbf{0}$），输出读出为 $\mathbf{o}_t = \mathbf{S}_t^\top \mathbf{q}_t \in \mathbb{R}^{d_v}$。
+为了避免不同文献混用矩阵转置约定，全文统一采用 Kimi Linear 与 `flash-linear-attention` 仓库 `fla/ops/kda` 的形状约定。单头序列长度为 $T$，键与查询维度为 $d_k$，值维度为 $d_v$，常见配置取 $d_k = d_v = d_h$。第 $t$ 步的输入列向量满足 $\mathbf{q}_t, \mathbf{k}_t \in \mathbb{R}^{d_k}$ 与 $\mathbf{v}_t \in \mathbb{R}^{d_v}$。状态矩阵为 $\mathbf{S}_t \in \mathbb{R}^{d_k \times d_v}$，初始状态 $\mathbf{S}_0 = \mathbf{0}$，输出读出为 $\mathbf{o}_t = \mathbf{S}_t^\top \mathbf{q}_t \in \mathbb{R}^{d_v}$。
 
 ## 1. 线性注意力的硬件瓶颈：为什么逐 Token 递推喂不饱 GPU
 
-标准 Softmax Attention 在长上下文场景面临两类刚性开销：训练与 Prefill 阶段需要计算全部历史两两相似度，计算量随序列长度呈 $O(T^2)$ 增长；自回归 Decode 阶段必须常驻并逐 token 搬运线性膨胀的 KV Cache，在 1M 上下文下解码吞吐直接受限于显存带宽。
+标准 Softmax Attention 在长上下文场景面临两类刚性开销。训练与 Prefill 阶段需要计算全部历史两两相似度，计算量随序列长度呈 $O(T^2)$ 增长。自回归 Decode 阶段必须常驻并逐 token 搬运线性膨胀的 KV Cache，1M 上下文下的解码吞吐直接受限于显存带宽。
 
-线性注意力通过去掉 Softmax、利用矩阵乘法结合律交换求值顺序来打破二次复杂度。对因果序列有：
+线性注意力去掉 Softmax，并利用矩阵乘法结合律交换求值顺序来打破二次复杂度。对因果序列有：
 
 $$
 \mathbf{o}_t = \sum_{j=1}^{t} (\mathbf{q}_t^\top \mathbf{k}_j)\,\mathbf{v}_j = \left(\sum_{j=1}^{t} \mathbf{k}_j \mathbf{v}_j^\top\right)^{\!\top} \mathbf{q}_t = \mathbf{S}_t^\top \mathbf{q}_t
 $$
 
-括号内的状态矩阵 $\mathbf{S}_t = \sum_{j=1}^{t} \mathbf{k}_j \mathbf{v}_j^\top \in \mathbb{R}^{d_k \times d_v}$ 尺寸固定，与序列长度 $T$ 无关，可以按 RNN 形式增量维护：
+括号内的状态矩阵 $\mathbf{S}_t = \sum_{j=1}^{t} \mathbf{k}_j \mathbf{v}_j^\top \in \mathbb{R}^{d_k \times d_v}$ 尺寸固定，与序列长度 $T$ 无关，可按 RNN 形式增量维护：
 
 $$
 \mathbf{S}_t = \mathbf{S}_{t-1} + \mathbf{k}_t \mathbf{v}_t^\top
 $$
 
-单看渐近复杂度，训练和 Prefill 降到了 $O(T)$，解码每步访存降为 $O(1)$。但如果在 GPU 上按上述递推逐 token 执行训练或 Prefill，硬件利用率会极低，原因来自两处叠加瓶颈：
+单看渐近复杂度，训练与 Prefill 降到了 $O(T)$，解码每步访存降为 $O(1)$。但如果直接在 GPU 上按上述递推逐 token 执行训练或 Prefill，硬件利用率会极低，原因来自两处叠加瓶颈。
 
-1. **序列维度的严格顺序依赖**：第 $t$ 步必须等待 $\mathbf{S}_{t-1}$ 写回，无法沿序列长度并行展开。
-2. **极低的算术强度（Arithmetic Intensity）**：每一步只做一次秩-1 外积更新（约 $2 d_k d_v$ 次浮点运算），却要对整个状态矩阵 $\mathbf{S} \in \mathbb{R}^{d_k \times d_v}$ 完成一读一写（BF16 下约 $4 d_k d_v$ 字节）。算术强度仅有约 $0.5\text{ FLOP/Byte}$，远低于现代 GPU Tensor Core 数百 FLOP/Byte 的 Roofline 拐点，算子完全被访存带宽卡死，Tensor Core 长期空转。
+第一，序列维度存在严格顺序依赖。第 $t$ 步必须等待 $\mathbf{S}_{t-1}$ 写回，无法沿序列长度并行展开。
 
-因此，工程上可落地的线性注意力都采用 **Chunkwise 并行算法**（分块并行）：把长度为 $T$ 的序列切分为固定块长 $C$（通常 $C = 64$）的若干块。块内把递推展开为稠密矩阵乘法（GEMM）送入 Tensor Core 并行计算，仅在 $T/C$ 个块边界之间串行传递状态矩阵 $\mathbf{S}_{[c]}$。
+第二，算术强度（Arithmetic Intensity）极低。每一步只执行一次秩-1 外积更新，计算量约 $2 d_k d_v$ FLOPs，却要对整个状态矩阵 $\mathbf{S} \in \mathbb{R}^{d_k \times d_v}$ 完成一读一写，BF16 下访存约 $4 d_k d_v$ 字节。算术强度仅有约 $0.5\text{ FLOP/Byte}$，远低于现代 GPU Tensor Core 数百 FLOP/Byte 的 Roofline 拐点。算子因此完全受限于访存带宽，Tensor Core 长期空转。
 
-GDN、通用 DPLR 与 KDA 的计算框架都遵循这一分块范式，真正的效率分水岭出现在**块内并行化如何处理状态衰减项**。
+因此，工程可用的线性注意力算子均采用 **Chunkwise 并行算法**。算子把长度为 $T$ 的序列切分为固定块长 $C$（通常 $C = 64$）的若干块。块内将递推展开为稠密矩阵乘法（GEMM）送入 Tensor Core 并行计算，仅在 $T/C$ 个块边界之间串行传递状态矩阵 $\mathbf{S}_{[c]}$。
 
-## 2. 记忆管理演化：从朴素累加到 GDN 与 KDA
+GDN、通用 DPLR 与 KDA 都沿用这一分块框架。三者的效率差异主要取决于**块内并行化如何处理状态衰减项**。
 
-早期朴素线性注意力在真实语言建模任务上显著落后于 Softmax Attention，根源在于**有限容量干扰**：$\mathbf{S}_t \in \mathbb{R}^{d_k \times d_v}$ 的自由度固定，持续叠加外积 $\mathbf{k}_t \mathbf{v}_t^\top$ 会导致不同键值对在有限维度内互相碰撞、无法精确读出。围绕「如何管理这块固定大小的记忆矩阵」，线性注意力沿两条互补路线演进：
+## 2. 记忆管理演进：从朴素累加到 GDN 与 KDA
+
+早期朴素线性注意力在语言建模任务上明显落后于 Softmax Attention，根源在于**有限容量干扰**。状态矩阵 $\mathbf{S}_t \in \mathbb{R}^{d_k \times d_v}$ 的自由度固定，持续叠加外积 $\mathbf{k}_t \mathbf{v}_t^\top$ 会导致不同键值对相互碰撞，无法精确读出。围绕如何管理这块固定大小的记忆矩阵，后续研究沿两条互补路线推进。
 
 ### 2.1 遗忘门控与 Delta 规则的互补
 
-- **路线 1：遗忘门控（Decay / Gating）——批量清空旧记忆**。在递推中引入数据依赖的衰减系数，让模型在状态饱和前主动压低过时信息的权重。RetNet 采用固定标量衰减，Mamba-2 采用数据依赖的标量衰减 $\alpha_t \in (0, 1)$，而 GLA（Gated Linear Attention）则引入逐通道对角衰减 $\operatorname{Diag}(\boldsymbol{\alpha}_t)$：
-  $$
-  \mathbf{S}_t = \operatorname{Diag}(\boldsymbol{\alpha}_t)\mathbf{S}_{t-1} + \mathbf{k}_t \mathbf{v}_t^\top, \qquad \boldsymbol{\alpha}_t \in (0, 1)^{d_k}
-  $$
-- **路线 2：Delta 规则——纠错式定点改写**。单纯衰减无法在不伤及其他记忆的前提下精准替换某个特定键的值。DeltaNet 借鉴 Fast Weight Programmer 与经典 Delta 学习规则，写入前先用当前 $\mathbf{k}_t$ 从旧状态读出预测值 $\mathbf{S}_{t-1}^\top \mathbf{k}_t$，仅按学习率 $\beta_t \in (0, 1)$ 写入残差 $\mathbf{v}_t - \mathbf{S}_{t-1}^\top \mathbf{k}_t$：
-  $$
-  \mathbf{S}_t = \mathbf{S}_{t-1} + \beta_t \mathbf{k}_t \left(\mathbf{v}_t - \mathbf{S}_{t-1}^\top \mathbf{k}_t\right)^\top = \left(\mathbf{I} - \beta_t \mathbf{k}_t \mathbf{k}_t^\top\right)\mathbf{S}_{t-1} + \beta_t \mathbf{k}_t \mathbf{v}_t^\top
-  $$
-  式中的 $\mathbf{I} - \beta_t \mathbf{k}_t \mathbf{k}_t^\top$ 构成广义 Householder 变换，负责先擦除旧值在 $\mathbf{k}_t$ 方向的分量，再写入新值。
+#### 路线 1：遗忘门控（Decay / Gating）
 
-两条路线恰好互补：遗忘门负责快速清空大片历史，Delta 规则负责精确覆写单条关联。将两者结合即得到 **Gated DeltaNet（GDN）**（Yang et al., ICLR 2025）：
+遗忘门控在递推中引入数据依赖的衰减系数，让模型在状态饱和前批量压低过时信息的权重。RetNet 采用固定标量衰减，Mamba-2 采用数据依赖的标量衰减 $\alpha_t \in (0, 1)$，而 GLA（Gated Linear Attention）引入了逐通道对角衰减 $\operatorname{Diag}(\boldsymbol{\alpha}_t)$：
+
+$$
+\mathbf{S}_t = \operatorname{Diag}(\boldsymbol{\alpha}_t)\mathbf{S}_{t-1} + \mathbf{k}_t \mathbf{v}_t^\top, \qquad \boldsymbol{\alpha}_t \in (0, 1)^{d_k}
+$$
+
+#### 路线 2：Delta 规则
+
+单纯衰减无法在不伤及其他记忆的前提下精准替换某个特定键的值。DeltaNet 借鉴 Fast Weight Programmer 与经典 Delta 学习规则，写入前先用当前 $\mathbf{k}_t$ 从旧状态读出预测值 $\mathbf{S}_{t-1}^\top \mathbf{k}_t$，再按步长 $\beta_t \in (0, 1)$ 仅写入残差 $\mathbf{v}_t - \mathbf{S}_{t-1}^\top \mathbf{k}_t$：
+
+$$
+\mathbf{S}_t = \mathbf{S}_{t-1} + \beta_t \mathbf{k}_t \left(\mathbf{v}_t - \mathbf{S}_{t-1}^\top \mathbf{k}_t\right)^\top = \left(\mathbf{I} - \beta_t \mathbf{k}_t \mathbf{k}_t^\top\right)\mathbf{S}_{t-1} + \beta_t \mathbf{k}_t \mathbf{v}_t^\top
+$$
+
+式中的 $\mathbf{I} - \beta_t \mathbf{k}_t \mathbf{k}_t^\top$ 构成广义 Householder 变换。它先擦除旧值在 $\mathbf{k}_t$ 方向的分量，再写入新值。
+
+这两条路线正好互补：遗忘门负责快速清空大片历史，Delta 规则负责定点覆写单条关联。两者结合即得到 **Gated DeltaNet（GDN）**，由 Yang 等人在 ICLR 2025 提出：
 
 $$
 \mathbf{S}_t = \alpha_t \left(\mathbf{I} - \beta_t \mathbf{k}_t \mathbf{k}_t^\top\right)\mathbf{S}_{t-1} + \beta_t \mathbf{k}_t \mathbf{v}_t^\top
 $$
 
-在 GDN 中，$\alpha_t \in (0, 1)$ 是每个注意力头共享的标量遗忘门，整个更新过程等价于对记忆矩阵做带权重衰减（Weight Decay）的在线梯度下降。
+在 GDN 中，$\alpha_t \in (0, 1)$ 是每个注意力头共享的标量遗忘门。整个更新过程等价于对记忆矩阵执行带权重衰减的在线梯度下降。
 
-### 2.2 KDA 的细化与 3:1 混合架构共识
+### 2.2 KDA 的细化与 3:1 混合层配比
 
-GDN 的局限在于遗忘粒度偏粗：标量 $\alpha_t$ 像一把总闸，只要调低 $\alpha_t$ 清理某一类过时信息，同一注意力头里的所有特征通道都会被等比例冲淡。
+GDN 的局限在于遗忘粒度偏粗。标量 $\alpha_t$ 作用在整个注意力头上，只要调低 $\alpha_t$ 清理某一类过时信息，同头内的所有特征通道都会被等比例衰减。
 
-Kimi Linear 提出的 **KDA（Kimi Delta Attention）** 将标量 $\alpha_t$ 细化为逐通道对角矩阵 $\operatorname{Diag}(\boldsymbol{\alpha}_t)$（$\boldsymbol{\alpha}_t \in (0, 1)^{d_k}$）：
+Kimi Linear 提出的 **KDA** 将标量 $\alpha_t$ 细化为逐通道对角矩阵 $\operatorname{Diag}(\boldsymbol{\alpha}_t)$，其中 $\boldsymbol{\alpha}_t \in (0, 1)^{d_k}$：
 
 $$
 \mathbf{S}_t = \left(\mathbf{I} - \beta_t \mathbf{k}_t \mathbf{k}_t^\top\right)\operatorname{Diag}(\boldsymbol{\alpha}_t)\mathbf{S}_{t-1} + \beta_t \mathbf{k}_t \mathbf{v}_t^\top
 $$
 
-注意这里两个矩阵的乘法顺序不能交换：由于对角矩阵 $\operatorname{Diag}(\boldsymbol{\alpha}_t)$ 与秩-1 投影 $\mathbf{k}_t \mathbf{k}_t^\top$ 不满足交换律，KDA 定义的是**先按通道衰减旧状态 $\tilde{\mathbf{S}}_{t-1} = \operatorname{Diag}(\boldsymbol{\alpha}_t)\mathbf{S}_{t-1}$，再对衰减后的状态执行 Delta 纠错写入** $\mathbf{S}_t = \tilde{\mathbf{S}}_{t-1} + \beta_t \mathbf{k}_t (\mathbf{v}_t - \tilde{\mathbf{S}}_{t-1}^\top \mathbf{k}_t)^\top$。
+这两个矩阵的乘法顺序不可交换。因为对角矩阵 $\operatorname{Diag}(\boldsymbol{\alpha}_t)$ 与秩-1 投影 $\mathbf{k}_t \mathbf{k}_t^\top$ 不满足交换律，KDA 明确规定**先按通道衰减旧状态 $\tilde{\mathbf{S}}_{t-1} = \operatorname{Diag}(\boldsymbol{\alpha}_t)\mathbf{S}_{t-1}$，再对衰减后的状态执行 Delta 纠错写入** $\mathbf{S}_t = \tilde{\mathbf{S}}_{t-1} + \beta_t \mathbf{k}_t (\mathbf{v}_t - \tilde{\mathbf{S}}_{t-1}^\top \mathbf{k}_t)^\top$。
 
-下表梳理了线性注意力各阶段解决的核心痛点及生产落地的混合架构配置：
+下表对照了线性注意力各阶段解决的主要问题与遗忘粒度：
 
-| 机制 / 架构 | 状态转移形式 $\mathbf{S}_t = \mathbf{T}_t \mathbf{S}_{t-1} + \Delta_t$ | 解决的核心痛点 | 遗忘粒度 |
+| 机制 / 架构 | 状态转移形式 $\mathbf{S}_t = \mathbf{T}_t \mathbf{S}_{t-1} + \Delta_t$ | 解决的主要问题 | 遗忘粒度 |
 | :--- | :--- | :--- | :--- |
 | 朴素线性注意力 | $\mathbf{S}_{t-1} + \mathbf{k}_t \mathbf{v}_t^\top$ | 打破 $O(T^2)$ 复杂度与线性增长 KV Cache | 无 |
 | GLA | $\operatorname{Diag}(\boldsymbol{\alpha}_t)\mathbf{S}_{t-1} + \mathbf{k}_t \mathbf{v}_t^\top$ | 数据依赖衰减，缓解有限状态饱和 | 逐通道 |
@@ -87,28 +96,29 @@ $$
 | 通用 DPLR（如 RWKV-7） | $(\operatorname{Diag}(\boldsymbol{\alpha}_t) - \mathbf{a}_t \mathbf{b}_t^\top)\mathbf{S}_{t-1} + \mathbf{k}_t \mathbf{v}_t^\top$ | 最大化对角加低秩状态转移自由度 | 逐通道 |
 | KDA（Kimi Linear） | $(\mathbf{I} - \beta_t \mathbf{k}_t \mathbf{k}_t^\top)\operatorname{Diag}(\boldsymbol{\alpha}_t)\mathbf{S}_{t-1} + \beta_t \mathbf{k}_t \mathbf{v}_t^\top$ | 在保留逐通道遗忘与 Delta 语义下压缩算子开销 | 逐通道 |
 
-在工业界大规模模型中，纯线性层依然无法替代无损检索（固定矩阵终究是有损压缩），因此主流方案普遍采用 **3:1 混合层配比**（75% 线性层 + 25% 全注意力层）：
+在大规模语言模型中，固定大小的状态矩阵属于有损压缩，纯线性层仍无法完全替代精确检索。多个公开模型因此采用 **3:1 混合层配比**，即 75% 线性层搭配 25% 全注意力层。
 
-- **Qwen3-Next** 采用 3 层 Gated DeltaNet + 1 层带输出 Sigmoid 门的 Gated Full Attention（线性层配合因果 Conv1D 与 Q/K L2 归一化，全注意力层借输出门抑制 Attention Sink 与异常大激活）。
-- **Kimi Linear** 采用 3 层 KDA + 1 层无位置编码（NoPE）的 MLA（由 KDA 衰减机制隐式提供位置偏置）。据 Kimi Linear 论文报告，在同配方预训练对比中，短上下文 MMLU-Pro 上 KDA 混合架构达到 51.0，高于 GDN 混合基线的 47.9 与全 MLA 基线的 47.2；在 1M 上下文推理中，KV Cache 最多减少 75%，解码吞吐最高提升至全注意力的 6 倍。
+Qwen3-Next 采用 3 层 Gated DeltaNet 配 1 层带输出 Sigmoid 门的 Gated Full Attention。线性层配合因果 Conv1D 与 Q/K L2 归一化，全注意力层借助输出门抑制 Attention Sink 与异常大激活。
+
+Kimi Linear 采用 3 层 KDA 配 1 层无位置编码（NoPE）的 MLA，由 KDA 衰减机制隐式提供位置偏置。据 Kimi Linear 论文报告，在同配方预训练对比中，KDA 混合架构在短上下文 MMLU-Pro 上达到 51.0，高于 GDN 混合基线的 47.9 与全 MLA 基线的 47.2。在 1M 上下文推理中，KV Cache 最多减少 75%，解码吞吐最高提升至全注意力的 6 倍。
 
 ## 3. 标量门控为什么便宜，逐通道门控加上通用 DPLR 贵在哪里
 
-要看清 KDA 究竟省下了什么开销，需要先在分块推导里追踪**累积衰减**（Cumulative Decay）。
+要看清 KDA 省下了哪些开销，需要在分块推导中追踪**累积衰减**（Cumulative Decay）。
 
-考察长度为 $C$ 的单个 Chunk（块内局部下标 $r \in \{1, \dots, C\}$）。记每步逐通道对数衰减为 $\mathbf{g}_r = \log \boldsymbol{\alpha}_r \in (-\infty, 0]^{d_k}$，块内前缀对数累积为：
+考察长度为 $C$ 的单个 Chunk，块内局部下标记为 $r \in \{1, \dots, C\}$。记每步逐通道对数衰减为 $\mathbf{g}_r = \log \boldsymbol{\alpha}_r \in (-\infty, 0]^{d_k}$，块内前缀对数累积为：
 
 $$
 \boldsymbol{\gamma}_r = \sum_{m=1}^{r} \mathbf{g}_m \in (-\infty, 0]^{d_k}, \qquad \boldsymbol{\Gamma}_r = \operatorname{Diag}\!\left(\exp(\boldsymbol{\gamma}_r)\right)
 $$
 
-位置 $j$ 的写入信息传递到块内后续位置 $r$（$1 \le j \le r \le C$）时，需要乘上区间 $(j, r]$ 内的相对累积衰减：
+位置 $j$ 的写入信息传递到块内后续位置 $r$（$1 \le j \le r \le C$）时，需乘上区间 $(j, r]$ 内的相对累积衰减：
 
 $$
 \boldsymbol{\Gamma}_{j \to r} = \prod_{m=j+1}^{r} \operatorname{Diag}(\boldsymbol{\alpha}_m) = \boldsymbol{\Gamma}_r \boldsymbol{\Gamma}_j^{-1} = \operatorname{Diag}\!\left(\exp(\boldsymbol{\gamma}_r - \boldsymbol{\gamma}_j)\right)
 $$
 
-由此产生的块内加权内积矩阵（衰减 Gram 矩阵）通式为：
+由此产生块内加权内积矩阵，即衰减 Gram 矩阵通式：
 
 $$
 A_{r, j}^{qk} = \mathbf{q}_r^\top \boldsymbol{\Gamma}_{j \to r} \mathbf{k}_j = \sum_{d=1}^{d_k} q_{r, d} \, \exp\!\left(\gamma_{r, d} - \gamma_{j, d}\right) k_{j, d}, \qquad r \ge j
@@ -116,7 +126,7 @@ $$
 
 ![GDN 标量门控、通用 DPLR 与 KDA Key 绑定特化在状态转移、块内 Gram 构造与硬件算力特征上的对比](./assets/kda-gating-dplr-comparison.svg)
 
-对照上图的三列路径，标量门控与逐通道门控在 GPU 算子实现上的分叉非常清晰：
+对照上方的三列路径，标量门控与逐通道门控在 GPU 算子实现上的分叉很直接。
 
 ### 3.1 标量门控（GDN）为什么几乎零额外成本
 
@@ -126,32 +136,44 @@ $$
 A_{r, j}^{qk} = \exp(\gamma_r - \gamma_j) \sum_{d=1}^{d_k} q_{r, d} k_{j, d} \implies \mathbf{A}^{qk} = \operatorname{Tril}\!\left(\mathbf{Q}\mathbf{K}^\top\right) \odot \mathbf{D}_{\text{scalar}}
 $$
 
-这里 $\mathbf{Q}\mathbf{K}^\top$ 是一次标准的 BF16/FP16 Tensor Core GEMM，外部乘上的 $\mathbf{D}_{\text{scalar}}$ 满足 $\gamma_r - \gamma_j \le 0$，元素严格落在 $(0, 1]$ 之间，既不需要拆分成 $e^{\gamma_r} \cdot e^{-\gamma_j}$，也不存在倒数上溢风险。
+这里 $\mathbf{Q}\mathbf{K}^\top$ 是一次标准 BF16/FP16 Tensor Core GEMM。外部掩码 $\mathbf{D}_{\text{scalar}}$ 满足 $\gamma_r - \gamma_j \le 0$，所有元素严格落在 $(0, 1]$ 内。算子不需要将其拆成 $e^{\gamma_r} \cdot e^{-\gamma_j}$，也没有倒数上溢风险。
 
-### 3.2 逐通道门控叠加通用 DPLR 的两笔「硬件税」
+### 3.2 逐通道门控叠加通用 DPLR 的两类硬件开销
 
-当衰减升级为逐通道向量 $\boldsymbol{\gamma}_r \in \mathbb{R}^{d_k}$ 时，$\exp(\gamma_{r, d} - \gamma_{j, d})$ 夹在通道内积 $\sum_d$ 内部，无法提到矩阵乘法外侧，从而同时触发两笔代价：
+当衰减变为逐通道向量 $\boldsymbol{\gamma}_r \in \mathbb{R}^{d_k}$ 后，$\exp(\gamma_{r, d} - \gamma_{j, d})$ 被锁在通道内积 $\sum_d$ 内部，无法提到矩阵乘法外侧。这会同时引入两类硬件开销。
 
-1. **数值稳定性税（$1/\Gamma$ 上溢与二级分块）**：若试图直接按 $\exp(\gamma_{r,d}) \cdot \exp(-\gamma_{j,d})$ 拆成两次逐元素缩放加一次整块 GEMM，那么当块内累积对数衰减很负（例如 64 步累积至 $\gamma_{j, d} = -30$）时，倒数因子 $1/\Gamma_{j,d} = \exp(-\gamma_{j,d}) = e^{30} \approx 10^{13}$ 会迅速溢出半精度表示范围。
-   前作 GLA 的解法是在对数域维护 $\boldsymbol{\gamma}_r$ 并引入**二级分块（Secondary Chunking）**：将 $C = 64$ 的块进一步切成 $4$ 个长度为 $B_s = 16$ 的子块（Tile）：
-   - **偏对角子块（$r$ 在子块 $p$、$j$ 在子块 $q$，且 $p > q$）**：取子块 $q$ 末尾位置 $m$ 作为锚点。由于 $r > m \ge j$ 且每步 $\mathbf{g}_t \le \mathbf{0}$，恒有 $\gamma_{r, d} - \gamma_{m, d} \le 0$ 且 $\gamma_{m, d} - \gamma_{j, d} \le 0$。两边指数都严格落在 $(0, 1]$，可以安全改写为半精度 Tensor Core GEMM：
-     $$
-     \mathbf{A}_{(p, q)}^{qk} = \left(\mathbf{Q}_{(p)} \odot e^{\boldsymbol{\gamma}_{(p)} - \boldsymbol{\gamma}_m}\right)\left(\mathbf{K}_{(q)} \odot e^{\boldsymbol{\gamma}_m - \boldsymbol{\gamma}_{(q)}}\right)^\top
-     $$
-   - **对角子块（$p = q$，$r, j$ 位于同一 $16$-token 子块内）**：不存在能把所有 $r \ge j$ 分隔开的单一锚点，只能在寄存器中以 FP32 直接按差值 $\exp(\gamma_{r, d} - \gamma_{j, d})$ 归约，无法走半精度 Tensor Core，拉低整体算力吞吐。
-2. **通用 DPLR 的额外算力与 I/O 税**：对于通用对角加低秩更新（如 RWKV-7）
-   $$
-   \mathbf{S}_t = \left(\operatorname{Diag}(\boldsymbol{\alpha}_t) - \mathbf{a}_t \mathbf{b}_t^\top\right)\mathbf{S}_{t-1} + \mathbf{k}_t \mathbf{v}_t^\top
-   $$
-   由于低秩向量 $\mathbf{a}_t, \mathbf{b}_t$ 与键向量 $\mathbf{k}_t$ 三者相互独立，将递推写为 $\mathbf{S}_r = \operatorname{Diag}(\boldsymbol{\alpha}_r)\mathbf{S}_{r-1} + \mathbf{a}_r \mathbf{z}_r^\top + \mathbf{k}_r \mathbf{v}_r^\top$（其中 $\mathbf{z}_r^\top = -\mathbf{b}_r^\top \mathbf{S}_{r-1}$）后，块内同时存在 $\mathbf{a}_j \mathbf{z}_j^\top$ 与 $\mathbf{k}_j \mathbf{v}_j^\top$ **两条独立的秩-1 写入流**。
-   展开块内递推与输出公式时，算子不得不构造 **4 组**不同的衰减 Gram 矩阵——$\mathbf{A}^{ba}$、$\mathbf{A}^{bk}$、$\mathbf{A}^{qa}$、$\mathbf{A}^{qk}$（需要执行 4 轮二级分块），并在块内右端项、块间状态更新与输出累加中多出 3 次独立 GEMM 及对应的 HBM 中间张量读写。
+#### 数值稳定性开销：1/Γ 上溢与二级分块
+
+如果尝试将指数拆成 $\exp(\gamma_{r,d}) \cdot \exp(-\gamma_{j,d})$，再用两次逐元素缩放加一次整块 GEMM 计算，数值很容易溢出。当块内累积对数衰减很负时，例如 64 步累积至 $\gamma_{j, d} = -30$，倒数因子 $1/\Gamma_{j,d} = \exp(-\gamma_{j,d}) = e^{30} \approx 10^{13}$ 会直接超出半精度表示范围。
+
+GLA 的做法是在对数域维护 $\boldsymbol{\gamma}_r$ 并引入**二级分块**，把 $C = 64$ 的块再切成 $4$ 个长度为 $B_s = 16$ 的子块（Tile）。
+
+对于偏对角子块，即 $r$ 在子块 $p$、$j$ 在子块 $q$ 且 $p > q$，算子取子块 $q$ 末尾位置 $m$ 作为锚点。由于 $r > m \ge j$ 且每步 $\mathbf{g}_t \le \mathbf{0}$，恒有 $\gamma_{r, d} - \gamma_{m, d} \le 0$ 与 $\gamma_{m, d} - \gamma_{j, d} \le 0$。两边指数都落在 $(0, 1]$ 内，可安全改写为半精度 Tensor Core GEMM：
+
+$$
+\mathbf{A}_{(p, q)}^{qk} = \left(\mathbf{Q}_{(p)} \odot e^{\boldsymbol{\gamma}_{(p)} - \boldsymbol{\gamma}_m}\right)\left(\mathbf{K}_{(q)} \odot e^{\boldsymbol{\gamma}_m - \boldsymbol{\gamma}_{(q)}}\right)^\top
+$$
+
+对于对角子块，即 $p = q$ 且 $r, j$ 位于同一 $16$-token 子块内，不存在能把所有 $r \ge j$ 分隔开的单一锚点。算子只能在寄存器中以 FP32 按差值 $\exp(\gamma_{r, d} - \gamma_{j, d})$ 直接归约，无法使用半精度 Tensor Core，拉低整体吞吐。
+
+#### 通用 DPLR 的额外算力与 I/O 开销
+
+在通用对角加低秩更新（如 RWKV-7）中，状态转移写为：
+
+$$
+\mathbf{S}_t = \left(\operatorname{Diag}(\boldsymbol{\alpha}_t) - \mathbf{a}_t \mathbf{b}_t^\top\right)\mathbf{S}_{t-1} + \mathbf{k}_t \mathbf{v}_t^\top
+$$
+
+低秩向量 $\mathbf{a}_t, \mathbf{b}_t$ 与键向量 $\mathbf{k}_t$ 相互独立。令 $\mathbf{z}_r^\top = -\mathbf{b}_r^\top \mathbf{S}_{r-1}$，把递推改写为 $\mathbf{S}_r = \operatorname{Diag}(\boldsymbol{\alpha}_r)\mathbf{S}_{r-1} + \mathbf{a}_r \mathbf{z}_r^\top + \mathbf{k}_r \mathbf{v}_r^\top$ 后，块内同时存在 $\mathbf{a}_j \mathbf{z}_j^\top$ 与 $\mathbf{k}_j \mathbf{v}_j^\top$ **两条独立的秩-1 写入流**。
+
+展开块内递推与输出公式时，算子必须构造 **4 组**不同的衰减 Gram 矩阵，即 $\mathbf{A}^{ba}$、$\mathbf{A}^{bk}$、$\mathbf{A}^{qa}$ 与 $\mathbf{A}^{qk}$，共执行 4 轮二级分块。同时，块内右端项、块间状态更新与输出累加中还会多出 3 次独立 GEMM 及对应的 HBM 中间张量读写。
 
 > [!IMPORTANT] 核心权衡
-> 逐通道门控提供了更细粒度的记忆管理能力，但如果按通用 DPLR 形式直接分块，需要同时支付「二级分块 + FP32 稳态」与「双秩-1 流带来的 4 组衰减 Gram + 3 次冗余 GEMM」两笔硬件税。
+> 逐通道门控提供了更细粒度的记忆管理能力。但若按通用 DPLR 形式直接分块，算子必须同时承担二级分块的 FP32 对角 Tile 开销，以及双秩-1 流带来的 4 组衰减 Gram 与 3 次额外 GEMM。
 
 ## 4. KDA 的代数化简与 WY / UT 分块并行推导
 
-KDA 的突破口在于把通用 DPLR 的独立低秩自由度收回经典 Delta 规则的结构约束之内。
+KDA 的关键改动是把通用 DPLR 的独立低秩自由度收回到经典 Delta 规则的结构约束内。
 
 ### 4.1 把低秩向量绑定到 Key：砍掉 2 步二级分块与 3 次 GEMM
 
@@ -161,13 +183,13 @@ $$
 \mathbf{T}_t = \left(\mathbf{I} - \beta_t \mathbf{k}_t \mathbf{k}_t^\top\right)\operatorname{Diag}(\boldsymbol{\alpha}_t) = \operatorname{Diag}(\boldsymbol{\alpha}_t) - (\beta_t \mathbf{k}_t)(\mathbf{k}_t \odot \boldsymbol{\alpha}_t)^\top
 $$
 
-对照通用 DPLR 形式 $\operatorname{Diag}(\boldsymbol{\alpha}_t) - \mathbf{a}_t \mathbf{b}_t^\top$，KDA 等价于施加了两条绑定约束：
+对照通用 DPLR 形式 $\operatorname{Diag}(\boldsymbol{\alpha}_t) - \mathbf{a}_t \mathbf{b}_t^\top$，KDA 施加了两条绑定约束：
 
 $$
 \mathbf{a}_t = \beta_t \mathbf{k}_t, \qquad \mathbf{b}_t = \mathbf{k}_t \odot \boldsymbol{\alpha}_t
 $$
 
-这个绑定让块内原本分离的两条秩-1 流合并为一条。在块内局部步 $r \in \{1, \dots, C\}$ 定义**净写入向量（Pseudo-Value）** $\mathbf{u}_r \in \mathbb{R}^{d_v}$：
+这个绑定将块内原本分离的两条秩-1 流合并为一条。在块内局部步 $r \in \{1, \dots, C\}$ 定义**净写入向量（Pseudo-Value）** $\mathbf{u}_r \in \mathbb{R}^{d_v}$：
 
 $$
 \mathbf{u}_r^\top := \beta_r \left(\mathbf{v}_r^\top - \mathbf{k}_r^\top \operatorname{Diag}(\boldsymbol{\alpha}_r)\mathbf{S}_{r-1}\right)
@@ -179,86 +201,101 @@ $$
 \mathbf{S}_r = \operatorname{Diag}(\boldsymbol{\alpha}_r)\mathbf{S}_{r-1} + \mathbf{k}_r \mathbf{u}_r^\top
 $$
 
-从块入口状态 $\mathbf{S}_{[c]} := \mathbf{S}_{(c-1)C}$ 展开到步 $r$，立得：
+从块入口状态 $\mathbf{S}_{[c]} := \mathbf{S}_{(c-1)C}$ 展开到步 $r$，得到：
 
 $$
 \mathbf{S}_r = \boldsymbol{\Gamma}_r \mathbf{S}_{[c]} + \sum_{j=1}^{r} \boldsymbol{\Gamma}_{j \to r} \mathbf{k}_j \mathbf{u}_j^\top
 $$
 
-观察 $\mathbf{b}_r^\top \boldsymbol{\Gamma}_{j \to r-1} = \mathbf{k}_r^\top \operatorname{Diag}(\boldsymbol{\alpha}_r)\boldsymbol{\Gamma}_{j \to r-1} = \mathbf{k}_r^\top \boldsymbol{\Gamma}_{j \to r}$，将 $\mathbf{S}_{r-1}$ 代回 $\mathbf{u}_r^\top$ 的定义，各项立即对齐并发生连锁消元：
+因为 $\mathbf{b}_r^\top \boldsymbol{\Gamma}_{j \to r-1} = \mathbf{k}_r^\top \operatorname{Diag}(\boldsymbol{\alpha}_r)\boldsymbol{\Gamma}_{j \to r-1} = \mathbf{k}_r^\top \boldsymbol{\Gamma}_{j \to r}$，将 $\mathbf{S}_{r-1}$ 代回 $\mathbf{u}_r^\top$ 的定义后，各项会对齐并产生三项化简结果。
 
-1. **4 步二级分块减半为 2 步**：原本通用的 $\mathbf{A}^{ba}$ 与 $\mathbf{A}^{bk}$ 塌缩为同一个矩阵 $\mathbf{A}^{kk}$；原本的 $\mathbf{A}^{qa}$ 与 $\mathbf{A}^{qk}$ 合并为同一个矩阵 $\mathbf{A}^{qk}$。二级分块计算与 FP32 对角 Tile 开销直接砍半。
-2. **省掉 3 次矩阵乘法**：
-   - 求解净写入 $\mathbf{U}$ 时，$\mathbf{v}_r$ 直接进入右端项 $\beta_r \mathbf{v}_r$，省去通用 DPLR 中计算 $\mathbf{A}^{bk}\mathbf{V}$ 的一次 GEMM；
-   - 块间状态更新中，原本的 $\tilde{\mathbf{A}}^\top \mathbf{Z}_{[c]} + \tilde{\mathbf{K}}^\top \mathbf{V}$ 合并为单次 GEMM $\tilde{\mathbf{K}}^\top \mathbf{U}$；
-   - 块内输出累加中，原本的 $\mathbf{A}^{qa}\mathbf{Z}_{[c]} + \mathbf{A}^{qk}\mathbf{V}$ 合并为单次 GEMM $\mathbf{A}^{qk}\mathbf{U}$。
-3. **语义对齐**：通用 DPLR 放开 $\mathbf{a}_t, \mathbf{b}_t, \mathbf{k}_t$ 后反而偏离了 Delta 规则的纠错语义；Key 绑定既省去了算力，又保留了精确擦除再写入的机制。
+第一，4 步二级分块减半为 2 步。通用 DPLR 中的 $\mathbf{A}^{ba}$ 与 $\mathbf{A}^{bk}$ 塌缩为同一个矩阵 $\mathbf{A}^{kk}$，$\mathbf{A}^{qa}$ 与 $\mathbf{A}^{qk}$ 合并为同一个矩阵 $\mathbf{A}^{qk}$。二级分块计算与 FP32 对角 Tile 开销随之减半。
+
+第二，算法直接省去 3 次矩阵乘法：
+
+- 求解净写入 $\mathbf{U}$ 时，$\mathbf{v}_r$ 直接进入右端项 $\beta_r \mathbf{v}_r$，省去通用 DPLR 中计算 $\mathbf{A}^{bk}\mathbf{V}$ 的 GEMM。
+- 块间状态更新中，$\tilde{\mathbf{A}}^\top \mathbf{Z}_{[c]} + \tilde{\mathbf{K}}^\top \mathbf{V}$ 合并为单次 GEMM $\tilde{\mathbf{K}}^\top \mathbf{U}$。
+- 块内输出累加中，$\mathbf{A}^{qa}\mathbf{Z}_{[c]} + \mathbf{A}^{qk}\mathbf{V}$ 合并为单次 GEMM $\mathbf{A}^{qk}\mathbf{U}$。
+
+第三，Delta 规则语义得以保持。通用 DPLR 放开 $\mathbf{a}_t, \mathbf{b}_t, \mathbf{k}_t$ 后会偏离纠错覆写机制，而 Key 绑定在降低算力开销的同时保留了先擦除再写入的更新语义。
 
 ### 4.2 WY 表示、UT 变换与三阶段 Chunkwise 流水线
 
-将上节得到的 $\operatorname{Diag}(\boldsymbol{\alpha}_r)\mathbf{S}_{r-1} = \boldsymbol{\Gamma}_r \mathbf{S}_{[c]} + \sum_{j=1}^{r-1} \boldsymbol{\Gamma}_{j \to r}\mathbf{k}_j \mathbf{u}_j^\top$ 代入 $\mathbf{u}_r^\top$ 的定义，移项整理得到关于块内净写入矩阵 $\mathbf{U}_{[c]} = [\mathbf{u}_1, \dots, \mathbf{u}_C]^\top \in \mathbb{R}^{C \times d_v}$ 的单位下三角线性方程组：
+将上节得到的 $\operatorname{Diag}(\boldsymbol{\alpha}_r)\mathbf{S}_{r-1} = \boldsymbol{\Gamma}_r \mathbf{S}_{[c]} + \sum_{j=1}^{r-1} \boldsymbol{\Gamma}_{j \to r}\mathbf{k}_j \mathbf{u}_j^\top$ 代入 $\mathbf{u}_r^\top$ 的定义并移项，得到块内净写入矩阵 $\mathbf{U}_{[c]} = [\mathbf{u}_1, \dots, \mathbf{u}_C]^\top \in \mathbb{R}^{C \times d_v}$ 的单位下三角线性方程组：
 
 $$
 \left(\mathbf{I} + \mathbf{M}_{[c]}\right)\mathbf{U}_{[c]} = \operatorname{Diag}(\boldsymbol{\beta}_{[c]})\mathbf{V}_{[c]} - \operatorname{Diag}(\boldsymbol{\beta}_{[c]})\left(\mathbf{K}_{[c]} \odot e^{\boldsymbol{\gamma}}\right)\mathbf{S}_{[c]}
 $$
 
-其中 $\boldsymbol{\gamma} = [\boldsymbol{\gamma}_1, \dots, \boldsymbol{\gamma}_C]^\top \in \mathbb{R}^{C \times d_k}$ 为块内逐行堆叠的对数累积衰减矩阵（下文 $\boldsymbol{\gamma}_C - \boldsymbol{\gamma}$ 表示末行向量 $\boldsymbol{\gamma}_C$ 按行广播减 $\boldsymbol{\gamma}$），$\mathbf{M}_{[c]} \in \mathbb{R}^{C \times C}$ 是严格下三角矩阵（对角线及上三角全为 $0$）：
+其中 $\boldsymbol{\gamma} = [\boldsymbol{\gamma}_1, \dots, \boldsymbol{\gamma}_C]^\top \in \mathbb{R}^{C \times d_k}$ 为块内逐行堆叠的对数累积衰减矩阵。下文中的 $\boldsymbol{\gamma}_C - \boldsymbol{\gamma}$ 表示将末行向量 $\boldsymbol{\gamma}_C$ 按行广播并减去 $\boldsymbol{\gamma}$。矩阵 $\mathbf{M}_{[c]} \in \mathbb{R}^{C \times C}$ 严格下三角，对角线及上三角全为 $0$：
 
 $$
 \left(\mathbf{M}_{[c]}\right)_{r, j} = \begin{cases} \beta_r\,\mathbf{k}_r^\top \operatorname{Diag}\!\left(e^{\boldsymbol{\gamma}_r - \boldsymbol{\gamma}_j}\right)\mathbf{k}_j, & r > j \\ 0, & r \le j \end{cases}
 $$
 
-借助数值线性代数中压缩连乘 Householder 变换的 **WY 表示**（Compact WY Representation），记单位下三角逆矩阵 $\mathbf{T}_{[c]} = (\mathbf{I} + \mathbf{M}_{[c]})^{-1} \in \mathbb{R}^{C \times C}$，即可把依赖块入口状态 $\mathbf{S}_{[c]}$ 的部分与仅依赖当前块输入的部分彻底解耦：
+借助数值线性代数中压缩连乘 Householder 变换的 **WY 表示**（Compact WY Representation），记单位下三角逆矩阵 $\mathbf{T}_{[c]} = (\mathbf{I} + \mathbf{M}_{[c]})^{-1} \in \mathbb{R}^{C \times C}$。这把依赖块入口状态 $\mathbf{S}_{[c]}$ 的项与仅依赖当前块输入的项完全分离：
 
 $$
 \mathbf{U}_{[c]} = \underbrace{\mathbf{T}_{[c]}\operatorname{Diag}(\boldsymbol{\beta}_{[c]})\mathbf{V}_{[c]}}_{\tilde{\mathbf{U}}_{[c]}} - \underbrace{\mathbf{T}_{[c]}\operatorname{Diag}(\boldsymbol{\beta}_{[c]})\left(\mathbf{K}_{[c]} \odot e^{\boldsymbol{\gamma}}\right)}_{\mathbf{W}_{[c]}}\mathbf{S}_{[c]}
 $$
 
-这里还有一个关键的算子细节：**UT 变换（UT Transform）对非 Matmul FLOPs 的削减**。在 GPU 上，如果按朴素 WY 递推逐行构造 $\mathbf{W}_{[c]}$，会产生大量细碎的逐元素缩放与访存操作（non-matmul FLOPs），拖慢整体 Kernel 速度。参照 Joffrain 等人的 UT 变换思想与 Comba 的参数化方式，恒等式
+在 GPU 上实现时，还需要借助 **UT 变换** 削减非 Matmul FLOPs。如果按朴素 WY 递推逐行构造 $\mathbf{W}_{[c]}$，会产生大量零散的逐元素缩放与访存操作，拖慢 Kernel。参照 Joffrain 等人的 UT 变换思想与 Comba 的参数化方式，恒等式
 
 $$
 \left(\mathbf{I} + \operatorname{StrictTril}\!\left(\operatorname{Diag}(\boldsymbol{\beta})\mathbf{A}^{kk}\right)\right)^{-1}\operatorname{Diag}(\boldsymbol{\beta}) = \left(\operatorname{Diag}(\boldsymbol{\beta})^{-1} + \operatorname{StrictTril}(\mathbf{A}^{kk})\right)^{-1}
 $$
 
-将标量步长 $\boldsymbol{\beta}$ 直接吸收进三角求逆结构。工程实现中（如 `fla/ops/kda`），为防止 $\beta_r \to 0$ 时 $\beta_r^{-1}$ 数值奇异，Kernel 通常保持单位下三角矩阵 $\mathbf{T}_{[c]} = (\mathbf{I} + \mathbf{M}_{[c]})^{-1}$ 在片上 SRAM 中分块前代求解（`solve_tril`，按 $16 \times 16$ 子块并行合并），再把 $\boldsymbol{\beta}$ 与 $e^{\boldsymbol{\gamma}}$ 的缩放直接融合进构造 $\tilde{\mathbf{U}}_{[c]}, \mathbf{W}_{[c]}$ 的矩阵乘加载阶段（`recompute_w_u`），把非 Matmul 开销压到最低。
+把标量步长 $\boldsymbol{\beta}$ 吸收进了三角求逆结构。在开源实现 `fla/ops/kda` 中，为防止 $\beta_r \to 0$ 时 $\beta_r^{-1}$ 数值奇异，Kernel 保留单位下三角矩阵 $\mathbf{T}_{[c]} = (\mathbf{I} + \mathbf{M}_{[c]})^{-1}$。`solve_tril` 在片上 SRAM 中按 $16 \times 16$ 子块并行合并完成分块前代求解。随后，`recompute_w_u` 把 $\boldsymbol{\beta}$ 与 $e^{\boldsymbol{\gamma}}$ 的缩放直接融合进构造 $\tilde{\mathbf{U}}_{[c]}$ 与 $\mathbf{W}_{[c]}$ 的矩阵乘加载阶段，压低非 Matmul 开销。
 
 ![逐 Token 串行递推与 KDA 三阶段 Chunkwise 并行流水线的数据流对比](./assets/kda-chunkwise-dataflow.svg)
 
-如上图所示，完整的 KDA 分块前向拆解为三个清晰阶段：
+如上图所示，完整的 KDA 分块前向分为三个阶段。
 
-1. **Stage 1：块内并行 WY / UT 准备（跨 $T/C$ 个块完全并行）**。对每个块并行计算前缀对数衰减 $\boldsymbol{\gamma}_r$，用二级分块求 $\mathbf{A}_{[c]}^{kk}$，经 `solve_tril` 求逆得 $\mathbf{T}_{[c]}$，产出块局部矩阵 $\tilde{\mathbf{U}}_{[c]} \in \mathbb{R}^{C \times d_v}$ 与 $\mathbf{W}_{[c]} \in \mathbb{R}^{C \times d_k}$。该阶段完全不依赖历史状态 $\mathbf{S}_{[c]}$。
-2. **Stage 2：块间状态递推（仅 $T/C$ 步串行，每块 2 次稠密 GEMM）**。沿块索引 $c = 1, \dots, T/C$ 依次推进：
-   $$
-   \mathbf{U}_{[c]} = \tilde{\mathbf{U}}_{[c]} - \mathbf{W}_{[c]}\mathbf{S}_{[c]}, \qquad \mathbf{S}_{[c+1]} = \boldsymbol{\Gamma}_C \mathbf{S}_{[c]} + \underbrace{\left(\mathbf{K}_{[c]} \odot e^{\boldsymbol{\gamma}_C - \boldsymbol{\gamma}}\right)^\top}_{\tilde{\mathbf{K}}_{[c]}^\top}\mathbf{U}_{[c]}
-   $$
-   注意状态更新中的指数项 $\boldsymbol{\gamma}_C - \boldsymbol{\gamma}_j \le \mathbf{0}$ 对所有 $j \in \{1, \dots, C\}$ 恒非正，不会出现任何 $1/\Gamma$ 上溢。当 $C = 64$ 时，串行深度缩减为逐 token 递推的 $1/64$，且每步计算量从秩-1 外积放大为 $[C, d_k] \times [d_k, d_v]$ 稠密矩阵乘。
-3. **Stage 3：块内并行输出（跨所有块完全并行）**。拿到每个块的入口状态 $\mathbf{S}_{[c]}$ 与净写入 $\mathbf{U}_{[c]}$ 后，通过二级分块求 $\mathbf{A}_{[c]}^{qk}$，用两次稠密 GEMM 并行产出整块输出：
-   $$
-   \mathbf{O}_{[c]} = \left(\mathbf{Q}_{[c]} \odot e^{\boldsymbol{\gamma}}\right)\mathbf{S}_{[c]} + \mathbf{A}_{[c]}^{qk}\mathbf{U}_{[c]}
-   $$
+#### Stage 1：块内并行 WY / UT 准备
+
+该阶段跨 $T/C$ 个块完全并行，不依赖历史状态 $\mathbf{S}_{[c]}$。算子为每个块计算前缀对数衰减 $\boldsymbol{\gamma}_r$，用二级分块求 $\mathbf{A}_{[c]}^{kk}$，再经 `solve_tril` 求逆得到 $\mathbf{T}_{[c]}$，最终产出块局部矩阵 $\tilde{\mathbf{U}}_{[c]} \in \mathbb{R}^{C \times d_v}$ 与 $\mathbf{W}_{[c]} \in \mathbb{R}^{C \times d_k}$。
+
+#### Stage 2：块间状态递推
+
+该阶段沿块索引 $c = 1, \dots, T/C$ 串行推进，每块执行 2 次稠密 GEMM：
+
+$$
+\mathbf{U}_{[c]} = \tilde{\mathbf{U}}_{[c]} - \mathbf{W}_{[c]}\mathbf{S}_{[c]}, \qquad \mathbf{S}_{[c+1]} = \boldsymbol{\Gamma}_C \mathbf{S}_{[c]} + \underbrace{\left(\mathbf{K}_{[c]} \odot e^{\boldsymbol{\gamma}_C - \boldsymbol{\gamma}}\right)^\top}_{\tilde{\mathbf{K}}_{[c]}^\top}\mathbf{U}_{[c]}
+$$
+
+状态更新中的指数项 $\boldsymbol{\gamma}_C - \boldsymbol{\gamma}_j \le \mathbf{0}$ 对所有 $j \in \{1, \dots, C\}$ 恒非正，不存在 $1/\Gamma$ 上溢。当 $C = 64$ 时，串行深度缩减为逐 token 递推的 $1/64$，每步计算也从秩-1 外积放大为 $[C, d_k] \times [d_k, d_v]$ 稠密矩阵乘。
+
+#### Stage 3：块内并行输出
+
+拿到每个块的入口状态 $\mathbf{S}_{[c]}$ 与净写入 $\mathbf{U}_{[c]}$ 后，该阶段跨所有块完全并行。算子用二级分块求 $\mathbf{A}_{[c]}^{qk}$，再通过两次稠密 GEMM 产出整块输出：
+
+$$
+\mathbf{O}_{[c]} = \left(\mathbf{Q}_{[c]} \odot e^{\boldsymbol{\gamma}}\right)\mathbf{S}_{[c]} + \mathbf{A}_{[c]}^{qk}\mathbf{U}_{[c]}
+$$
 
 ### 4.3 FLOPs 复杂度交叉点与对角 Tile 的数值下界优化
 
-按 Kimi Linear 论文给出的单头前向浮点运算量分析（记 $d_k = d_v = d_h$，块长 $C$）：
+按 Kimi Linear 论文给出的单头前向浮点运算量公式，记 $d_k = d_v = d_h$ 且块长为 $C$：
 
 $$
 \operatorname{FLOP}_{\text{KDA}}(T;\, C, d_h) = 6 T d_h^2 + 3 T C d_h + T C^2, \qquad \operatorname{FLOP}_{\text{FullAttn}}(T;\, d_h) \approx 2 T^2 d_h
 $$
 
-其中 $6 T d_h^2$ 正好对应 Stage 2 和 Stage 3 中每个块三次 $[C, d_h] \times [d_h, d_h]$ 级别的稠密 GEMM（$\mathbf{W}\mathbf{S}$、$\tilde{\mathbf{K}}^\top \mathbf{U}$、$\tilde{\mathbf{Q}}\mathbf{S}$，每次 $2 C d_h^2$ FLOPs，乘以 $T/C$ 个块即得 $6 T d_h^2$），而 $T C^2$ 来自 $C \times C$ 下三角系统求解。
+其中 $6 T d_h^2$ 对应 Stage 2 和 Stage 3 中每块三次 $[C, d_h] \times [d_h, d_h]$ 稠密 GEMM，即 $\mathbf{W}\mathbf{S}$、$\tilde{\mathbf{K}}^\top \mathbf{U}$ 与 $\tilde{\mathbf{Q}}\mathbf{S}$。每次 GEMM 消耗 $2 C d_h^2$ FLOPs，乘以 $T/C$ 个块正好得 $6 T d_h^2$。$T C^2$ 则来自 $C \times C$ 下三角系统求解。
 
 代入常见配置可直接算出 KDA 与因果全注意力的计算量交叉点：
-- 当 $d_h = 128, C = 64$ 时，令 $2 T^2 \cdot 128 = T(6 \cdot 128^2 + 3 \cdot 64 \cdot 128 + 64^2)$，解得交叉点在 $T = 496$ token；
-- 当 $d_h = 64, C = 64$ 时，交叉点在 $T = 320$ token。
 
-超过数百 token 后，KDA 相对全注意力的理论算力优势随序列长度线性拉大；而在实际 GPU 运行时间上，Key 绑定带来的算子精简使 KDA 在 64K 长度内达到通用 DPLR Kernel 的约 2 倍速度。
+- 当 $d_h = 128, C = 64$ 时，解方程 $2 T^2 \cdot 128 = T(6 \cdot 128^2 + 3 \cdot 64 \cdot 128 + 64^2)$，交叉点位于 $T = 496$ token。
+- 当 $d_h = 64, C = 64$ 时，交叉点位于 $T = 320$ token。
+
+超过数百 token 后，KDA 相对全注意力的理论算力优势随序列长度线性扩大。在实际 GPU 运行时间上，Key 绑定带来的算子精简使 KDA 在 64K 长度内达到通用 DPLR Kernel 约 2 倍的速度。
 
 > [!TIP] 进一步消除对角 Tile 的 FP32 回退
-> 前文提到，二级分块中 $16 \times 16$ 的对角子块仍需防 $1/\Gamma$ 上溢，往往回退到 FP32 逐元素归约。后续工程实践给出了一个简洁的数值范围约束思路：通过对缩放 Sigmoid 给单步对数衰减设置下界（例如 $g_{\min} = -5$），可保证任意 16-token 子块内的累积对数衰减严格落在 $(-80, 0)$ 之间。由于 $e^{80} \approx 5.5 \times 10^{34}$ 仍低于 BF16 上限（约 $3.4 \times 10^{38}$），倒数缩放不会溢出，连对角子块也能完全保留在 BF16 Tensor Core 稠密 GEMM 路径上执行。
+> 前文提到，二级分块中 $16 \times 16$ 的对角子块常回退到 FP32 逐元素归约以防 $1/\Gamma$ 上溢。后续工程实践给出了一个直接的数值约束：用缩放 Sigmoid 给单步对数衰减设置下界，例如 $g_{\min} = -5$。任意 16-token 子块内的累积对数衰减都会落在 $(-80, 0)$ 内。因为 $e^{80} \approx 5.5 \times 10^{34}$ 仍低于 BF16 约 $3.4 \times 10^{38}$ 的上限，倒数缩放不会溢出，对角子块也能留在 BF16 Tensor Core 稠密 GEMM 路径上执行。
 
 ## 5. 最小可验证 PyTorch 对照实现与 Kernel 代码映射
 
-下面的脚本提供单头 KDA 的两份等价实现：`naive_recurrent_kda`（逐 token 递推基线）与 `chunkwise_kda`（含 $B_s = 16$ 二级分块锚点拆分与 WY/UT 三阶段流水线）。即使构造极端负对数衰减（单步 $g \sim -12$，64 步累积达 $-600$，朴素 $1/\Gamma$ 写法会在 FP64 下直接溢出为 `inf`），该分块实现仍与逐 token 基线在数值上严格对齐：
+下面的脚本提供单头 KDA 的两份等价实现：`naive_recurrent_kda` 为逐 token 递推基线，`chunkwise_kda` 包含 $B_s = 16$ 二级分块锚点拆分与 WY/UT 三阶段流水线。脚本故意构造了单步 $g \sim -12$、64 步累积达 $-600$ 的极端负衰减。在这种输入下，朴素 $1/\Gamma$ 在 FP64 中也会直接溢出为 `inf`，而分块实现仍与逐 token 基线严格对齐：
 
 ```python title="kda_chunkwise_ref.py"
 import torch
@@ -415,13 +452,13 @@ if __name__ == "__main__":
     assert torch.allclose(s_ref, s_chk, atol=1e-4, rtol=1e-4)
 ```
 
-如果准备对照生产级 Triton Kernel 阅读源码，开源仓库 `fla-org/flash-linear-attention` 的 `fla/ops/kda/` 目录直接对应本文拆解的各个模块：
+对照开源 Triton Kernel 阅读源码时，`fla-org/flash-linear-attention` 的 `fla/ops/kda/` 目录与本文推导的三个模块一一对应：
 
-- `fla/ops/kda/naive.py`：逐 token 递推参考实现（`naive_recurrent_kda`），用于单测验证 Triton 算子的数值精度；
-- `fla/ops/kda/wy_fast.py`：快速 WY / UT 重计算算子（如 `recompute_w_u_fwd`），将 $\boldsymbol{\beta}$ 与对数衰减缩放融合进矩阵加载；
-- `fla/ops/kda/chunk.py`：完整的前反向 Chunkwise Triton 编排，串联二级分块衰减 Gram 构造、`solve_tril` 分块三角求逆、块间状态传递与块内输出 GEMM。
+- `fla/ops/kda/naive.py` 实现逐 token 递推基线 `naive_recurrent_kda`，用于单测验证 Triton 算子的数值精度。
+- `fla/ops/kda/wy_fast.py` 实现快速 WY / UT 重计算算子，如 `recompute_w_u_fwd`，将 $\boldsymbol{\beta}$ 与对数衰减缩放融合进矩阵加载。
+- `fla/ops/kda/chunk.py` 编排完整的前反向 Chunkwise Triton 算子，串联二级分块衰减 Gram 构造、`solve_tril` 分块三角求逆、块间状态传递与块内输出 GEMM。
 
-回到开篇的问题：KDA 的算子速度并非来自逐通道门控本身，而是来自**用「低秩向量绑定到 Key」这一代数约束，换掉了逐通道门控本应支付的两步二级分块与三次冗余矩阵乘法**。理解了这一层，再去读 GLA、GDN、RWKV-7 与 KDA 的 Kernel 代码，就能看出它们本质上都在同一条 Roofline 约束下做表达力与矩阵化效率的交换。
+在自定义或移植 GLA、GDN、RWKV-7 或 KDA 的 Triton Kernel 时，先用 `naive.py` 在单步 $g \sim -12$ 等强负衰减输入下核验数值无 `inf` 或 `NaN`，再检查 `wy_fast.py` 的逐元素融合与 `chunk.py` 对角子块的精度路径。
 
 ## 参考文献
 
