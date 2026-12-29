@@ -1,150 +1,166 @@
 ---
 title: "Pipeline Parallelism Load Balancing: NoopTransformerLayer and Asymmetric Stage Partitioning"
-subtitle: "Quantifying first/last-stage imbalance in MoE pre-training, dissecting no-op layer placement, VPP chunk layouts, and upstream implementations in Megatron-LM, MindSpeed, and TorchTitan"
+subtitle: "Quantifying head/tail stage imbalance in MoE pre-training, no-op layer placement, VPP chunk layouts, and upstream implementations in Megatron-LM, MindSpeed, and TorchTitan"
 keywords: ["Pipeline Parallelism", "Megatron", "MoE", "MindSpeed", "TorchTitan"]
-summary: "In large-vocabulary sparse MoE pre-training, the LM Head and loss computation on the final pipeline stage carry a much higher equivalent layer cost than in dense models, easily becoming the bottleneck of a 1F1B schedule. Based on upstream Megatron-LM, MindSpeed, and TorchTitan source code, this article quantifies head/tail imbalance, analyzes NoopTransformerLayer padding and VPP chunk-level placement, and compares the engineering trade-offs of four asymmetric partitioning schemes."
-sourceUpdated: "2026-12-13"
+summary: "In sparse MoE pre-training with large vocabularies, the LM Head and loss on the final stage cost more equivalent layers than in dense models, stalling 1F1B schedules. Verified against Megatron-LM, MindSpeed, and TorchTitan main branches, this article quantifies head/tail imbalance, explains NoopTransformerLayer padding and VPP chunk placement, and compares four asymmetric partitioning schemes."
+sourceUpdated: "2026-12-29"
 ---
 
-In 3D-parallel pre-training of large Transformer models, standard pipeline parallelism (PP) splits $L$ Transformer layers evenly across $p$ pipeline stages by default. Even when $L$ is cleanly divisible by $p$ so that every stage holds the same number of layers, wall-clock execution time is rarely balanced: Stage 0 carries the word embeddings and absorbs the highest peak in-flight activation memory, while the final stage (Stage $p-1$) executes the Final Norm, large-vocabulary output projection (LM Head), and cross-entropy loss.
+In 3D-parallel pre-training of large Transformer models, standard pipeline parallelism (PP) splits $L$ Transformer layers evenly across $p$ pipeline stages. Even when $p$ divides $L$ evenly, execution times rarely match across stages. Stage 0 runs word embeddings and holds the highest peak in-flight activations. The final stage (Stage $p-1$) executes the Final Norm, the large-vocabulary output projection (LM Head), and cross-entropy loss.
 
-This imbalance is substantially amplified in sparse Mixture-of-Experts (MoE) models. MoE reduces the active compute of a single Transformer layer to a fraction of a dense model with the same total parameter count, whereas a large-vocabulary LM Head (e.g., $V = 128\text{K}\text{--}152\text{K}$) remains a dense matrix multiplication over every token. As a result, the extra work on the final stage translates into significantly more equivalent Transformer layers, throttling the step pace of the entire 1F1B or Interleaved 1F1B (VPP) pipeline.
+Sparse Mixture-of-Experts (MoE) models amplify this skew. MoE shrinks the active compute of one Transformer layer to a fraction of a dense model with equal total parameters. A large-vocabulary LM Head (for example, $V = 128\text{K}\text{--}152\text{K}$) still runs a dense matrix multiplication over every token. Extra work on the final stage therefore equals far more Transformer layers, slowing every 1F1B or Interleaved 1F1B (VPP) step.
 
-A common engineering workaround for the uniform divisibility constraint is to insert parameter-free identity layers (`NoopTransformerLayer`) to occupy virtual layer slots, reshaping the actual layer distribution across stages without changing the model's real architecture. Meanwhile, newer open-source frameworks have introduced native asymmetric stage partitioning and explicit layout APIs. All framework interfaces and implementation details below are verified against upstream main commits: `NVIDIA/Megatron-LM` (`fd8330e`, 2026-12-13), `Ascend/MindSpeed` (`40ad7a3`, 2026-12-09), `Ascend/MindSpeed-LLM` (`2934ad6`, 2026-12-11), and `pytorch/torchtitan` (`57b06f2`, 2026-12-12).
+To bypass uniform divisibility constraints, teams often insert parameter-free identity layers (`NoopTransformerLayer`) into virtual layer slots. This adjusts real layer counts per stage without changing the model architecture. Newer open-source frameworks also offer native asymmetric partitioning and explicit layout APIs. All interfaces and implementation details below are verified against upstream main commits: `NVIDIA/Megatron-LM` (`fd8330e`, 2026-12-13), `Ascend/MindSpeed` (`40ad7a3`, 2026-12-09), `Ascend/MindSpeed-LLM` (`2934ad6`, 2026-12-11), and `pytorch/torchtitan` (`57b06f2`, 2026-12-12).
 
-## 1. Root Causes of Head/Tail Pipeline Imbalance: Why MoE Amplifies the Problem
+## 1. Root Causes of Head/Tail Pipeline Imbalance in MoE Models
 
-### 1.1 Bottleneck Stage Constraints and Steady-State Bubble Amplification
+### 1.1 Bottleneck Stage Constraints and Steady-State Bubble Floor
 
-Under 1F1B and Interleaved 1F1B (VPP) schedules, every micro-batch must pass sequentially through all $p$ pipeline stages, with strict point-to-point (P2P) activation and gradient dependencies between neighboring stages. Let $T_s = T_s^{\text{fwd}} + T_s^{\text{bwd}}$ denote the combined forward and backward time of stage $s \in \{0, \dots, p-1\}$ for one micro-batch, with $m$ micro-batches per step and virtual pipeline degree $v$.
+Under 1F1B and Interleaved 1F1B (VPP), every micro-batch passes sequentially through all $p$ pipeline stages. Adjacent stages enforce strict point-to-point (P2P) dependencies for activations and gradients. Let $T_s = T_s^{\text{fwd}} + T_s^{\text{bwd}}$ be the forward-plus-backward time of stage $s \in \{0, \dots, p-1\}$ for one micro-batch. Let $m$ be the micro-batch count per step and $v$ be the virtual pipeline degree.
 
-Under ideal load balance ($T_0 = \dots = T_{p-1} = \bar{T}$), the theoretical pipeline bubble ratio of Interleaved 1F1B is (Narayanan et al., arXiv:2104.04473):
+When all stages match ($T_0 = \dots = T_{p-1} = \bar{T}$), Interleaved 1F1B achieves the ideal bubble ratio (Narayanan et al., arXiv:2104.04473):
 
 $$
 r_{\text{bubble}}^{\text{ideal}} = \frac{p - 1}{v \cdot m + p - 1} \approx \frac{p - 1}{v \cdot m}
 $$
 
-Once a slowest stage $T_{\max} = \max_s T_s > \bar{T}$ emerges, the global steady-state cadence of 1F1B is governed by $T_{\max}$. After processing each micro-batch, every faster stage stalls waiting for the P2P handshake with the slowest stage, so total step time satisfies approximately:
+When one stage slows down ($T_{\max} = \max_s T_s > \bar{T}$), $T_{\max}$ sets the steady-state 1F1B cadence. After each micro-batch, faster stages stall until the slowest stage completes its P2P handshake. Total step time therefore satisfies:
 
 $$
 T_{\text{step}} \;\gtrsim\; m \cdot T_{\max} + T_{\text{warmup/cooldown}}
 $$
 
-Even when $m$ is large enough that warmup and cooldown bubbles approach zero, stage imbalance alone introduces a steady-state bubble floor that cannot be amortized by increasing the number of micro-batches:
+Even when $m$ is large enough to amortize warmup and cooldown, stage imbalance leaves a steady-state bubble floor that extra micro-batches cannot remove:
 
 $$
 r_{\text{imbalance}} \;\approx\; 1 - \frac{\bar{T}}{T_{\max}}, \qquad \bar{T} = \frac{1}{p}\sum_{s=0}^{p-1} T_s
 $$
 
-Take $p = 6$ as an example: if the first 5 stages each take $8$ time units while the final stage takes $10$ units due to the output layer (just $25\%$ higher), the imbalance term alone causes $1 - \frac{50/6}{10} = 16.67\%$ persistent idle compute—far outweighing the warmup bubble saved by increasing VPP.
+Take $p = 6$ as an example. Suppose the first 5 stages take $8$ units each while the final stage takes $10$ units ($25\%$ longer). Imbalance alone causes $1 - \frac{50/6}{10} = 16.67\%$ persistent idle compute, exceeding the warmup savings from higher VPP.
 
-### 1.2 Breaking Down Asymmetric Overhead on the First and Last Stages
+### 1.2 Asymmetric Overhead on the First and Final Stages
 
-When $L$ layers are partitioned evenly, middle stages (Stage $1 \dots p-2$) run pure Transformer layers, whereas the first and last stages take on two distinct kinds of extra overhead:
+Under uniform splitting of $L$ layers, middle stages (Stage $1 \dots p-2$) run only Transformer layers. The first and final stages absorb two different kinds of extra load.
 
-1. **First stage (Stage 0) — highest activation memory pressure, light compute overhead**:
-   - **Word Embedding and positional encoding**: Forward lookup cost is usually much smaller than a single Transformer layer, though backward requires sparse gradient accumulation into the vocabulary table. If tied embeddings are enabled, the end of every backward step also requires a large-vocabulary `All-Reduce` between Stage 0 and Stage $p-1$.
-   - **Highest peak in-flight activations under 1F1B**: Under standard 1F1B ($v=1$), Stage 0 must launch $p$ forward micro-batches before its first backward returns, holding $p\times$ as many in-flight activations as the final stage. Under Interleaved 1F1B ($v > 1$), the number of warmup chunks on rank $r$ in Megatron-LM is:
-     $$
-     n_{\text{warmup}}(r) = \min\!\big(2(p - r - 1) + (v - 1) p,\; m \cdot v\big)
-     $$
-     Stage 0 always carries the highest number of in-flight chunks across the pipeline (reaching $n_{\text{warmup}}(0) + 1$ chunks), making it the first stage to hit OOM.
-2. **Last stage (Stage $p-1$) — high compute and transient memory**:
-   - **Final Norm + dense LM Head projection**: Maps every token's hidden state $\mathbf{H} \in \mathbb{R}^{(B_{\text{micro}} \cdot S) \times h}$ linearly to vocabulary-sized logits $\mathbf{Z} \in \mathbb{R}^{(B_{\text{micro}} \cdot S) \times V}$. Even with vocab-parallel tensor parallelism, each TP rank still computes a $(B_{\text{micro}} \cdot S) \times h \times (V / \text{TP})$ GEMM plus cross-TP reduction communication.
-   - **FP32 logits peak memory and cross-entropy**: For numerical stability in softmax, cross-entropy typically casts logits to FP32 and computes `log_softmax` over the vocabulary dimension (unless a chunked loss kernel is used; see [ChunkLoss Design and Memory Breakdown](#/post/rl-chunkloss-design)). For a single GPU and a single micro-batch, FP32 logits alone require:
-     $$
-     M_{\text{logits}} = \frac{B_{\text{micro}} \cdot S \cdot V \cdot 4\text{ bytes}}{\text{TP}}
-     $$
-     During backward, probabilities must also be retained or recomputed to obtain $\nabla_{\mathbf{Z}}\mathcal{L}$ and $\nabla_{\mathbf{W}_{\text{head}}}\mathcal{L}$. Together, this bandwidth-heavy work and large GEMM directly extend the final stage's wall-clock time.
+#### First Stage (Stage 0): Peak Activation Memory and Light Compute Overhead
+
+Word Embedding and positional encoding lookups cost far less forward compute than one Transformer layer. In backward, however, Stage 0 accumulates sparse gradients into the vocabulary table. If tied embeddings are active, Stage 0 and Stage $p-1$ also run a large-vocabulary `All-Reduce` at the end of backward.
+
+Stage 0 also carries the highest in-flight activation peak in 1F1B. Under standard 1F1B ($v=1$), Stage 0 launches $p$ forward micro-batches before its first backward returns, holding $p\times$ as many in-flight activations as the final stage. Under Interleaved 1F1B ($v > 1$), Megatron-LM schedules this many warmup chunks on rank $r$:
+
+$$
+n_{\text{warmup}}(r) = \min\!\big(2(p - r - 1) + (v - 1) p,\; m \cdot v\big)
+$$
+
+Stage 0 always holds the most in-flight chunks across the pipeline (up to $n_{\text{warmup}}(0) + 1$ chunks), so it hits OOM first.
+
+#### Final Stage (Stage $p-1$): High Compute and Transient Memory
+
+Final Norm and the LM Head project every token hidden state $\mathbf{H} \in \mathbb{R}^{(B_{\text{micro}} \cdot S) \times h}$ into vocabulary logits $\mathbf{Z} \in \mathbb{R}^{(B_{\text{micro}} \cdot S) \times V}$. Even under vocab-parallel tensor parallelism, each TP rank runs a $(B_{\text{micro}} \cdot S) \times h \times (V / \text{TP})$ GEMM plus cross-TP reduction.
+
+For numerical stability in softmax, cross-entropy usually casts logits to FP32 and runs `log_softmax` over the vocabulary axis. Chunked loss kernels avoid materializing full FP32 logits (see [RL ChunkLoss Design and Implementation](/post/rl-chunkloss-design)). For one micro-batch on one GPU, FP32 logits alone require:
+
+$$
+M_{\text{logits}} = \frac{B_{\text{micro}} \cdot S \cdot V \cdot 4\text{ bytes}}{\text{TP}}
+$$
+
+During backward, the stage also retains or recomputes probabilities to obtain $\nabla_{\mathbf{Z}}\mathcal{L}$ and $\nabla_{\mathbf{W}_{\text{head}}}\mathcal{L}$. This bandwidth-heavy work and the large GEMM extend the wall-clock time of the final stage.
 
 ### 1.3 Quantitative Comparison: Tail Equivalent Layers in 48-Layer MoE vs. 70B Dense
 
-To quantify why MoE is more sensitive to tail imbalance, we construct a transparent 48-layer sparse MoE benchmark specification and compare it against a 70B dense model at a similar total parameter scale. Both use sequence length $S = 4096$, vocabulary size $V = 152{,}064$ (typical of modern multilingual large vocabularies), bias-free SwiGLU, and GQA attention, with forward FLOPs accounted at $2 \times \text{MACs}$ for GEMMs and $2 S h$ for causal self-attention:
+To quantify MoE tail sensitivity, we compare a 48-layer sparse MoE model against a 70B dense model at similar total scale. Both use sequence length $S = 4096$, vocabulary size $V = 152{,}064$ (typical of multilingual vocabularies), bias-free SwiGLU, and GQA attention. Forward FLOPs count $2 \times \text{MACs}$ for GEMMs and $2 S h$ for causal self-attention.
 
-- **48-layer MoE reference (~62.2B total / 9.6B active parameters, untied Embedding and LM Head)**: $L = 48$, hidden dimension $h = 4096$, attention heads $n_q = 32, n_{kv} = 8, d_{\text{head}} = 128$; each layer has $E = 64$ routed experts (Top-$K = 6$ active) plus $1$ shared expert, with per-expert intermediate size $d_{\text{ff}} = 1536$.
-- **70B dense reference**: $h = 8192$, $n_q = 64, n_{kv} = 8, d_{\text{head}} = 128$, SwiGLU intermediate size $d_{\text{ff}} = 28{,}672$.
+The 48-layer MoE reference has about 62.2B total parameters and 9.6B active parameters (with untied Embedding and LM Head). It sets $L = 48$, hidden size $h = 4096$, and attention heads $n_q = 32, n_{kv} = 8, d_{\text{head}} = 128$. Each layer holds $E = 64$ routed experts (Top-$K = 6$ active) plus $1$ shared expert, with per-expert intermediate size $d_{\text{ff}} = 1536$.
+
+The 70B dense reference sets $h = 8192$, attention heads $n_q = 64, n_{kv} = 8, d_{\text{head}} = 128$, and SwiGLU intermediate size $d_{\text{ff}} = 28{,}672$.
 
 | Compute Term (Forward FLOPs / Token, $S=4096, V=152{,}064$) | 48-Layer MoE ($h=4096$) | 70B Dense ($h=8192$) |
 | :--- | :---: | :---: |
 | Attention linear projections (Q/K/V/O, $5 h^2$ or $4.5 h^2$) | $83.89\text{M}$ | $301.99\text{M}$ |
 | Causal self-attention core ($2 S h$) | $33.55\text{M}$ | $67.11\text{M}$ |
-| Active FFN per layer (MoE: $6(K+1)h d_{\text{ff}}$; Dense: $6 h d_{\text{ff}}$) | $264.24\text{M}$ | $1{,}409.29\text{M}$ |
+| Active FFN per layer (MoE: $6(K+1)h d_{\text{ff}}$, Dense: $6 h d_{\text{ff}}$) | $264.24\text{M}$ | $1{,}409.29\text{M}$ |
 | **Total forward FLOPs per Transformer layer** | **$381.68\text{M}$** | **$1{,}778.38\text{M}$** |
 | **LM Head projection forward ($2 h V$)** | **$1{,}245.71\text{M}$** | **$2{,}491.42\text{M}$** |
 | **$\text{FLOPs}_{\text{LM Head}} / \text{FLOPs}_{\text{1 Layer}}$** | **$3.26\times$** | **$1.40\times$** |
 | Per-micro-batch FP32 logits memory ($B_{\text{micro}}=1$, TP1 / TP8) | $2.32\text{ GiB}$ / $0.29\text{ GiB}$ | $2.32\text{ GiB}$ / $0.29\text{ GiB}$ |
 
-The table draws a clear quantitative contrast: at the same $152\text{K}$ vocabulary, the 70B dense model's LM Head costs $1.40\times$ one dense layer in forward FLOPs, whereas in the 48-layer MoE model it reaches **$3.26\times$** one active MoE layer.
+At the same $152\text{K}$ vocabulary, the 70B dense LM Head costs $1.40\times$ one dense layer in forward FLOPs. In the 48-layer MoE model, the LM Head costs **$3.26\times$** one active MoE layer.
 
-It is important to distinguish the raw FLOPs ratio from the actual wall-clock equivalent layer cost $c_{\text{out}}$. On a real cluster, an MoE layer pays not only for GEMMs but also for router scoring, token permutation, EP `All-to-All` communication, and lower-arithmetic-intensity Grouped GEMMs, making its wall-clock time longer than a pure FLOPs estimate implies. Conversely, the LM Head is a regular large GEMM paired with memory-bandwidth-bound FP32 vocab-parallel cross-entropy, typically achieving higher hardware utilization than a sparse MoE layer. Combining both effects, the tail output-and-loss block in a large-vocabulary MoE model commonly lands at **$c_{\text{out}} \approx 1.5\text{--}2.5$ equivalent Transformer layers** in practice (the exact figure depends on $V$, $h$, sequence length, TP degree, and whether chunked loss is enabled, and should always be measured with a profiler on the target cluster).
+Distinguish raw FLOPs ratios from actual wall-clock equivalent layer cost $c_{\text{out}}$. On real clusters, an MoE layer pays for router scoring, token permutation, EP `All-to-All` communication, and lower-intensity Grouped GEMMs. Its wall-clock time therefore runs longer than raw FLOPs suggest. Meanwhile, the LM Head pairs a regular GEMM with memory-bound FP32 vocab-parallel cross-entropy, usually achieving higher hardware utilization than a sparse MoE layer. Combining both effects, the tail output-and-loss block in a large-vocabulary MoE model commonly lands at **$c_{\text{out}} \approx 1.5\text{--}2.5$ equivalent Transformer layers**. Exact values depend on $V$, $h$, sequence length, TP degree, and chunked loss, so always profile on the target cluster.
 
-## 2. How NoopTransformerLayer Works and a 48-Layer Worked Example
+## 2. NoopTransformerLayer Mechanics and a 48-Layer Worked Example
 
-### 2.1 Source-Level Mechanics of No-Op Layers (Verified Against MindSpeed)
+### 2.1 Source-Level Mechanics of No-Op Layers (MindSpeed)
 
-Upstream `NVIDIA/Megatron-LM` (`fd8330e`) does not include a `NoopTransformerLayer` class; instead, it addresses imbalance through the native layout interfaces compared in Section 4. In Megatron-Core derivatives such as `Ascend/MindSpeed` (`40ad7a3`), no-op layers are injected via the `--noop-layers` CLI flag and `NoopLayersFeature` (`mindspeed/features_manager/pipeline_parallel/noop_layers.py`), patching four core places:
+Upstream `NVIDIA/Megatron-LM` (`fd8330e`) does not ship a `NoopTransformerLayer` class. Instead, it solves imbalance with the native layout APIs compared in Section 4. Megatron-Core derivatives such as `Ascend/MindSpeed` (`40ad7a3`) inject no-op layers via `--noop-layers` and `NoopLayersFeature` (`mindspeed/features_manager/pipeline_parallel/noop_layers.py`), patching four places.
 
-1. **No-op layer definition (`mindspeed/core/pipeline_parallel/noop_layers/adaptor.py`)**:
-   ```python title="mindspeed_noop_layer.py"
-   class NoopTransformerLayer(MegatronModule):
-       def __init__(self, layer_number: int):
-           super().__init__(None)
-           self.layer_number = layer_number
+#### No-Op Layer Definition (`mindspeed/core/pipeline_parallel/noop_layers/adaptor.py`)
 
-       def forward(
-           self,
-           hidden_states: Tensor,
-           attention_mask: Optional[Tensor],
-           context: Optional[Tensor] = None,
-           *args,
-           **kwargs,
-       ):
-           return hidden_states.clone(), context
-   ```
-   `NoopTransformerLayer` holds no learnable parameters and performs neither attention nor MLP computation; it only records its global `layer_number` and passes tensors through. Calling `hidden_states.clone()` instead of returning the input reference directly avoids PyTorch Autograd version-counter conflicts (aliasing / in-place modification errors) when activation recomputation, pipeline buffer reuse, or downstream in-place ops are active. In backward, `clone()` simply propagates gradients as an identity op with negligible cost.
+```python title="mindspeed_noop_layer.py"
+class NoopTransformerLayer(MegatronModule):
+    def __init__(self, layer_number: int):
+        super().__init__(None)
+        self.layer_number = layer_number
 
-2. **Replacing layers by global index during construction (`mindspeed/core/pipeline_parallel/noop_layers/transformer.py`)**:
-   `NoopLayersFeature.post_validate_args` parses the comma-separated `--noop-layers` list into a 0-based integer set and validates $0 \le i < \text{num\_layers}$. Then `build_layers_impl` overrides `TransformerBlock._build_layers`, computing the 1-based `global_layer_number` from the current `(pp_rank, vp_rank)` offset:
-   ```python title="mindspeed_build_layers.py"
-   def build_layer(layer_spec, layer_number):
-       global_layer_number = _get_layer_offset(transformer.config) + layer_number
-       if (
-           isinstance(transformer.config.noop_layers, set)
-           and global_layer_number - 1 in transformer.config.noop_layers
-       ):
-           return noop_trasformer(global_layer_number)
-       return build_module(
-           layer_spec,
-           config=transformer.config,
-           layer_number=layer_number,
-       )
-   ```
-   Because `NoopTransformerLayer` still occupies a slot in `TransformerBlock.layers`, Megatron's uniform divisibility check `num_layers % (PP * VPP) == 0` and its schedule loop require zero changes.
+    def forward(
+        self,
+        hidden_states: Tensor,
+        attention_mask: Optional[Tensor],
+        context: Optional[Tensor] = None,
+        *args,
+        **kwargs,
+    ):
+        return hidden_states.clone(), context
+```
 
-3. **FLOPs and MFU accounting fix (`calc_flop.py`)**:
-   With no-op layers enabled, `args.num_layers` grows from the real layer count $L$ to the virtual slot count $L + L_{\text{noop}}$. Without adjustment, Megatron's `num_floating_point_operations` counts no-op slots as real compute, inflating reported TFLOPS and MFU. MindSpeed's `calc_flop` patch temporarily subtracts `len(args.noop_layers)` from `args.num_layers` before calling the estimator and restores it afterward.
+`NoopTransformerLayer` holds no learnable parameters and skips attention and MLP compute. It records only its global `layer_number` and passes tensors through. `forward` returns `hidden_states.clone()` rather than the input reference. This prevents PyTorch Autograd version-counter conflicts (aliasing and in-place errors) under recomputation, buffer reuse, or downstream in-place ops. During backward, `clone()` returns gradients unchanged at negligible cost.
 
-4. **MoE auxiliary loss logging fix (`moe_metrics_tracker.py`)**:
-   Megatron's `moe_layer_wise_logging_tracker` allocates a per-layer tracking tensor of length `num_layers` and logs `loss_list.mean()`. No-op slots produce no routing statistics and stay at $0$, so taking the raw mean artificially dilutes logged auxiliary loss. MindSpeed's `get_mean` replaces it with `values.sum() / (num_layers - len(noop_layers))` to exclude no-op slots.
+#### Global-Index Layer Replacement (`mindspeed/core/pipeline_parallel/noop_layers/transformer.py`)
 
-### 2.2 From PP6/VPP4 to PP5/VPP5: How Two No-Op Layers Reshape the Stage Distribution
+`NoopLayersFeature.post_validate_args` parses comma-separated `--noop-layers` into a 0-based integer set and validates $0 \le i < \text{num\_layers}$. Next, `build_layers_impl` overrides `TransformerBlock._build_layers` and computes the 1-based `global_layer_number` from the `(pp_rank, vp_rank)` offset:
 
-Returning to the 48-layer MoE model: under strict uniform partitioning, the positive divisors of 48 are limited to $\{1, 2, 3, 4, 6, 8, 12, 16, 24, 48\}$:
+```python title="mindspeed_build_layers.py"
+def build_layer(layer_spec, layer_number):
+    global_layer_number = _get_layer_offset(transformer.config) + layer_number
+    if (
+        isinstance(transformer.config.noop_layers, set)
+        and global_layer_number - 1 in transformer.config.noop_layers
+    ):
+        return noop_trasformer(global_layer_number)
+    return build_module(
+        layer_spec,
+        config=transformer.config,
+        layer_number=layer_number,
+    )
+```
 
-- **Baseline (`48` layers, `PP=6, VPP=4`)**: Total virtual chunks $= 6 \times 4 = 24$, with $2$ real layers per chunk and $8$ real layers per stage. When tail output and loss cost $c_{\text{out}} = 2.0$ equivalent layers, Stage 5 reaches $8 + 2.0 = 10.0$, which is $25\%$ heavier than Stages 1–4 ($8.0$), forcing the whole pipeline to run at Stage 5's pace.
-- **No-op balanced layout (`50` slots = `48` real + `2` no-op, `PP=5, VPP=5`)**: While 48 is not divisible by 5, setting `--num-layers 50` and `--noop-layers 48,49` gives $50$ logical slots, cleanly yielding $50 / (5 \times 5) = 2$ slots per chunk and $10$ slots per stage:
-  - Stages 0–3 each hold $10$ real layers (5 VPP chunks of 2 real layers each);
-  - Stage 4 holds $8$ real layers + $2$ no-op layers + Output/Loss. At $c_{\text{out}} \approx 2.0$, Stage 4's effective compute is $8 + 0 + 2.0 = 10.0$, matching the $10$ real layers on Stages 0–3.
+Because `NoopTransformerLayer` occupies a slot in `TransformerBlock.layers`, Megatron's divisibility check `num_layers % (PP * VPP) == 0` and schedule loop stay unchanged.
 
-The diagram below compares the per-`(PP rank, VPP chunk)` distribution of real and no-op layer slots across both configurations:
+#### FLOPs and MFU Accounting Fix (`calc_flop.py`)
 
-![Stage and VPP chunk load distribution comparison for a 48-layer MoE model under uniform PP6/VPP4 versus PP5/VPP5 with two no-op layers](./assets/pp-noop-layer-distribution.svg)
+With no-op layers active, `args.num_layers` grows from real layers $L$ to virtual slots $L + L_{\text{noop}}$. Without a fix, Megatron's `num_floating_point_operations` counts no-op slots as real compute and inflates logged TFLOPS and MFU. MindSpeed's `calc_flop` patch temporarily subtracts `len(args.noop_layers)` from `args.num_layers` before calling the estimator, then restores it afterward.
 
-From a cluster-allocation perspective, shrinking PP from 6 to 5 cuts the GPUs required per pipeline replica by $1/6$. On a fixed-size large cluster, compute previously wasted on tail-stage wait bubbles is returned directly to data parallelism ($+20\%$ DP replicas) or other parallel dimensions, while the model's real layer count, parameter count, and forward mathematical function remain completely unchanged.
+#### MoE Auxiliary Loss Logging Fix (`moe_metrics_tracker.py`)
 
-### 2.3 VPP Chunk-Level Placement: Tail-Concentrated vs. Split Across Chunks vs. Head-and-Tail
+Megatron's `moe_layer_wise_logging_tracker` allocates a tracking tensor of length `num_layers` and logs `loss_list.mean()`. No-op slots emit no routing stats and stay at $0$, which dilutes the raw mean. MindSpeed's `get_mean` replaces it with `values.sum() / (num_layers - len(noop_layers))` to exclude no-op slots.
 
-Deciding to place 2 no-op layers on Stage 4 is only half the story. Under Interleaved 1F1B (`VPP=5`), the 50 slots are assigned round-robin across the 5 stages:
+### 2.2 From PP6/VPP4 to PP5/VPP5: How Two No-Op Layers Reshape Stage Balance
+
+Return to the 48-layer MoE model. Under strict uniform partitioning, the positive divisors of 48 are $\{1, 2, 3, 4, 6, 8, 12, 16, 24, 48\}$.
+
+The baseline uses `48` layers with `PP=6, VPP=4`. That gives $6 \times 4 = 24$ virtual chunks, $2$ real layers per chunk, and $8$ real layers per stage. At $c_{\text{out}} = 2.0$, Stage 5 reaches $8 + 2.0 = 10.0$, which is $25\%$ heavier than Stages 1–4 ($8.0$). The full pipeline then runs at Stage 5's speed.
+
+The no-op layout uses `50` slots (`48` real + `2` no-op) with `PP=5, VPP=5`. Although 5 does not divide 48, setting `--num-layers 50` and `--noop-layers 48,49` yields $50 / (5 \times 5) = 2$ slots per chunk and $10$ slots per stage. Stages 0–3 each hold $10$ real layers across 5 VPP chunks of 2 real layers each. Stage 4 holds $8$ real layers, $2$ no-op layers, and Output/Loss. At $c_{\text{out}} \approx 2.0$, Stage 4 carries $8 + 0 + 2.0 = 10.0$ effective layers, matching Stages 0–3.
+
+The diagram below compares real and no-op layer slots per `(PP rank, VPP chunk)` across both setups:
+
+![Stage and VPP chunk load distribution for a 48-layer MoE model under uniform PP6/VPP4 versus PP5/VPP5 with two no-op layers](./assets/pp-noop-layer-distribution.svg)
+
+Shrinking PP from 6 to 5 cuts the GPUs per pipeline replica by $1/6$. On a fixed cluster, compute freed from tail bubbles moves directly to data parallelism ($+20\%$ DP replicas) or other parallel axes. Meanwhile, real layer count, parameter count, and forward math stay identical.
+
+### 2.3 VPP Chunk-Level Placement: Tail-Concentrated, Split Across Chunks, and Head-and-Tail
+
+Placing 2 no-op layers on Stage 4 is not enough by itself. Under Interleaved 1F1B (`VPP=5`), the scheduler assigns the 50 slots round-robin across the 5 stages:
 
 | VPP Round | Stage 0 | Stage 1 | Stage 2 | Stage 3 | Stage 4 |
 | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -154,22 +170,24 @@ Deciding to place 2 no-op layers on Stage 4 is only half the story. Under Interl
 | `VPP 3` (layers 30–39) | `[30, 31]` | `[32, 33]` | `[34, 35]` | `[36, 37]` | `[38, 39]` |
 | `VPP 4` (layers 40–49) | `[40, 41]` | `[42, 43]` | `[44, 45]` | `[46, 47]` | `[48, 49]` + Output/Loss |
 
-Examining Stage 4's five VPP chunks shows that **which VPP chunks hold the no-op layers directly determines whether chunk-level bubbles appear**:
+Inspecting Stage 4's five VPP chunks shows that **chunk assignment determines whether new inter-chunk bubbles appear**.
 
-1. **Tail-concentrated placement (`--noop-layers 48,49`)**: Both no-op layers sit in `(Stage 4, VPP 4)`. Stage 4's five chunk costs are `[2.0, 2.0, 2.0, 2.0, 0 + c_out]`. At $c_{\text{out}} = 2.0$, all five chunks equal `2.0`, matching every chunk on Stages 1–3 and achieving chunk-level balance.
-2. **Split across chunks (e.g., `--noop-layers 39,49`)**: One no-op sits in `VPP 3` and one in `VPP 4`. Stage 4's total load is still $8 + c_{\text{out}} = 10.0$—identical to tail-concentrated placement—but its chunk costs become `[2.0, 2.0, 2.0, 1.0, 1.0 + c_out]`. At $c_{\text{out}} = 2.0$, `VPP 3` takes only `1.0` while `VPP 4` spikes to `3.0`. Because Interleaved 1F1B immediately chains `VPP 4` forward into `VPP 4` backward and sends gradients back to `Stage 3`, this `3.0` chunk stalls neighboring ranks every cycle, injecting substantial **inter-chunk imbalance bubbles**.
-3. **One at head, one at tail (`--noop-layers 0,49`)**: One no-op sits in `(Stage 0, VPP 0)` and one in `(Stage 4, VPP 4)`. When tail overhead is lighter ($c_{\text{out}} \approx 1.0$, e.g., smaller vocabulary, chunked loss, or dense models), `(Stage 4, VPP 4)` equals `1.0 + 1.0 = 2.0`, matching intermediate chunks, while `(Stage 0, VPP 0)` drops to `1.0 + c_emb`, substantially reducing Stage 0 peak activation memory.
+Tail-concentrated placement (`--noop-layers 48,49`) puts both no-op slots in `(Stage 4, VPP 4)`. Stage 4's five chunk costs become `[2.0, 2.0, 2.0, 2.0, 0 + c_out]`. At $c_{\text{out}} = 2.0$, every chunk equals `2.0`, matching Stages 1–3 and achieving chunk-level balance.
 
-Using coordinates from the discrete-event simulator in Section 5, the figure below shows the actual steady-state Interleaved 1F1B timelines of these three layouts at $c_{\text{out}} = 2.0$:
+Split placement (for example, `--noop-layers 39,49`) puts one no-op in `VPP 3` and one in `VPP 4`. Stage 4's total load stays $8 + c_{\text{out}} = 10.0$, equal to tail-concentrated placement. However, its chunk costs change to `[2.0, 2.0, 2.0, 1.0, 1.0 + c_out]`. At $c_{\text{out}} = 2.0$, `VPP 3` drops to `1.0` while `VPP 4` rises to `3.0`. Interleaved 1F1B chains `VPP 4` forward directly into `VPP 4` backward before sending gradients to `Stage 3`. This `3.0` chunk therefore stalls neighboring ranks every cycle and injects **inter-chunk imbalance bubbles**.
 
-![Steady-state Interleaved 1F1B timelines and bubble propagation comparing the PP6/VPP4 baseline, PP5/VPP5 split no-op placement, and tail-concentrated no-op placement](./assets/pp-interleaved-1f1b-timeline.svg)
+Head-and-tail placement (`--noop-layers 0,49`) puts one no-op in `(Stage 0, VPP 0)` and one in `(Stage 4, VPP 4)`. When tail overhead is lighter ($c_{\text{out}} \approx 1.0$, such as smaller vocabularies, chunked loss, or dense models), `(Stage 4, VPP 4)` equals `1.0 + 1.0 = 2.0`, matching middle chunks. At the same time, `(Stage 0, VPP 0)` drops to `1.0 + c_emb` and cuts Stage 0 peak activation memory.
+
+Using coordinates from the discrete-event simulator in Section 5, the figure below plots the steady-state Interleaved 1F1B timelines of these three layouts at $c_{\text{out}} = 2.0$:
+
+![Steady-state Interleaved 1F1B timelines and bubble propagation for PP6/VPP4 baseline, PP5/VPP5 split no-op placement, and tail-concentrated no-op placement](./assets/pp-interleaved-1f1b-timeline.svg)
 
 > [!IMPORTANT] Chunk-Level Balance Takes Priority Over Stage-Total Balance
-> With VPP enabled ($v > 1$), the minimum granularity of load balancing is not the total layer count of a PP stage, but the execution time of each `(PP rank, VPP chunk)`. Even when stage totals are identical, if the final VPP chunk containing Output/Loss runs noticeably longer than the other chunks, Interleaved 1F1B will still incur extra inter-chunk wait bubbles along its P2P dependency chain.
+> With VPP active ($v > 1$), the balancing unit is the execution time of each `(PP rank, VPP chunk)`, not the total layer count of a PP stage. Even with equal stage totals, an oversized final VPP chunk holding Output/Loss injects inter-chunk wait bubbles along the P2P dependency chain.
 
 ### 2.4 Analytical Metrics and Discrete-Event Simulation (PP6/VPP4 vs. PP5/VPP5)
 
-Rather than estimating gains heuristically, we run the deterministic discrete-event simulator from Section 5 on the standard Megatron-LM Interleaved 1F1B schedule (enforcing per-rank execution order, cross-rank P2P activation/gradient dependencies, and $T^{\text{bwd}} = 2 T^{\text{fwd}}$). With $m = 60$ micro-batches (divisible by both $p=6$ and $p=5$, satisfying Megatron Interleaved 1F1B's $m \bmod p = 0$ constraint) and $c_{\text{emb}} = 0.2$, the full results across $c_{\text{out}} \in \{1.0, 1.5, 2.0, 2.5\}$ are shown below. Normalized GPU-time per micro-batch is defined as $\frac{p \cdot T_{\text{step}}}{m}$ in units of one real layer's forward pass (lower means higher cluster throughput at equal GPU count):
+To measure gains without heuristic guesses, we run the deterministic discrete-event simulator in Section 5 on Megatron-LM's Interleaved 1F1B schedule. The simulator enforces per-rank order, cross-rank P2P activation and gradient dependencies, and $T^{\text{bwd}} = 2 T^{\text{fwd}}$. We set $m = 60$ micro-batches (divisible by both $p=6$ and $p=5$, satisfying $m \bmod p = 0$) and $c_{\text{emb}} = 0.2$, then sweep $c_{\text{out}} \in \{1.0, 1.5, 2.0, 2.5\}$. Normalized GPU-time per micro-batch is $\frac{p \cdot T_{\text{step}}}{m}$ in units of one real layer's forward pass, where lower means higher throughput at equal GPU count.
 
 | Tail Equivalent Layers $c_{\text{out}}$ | Partitioning Scheme | Total Step Time $T_{\text{step}}$ | Normalized GPU-Time $\frac{p \cdot T_{\text{step}}}{m}$ | Effective Bubble Ratio | Per-Stage Load (Fwd Equiv. Layers) | Stage 0 Peak In-Flight Real Layers |
 | :---: | :--- | :---: | :---: | :---: | :--- | :---: |
@@ -189,64 +207,70 @@ Rather than estimating gains heuristically, we run the deterministic discrete-ev
 | $2.5$ | `50L PP5/VPP5` `noop={39,49}` (split) | $2031.0$ | $169.25$ | $10.13\%$ | `[10.2, 10, 10, 10, 10.5]` | $58$ |
 
 > [!NOTE] Simulation Scope and Static Memory Boundary
-> The numbers above come from a deterministic discrete-event pipeline model (omitting P2P jitter, dynamic MoE routing skew, and framework launch overhead). They isolate the bubble impact of partitioning topology and no-op placement rather than representing end-to-end speedup on a specific cluster. Also note an easily overlooked memory cost: reducing PP from 6 to 5 increases per-GPU static parameters and optimizer states on Stages 0–3 from 8 to 10 real layers ($+25\%$). In production, this static weight increase is typically absorbed via a distributed optimizer (ZeRO-1), wider DP/TP sharding, or FSDP.
+> These numbers come from a deterministic discrete-event model that omits P2P jitter, dynamic MoE routing skew, and kernel launch overhead. They isolate bubble differences from topology and no-op placement rather than measured cluster speedup. Cutting PP from 6 to 5 also raises per-GPU static parameters and optimizer states on Stages 0–3 from 8 to 10 real layers ($+25\%$). Deployments usually absorb this static memory growth with a distributed optimizer (ZeRO-1), wider DP/TP sharding, or FSDP.
 
-Three actionable takeaways follow directly from the table:
+Three concrete findings stand out from the table.
 
-1. **In the typical large-vocabulary MoE regime ($c_{\text{out}} \in [1.5, 2.5]$), `noop={48,49}` wins across the board**: At $c_{\text{out}} = 2.0$, the effective bubble drops from $17.87\%$ to $2.37\%$ and normalized GPU-time per micro-batch drops from $183.36$ to $154.25$. Even against split placement `noop={39,49}` with the exact same per-stage totals, concentrating both no-op layers in the tail chunk eliminates $4.52$ percentage points of inter-chunk bubble.
-2. **When tail overhead is lighter ($c_{\text{out}} \approx 1.0$), `noop={0,49}` pulls ahead**: Putting both no-op layers at the tail leaves Stage 4 underloaded ($9.0 < 10.0$). Placing one at the head and one at the tail cuts the bubble further to $2.77\%$ while lowering Stage 0's peak in-flight real layers from $58$ to $49$.
-3. **Stage 0 peak activations are identical between `PP6/VPP4` and `PP5/VPP5 (tail)`**: Although `PP5/VPP5` puts 2 more real layers on each stage, both schedules give Stage 0 the exact same warmup chunk count—$n_{\text{warmup}}(0) = 2(6-1) + 3 \times 6 = 28$ vs. $2(5-1) + 4 \times 5 = 28$—so both hold $29$ chunks $\times 2$ real layers $= 58$ layer-micro-batch activation copies at peak.
+First, across the large-vocabulary MoE regime ($c_{\text{out}} \in [1.5, 2.5]$), `noop={48,49}` wins in every row. At $c_{\text{out}} = 2.0$, the effective bubble drops from $17.87\%$ to $2.37\%$, and normalized GPU-time drops from $183.36$ to $154.25$. Even against split placement `noop={39,49}` with identical stage totals, concentrating both no-ops at the tail cuts $4.52$ percentage points of inter-chunk bubble.
 
-## 3. Engineering Boundaries and Four Common Pitfalls
+Second, when tail overhead is lighter ($c_{\text{out}} \approx 1.0$), `noop={0,49}` overtakes tail placement. Putting both no-ops at the tail leaves Stage 4 underloaded ($9.0 < 10.0$). Placing one no-op at each end lowers the bubble further to $2.77\%$ and cuts Stage 0's peak in-flight real layers from $58$ to $49$.
 
-No-op layers are simple to implement, but they fundamentally inject fake layer slots into the model configuration. Over long pre-training runs and cross-stage transitions (such as moving from pre-training to SFT or exporting for inference), four engineering boundaries require explicit verification.
+Third, Stage 0 peak activations match exactly between `PP6/VPP4` and `PP5/VPP5 (tail)`. Although `PP5/VPP5` places 2 extra real layers on each stage, both schedules produce the same warmup chunk count on Stage 0: $n_{\text{warmup}}(0) = 2(6-1) + 3 \times 6 = 28$ versus $2(5-1) + 4 \times 5 = 28$. Both therefore peak at $29$ chunks $\times 2$ real layers $= 58$ layer-micro-batch activation copies.
+
+## 3. Engineering Boundaries and Four Common Issues
+
+No-op layers are easy to patch in, but they inject virtual slots into the model configuration. Across long pre-training runs and transitions to SFT or inference export, verify four engineering boundaries.
 
 ### 3.1 Layer Index Offsets and Checkpoint Conversion Compatibility
 
-Megatron-Core's `TransformerBlock.sharded_state_dict` (`megatron/core/transformer/transformer_block.py`) computes each layer's global distributed checkpoint offset from its 1-based `layer.layer_number`: `global_layer_offset = layer.layer_number - 1`. Introducing `noop_layers` creates two direct checkpoint compatibility effects:
+Megatron-Core's `TransformerBlock.sharded_state_dict` (`megatron/core/transformer/transformer_block.py`) derives each layer's checkpoint offset from its 1-based `layer.layer_number`: `global_layer_offset = layer.layer_number - 1`. Adding `noop_layers` creates two distinct checkpoint effects.
 
-- **No-op layers at the end (e.g., `48,49`)**: Real layers `0..47` retain `global_layer_offset` values `0..47`, matching the original 48-layer model 1-to-1. However, checkpoint metadata records `num_layers = 50`, so loading directly with `num_layers=48` or changing PP/VPP degrees still triggers shape or layer-count validation errors.
-- **No-op layers at the head or middle (e.g., `0,49`)**: Real layer 0 receives internal `layer_number = 2` (global offset `1`), shifting every subsequent real layer key by `+1`. Dedicated index remapping is mandatory.
+With tail no-ops (such as `48,49`), real layers `0..47` keep `global_layer_offset` values `0..47`, matching the 48-layer model 1-to-1. However, checkpoint metadata stores `num_layers = 50`. Loading directly with `num_layers=48` or changing PP/VPP degrees still fails shape or layer-count checks.
 
-`Ascend/MindSpeed-LLM` (`2934ad6`, `mindspeed_llm/tasks/checkpoint/convert_hf2mg.py`) illustrates the standard open-source pattern: the converter computes `num_real_layers = num_layers - len(noop_layers)`, maintains a queue of real Hugging Face layer indices `0..num_real_layers-1`, and walks each `(pp_rank, vp_rank)` slot—skipping any global index in `noop_layers` and popping the next real HF layer weight into every remaining slot. Teams running custom converters or changing `--noop-layers` placement mid-run should first add bidirectional HF ↔ Megatron conversion tests covering skipped no-op indices.
+With head or middle no-ops (such as `0,49`), real layer 0 receives `layer_number = 2` (global offset `1`), shifting every subsequent layer key by `+1`. Explicit index remapping is then mandatory.
+
+`Ascend/MindSpeed-LLM` (`2934ad6`, `mindspeed_llm/tasks/checkpoint/convert_hf2mg.py`) shows the standard fix. The converter computes `num_real_layers = num_layers - len(noop_layers)` and queues real Hugging Face layer indices `0..num_real_layers-1`. As it walks each `(pp_rank, vp_rank)` slot, it skips any global index in `noop_layers` and pops the next real HF weight into each remaining slot. Before using custom converters or moving `--noop-layers` mid-run, add bidirectional HF ↔ Megatron conversion tests covering skipped indices.
 
 ### 3.2 Stage 0 Memory Skew and Head/Tail No-Op Trade-Offs
 
-Many training runs are bottlenecked not by tail compute but by Stage 0 memory capacity (especially with long contexts, before enabling full recomputation, or at larger `micro_batch_size`). The peak activation counts in Section 2.4 reveal a non-obvious multiplier effect:
+Many runs hit Stage 0 memory limits before tail compute limits, especially with long contexts, selective recomputation, or larger `micro_batch_size`. The peak activation counts in Section 2.4 expose a sharp multiplier effect.
 
-Under `PP=5, VPP=5`, Stage 0's `VPP 0` chunk enters the pipeline earliest and receives its first backward gradient latest. During the 28-chunk warmup phase, `VPP 0` executes $5 + 4 = 9$ consecutive micro-batches before its first activation is freed. Consequently, **removing 1 real layer from `(Stage 0, VPP 0)` (e.g., making layer `0` a no-op) cuts Stage 0's peak in-flight activations by $9$ layer-micro-batches** (from $58$ down to $49$, a $15.5\%$ reduction), whereas removing 1 real layer from `(Stage 0, VPP 4)` saves only $1$ layer-micro-batch.
+Under `PP=5, VPP=5`, Stage 0's `VPP 0` chunk enters the pipeline first and receives its backward gradient last. During the 28-chunk warmup, `VPP 0` runs $5 + 4 = 9$ consecutive micro-batches before freeing its first activation. **Removing 1 real layer from `(Stage 0, VPP 0)` (setting layer `0` as no-op) therefore cuts Stage 0's peak in-flight activations by $9$ layer-micro-batches** (from $58$ to $49$, a $15.5\%$ drop). Removing 1 real layer from `(Stage 0, VPP 4)` saves only $1$ layer-micro-batch.
 
-When profiling shows Stage 0 memory—rather than tail compute—is the bottleneck, place the no-op layer at index `0` (Stage 0's earliest chunk) to trade minimal compute skew for maximum memory relief. Likewise, when using Megatron's native `PipelineParallelLayerLayout` below, apply Stage 0 layer reduction to `VPP 0` (e.g., `"Et|..."`).
+If profiling points to Stage 0 memory rather than tail compute, place a no-op at index `0` (`VPP 0`). That saves the most memory per shifted layer. With Megatron's native `PipelineParallelLayerLayout` below, apply Stage 0 reduction to `VPP 0` as well (such as `"Et|..."`).
 
 ### 3.3 MFU Accounting, MoE Aux Loss, and MTP Interactions
 
-In sparse MoE and modern Multi-Token Prediction (MTP, as in DeepSeek-V3, arXiv:2412.19437) pre-training, no-op layers interact with three peripheral metrics and modules:
+In sparse MoE and Multi-Token Prediction (MTP, as in DeepSeek-V3, arXiv:2412.19437) pre-training, no-op layers affect three metrics and modules.
 
-1. **FLOPs / MFU accounting**: As noted in Section 2.1, an unpatched FLOPs formula counts 50 layers, inflating theoretical Transformer FLOPs by $50/48 \approx 1.042\times$ and artificially boosting reported MFU. Always compare pre- and post-optimization throughput using real tokens/s or effective FLOPs after subtracting `len(noop_layers)`.
-2. **MoE auxiliary loss and hybrid dense-layer boundaries**: MindSpeed's `moe_metrics_tracker.py` corrects the auxiliary loss denominator via `values.sum() / (num_moe_layers - len(noop_layers))`. However, if the model also uses `first_k_dense_replace` (first $k$ layers dense, remainder MoE) and a no-op layer sits at a dense index (e.g., `noop_layers = {0}` with `first_k_dense_replace = 3`), the number of missing MoE layers is $0$, not `len(noop_layers)`; subtracting `len(noop_layers)` then overestimates MoE auxiliary loss. Keep no-op slots inside the MoE layer range or track the exact count of replaced MoE layers separately.
-3. **MTP stacked onto the final stage**: Enabling MTP (e.g., `mtp_num_layers = 1`) attaches MTP prediction heads and an additional shared output projection to the final stage by default (unless placed separately via native layout). Two no-op layers may no longer cover the combined `LM Head + Loss + MTP` latency; profile on the target cluster and either assign MTP its own block via `PipelineParallelLayerLayout` or increase the tail layer-reduction budget.
+First is FLOPs and MFU accounting. As shown in Section 2.1, an unpatched estimator counts 50 layers, inflating theoretical Transformer FLOPs by $50/48 \approx 1.042\times$ and distorting reported MFU. Compare throughput using real tokens/s or effective FLOPs after subtracting `len(noop_layers)`.
 
-### 3.4 Dynamic Load Fluctuations and Activation Checkpointing Boundaries
+Second is MoE auxiliary loss under hybrid dense layers. MindSpeed's `moe_metrics_tracker.py` adjusts the denominator to `values.sum() / (num_moe_layers - len(noop_layers))`. Suppose the model sets `first_k_dense_replace` so the first $k$ layers are dense and the rest are MoE. Placing a no-op at a dense index (`noop_layers = {0}` with `first_k_dense_replace = 3`) removes zero MoE layers. Subtracting `len(noop_layers)` then overestimates MoE auxiliary loss. Keep no-op slots inside the MoE range, or count replaced MoE layers separately.
 
-No-op layers are a static initialization-time topology adjustment. They effectively address deterministic, persistent head/tail imbalance caused by Embedding, LM Head, Loss, and MTP, but cannot solve two other classes of imbalance:
+Third is MTP stacked onto the final stage. Enabling MTP (such as `mtp_num_layers = 1`) attaches MTP heads and an extra shared output projection to the last stage by default. Two no-op layers may no longer cover combined `LM Head + Loss + MTP` latency. Profile on the target cluster, then assign MTP its own block via `PipelineParallelLayerLayout` or increase tail layer reduction.
 
-- **Dynamic MoE routing skew**: If intermediate MoE layers suffer token overflow on hot experts due to routing collapse, latency spikes shift across steps and layers. Static no-op slots cannot fix this; routing balance mechanisms (such as auxiliary-loss-free dynamic bias or quantile balancing; see [Latent MoE Architecture and Training Stability](#/post/latent-moe-architecture-and-stability)) are required instead.
-- **Fine-grained memory-vs.-compute local compensation**: Sometimes it is unnecessary to alter PP degree or total layers. Applying tighter selective activation recomputation only on Stage 0 to cap memory, or disabling recomputation on the final chunk when the tail stage has memory headroom (as in MindSpeed's `reduce_recompute_for_last_chunk`), can trim slowest-stage time directly. When the tail stage is already both compute- and memory-bound, however, recomputation cannot shorten it further and asymmetric layer partitioning is needed.
+### 3.4 Dynamic Load Fluctuations and Activation Recomputation Boundaries
+
+No-op layers are a static initialization-time change. They fix deterministic head/tail skew from Embedding, LM Head, Loss, and MTP, but leave two other issues unsolved.
+
+Dynamic MoE routing skew shifts across steps and layers when hot experts overflow during routing collapse. Static no-op slots cannot counter moving hotspots. Use routing balance methods instead, such as auxiliary-loss-free dynamic bias or quantile balancing (see [Latent MoE Architecture Design and Training Stability](/post/latent-moe-architecture-and-stability)).
+
+Local memory-versus-compute tuning can sometimes avoid changing PP degree or total layers. Tighter selective recomputation on Stage 0 caps memory. Conversely, disabling recomputation on the final chunk when tail memory allows (MindSpeed's `reduce_recompute_for_last_chunk`) trims slowest-stage latency. Once the tail stage is both compute-bound and memory-bound, recomputation cannot shorten it further, so asymmetric layer partitioning is required.
 
 ## 4. Comparing Four Asymmetric Pipeline Partitioning Schemes
 
-Beyond padding with no-op layers to satisfy uniform divisibility, newer open-source frameworks offer native asymmetric stage partitioning. Verified against upstream `NVIDIA/Megatron-LM` (`fd8330e`), `Ascend/MindSpeed` (`40ad7a3`), and `pytorch/torchtitan` (`57b06f2`), current production options fall into four categories:
+Beyond no-op padding for uniform divisibility, newer open-source frameworks support native asymmetric partitioning. Verified against upstream `NVIDIA/Megatron-LM` (`fd8330e`), `Ascend/MindSpeed` (`40ad7a3`), and `pytorch/torchtitan` (`57b06f2`), available options fall into four groups:
 
 | Comparison Axis | `NoopTransformerLayer` (`--noop-layers`) | Megatron Head/Tail Count & Accounting Flags | Megatron Custom Layout (`--pipeline-model-parallel-layout`) | TorchTitan Explicit Module & Weighted Split |
 | :--- | :--- | :--- | :--- | :--- |
 | **Framework & Source Anchors** | `Ascend/MindSpeed` (`noop_layers/adaptor.py`, `transformer.py`) | `NVIDIA/Megatron-LM` (`transformer_block.py:101-200`, `transformer_config.py:3989-4012`) | `NVIDIA/Megatron-LM` (`pipeline_parallel_layer_layout.py`, `PipelineParallelLayerLayout`) | `pytorch/torchtitan` (`pipeline_parallel.py:555-727`, `config/parallelism.py:68-95`) |
-| **Core Mechanism** | Inflates `num_layers` to $L + L_{\text{noop}}$ and fills virtual slots with identity layers to satisfy uniform divisibility | (1) `--account-for-embedding/loss-in-pipeline-split` (counts head/tail as 1 virtual layer each); (2) `--decoder-first/last-pipeline-num-layers` (explicit head/tail layer totals) | String DSL declaring exact `E` / `t` / `m` / `L` modules per `(pp, vpp)` chunk (supports empty chunks and standalone MTP chunks) | (1) `pipeline_parallel_first/last_stage_less_layers` weighted auto-split; (2) `pipeline_parallel_module_fqns_per_model_part` explicit per-chunk FQNs |
-| **Can express 48L `PP5/VPP5` with tail `-2` layers?** | Yes (`--num-layers 50 --noop-layers 48,49`) | **Neither can directly**: `account_for_loss` only deducts 1 layer; `--decoder-last-pipeline-num-layers 8` fails validation because `8 % 5 != 0` | Yes (`"Ett\|(tt\|)*23,L"`, chunk-for-chunk equivalent to `noop={48,49}`) | Yes (`first_stage_less_layers=0, last_stage_less_layers=2` auto-derives 25 chunks, final chunk holds only `norm, lm_head`) |
-| **Real Layer IDs & Checkpoint Cleanliness** | Alters `num_layers`; non-tail no-op layers shift global layer offsets and require skip-mapping during conversion | Preserves real `num_layers=48` and contiguous layer IDs with no conversion hacks | Preserves real `num_layers=48` and strictly contiguous layer IDs (`get_layer_offset` sums only `LayerType.decoder`) | Prunes unused layers from `nn.ModuleDict`; global FQNs (`layers.0..47`) stay intact, natively compatible with PyTorch DCP |
+| **Core Mechanism** | Inflates `num_layers` to $L + L_{\text{noop}}$ and fills virtual slots with identity layers to satisfy uniform divisibility | (1) `--account-for-embedding/loss-in-pipeline-split` (counts head/tail as 1 virtual layer each), (2) `--decoder-first/last-pipeline-num-layers` (explicit head/tail layer totals) | String DSL declaring exact `E` / `t` / `m` / `L` modules per `(pp, vpp)` chunk (supports empty chunks and standalone MTP chunks) | (1) `pipeline_parallel_first/last_stage_less_layers` weighted auto-split, (2) `pipeline_parallel_module_fqns_per_model_part` explicit per-chunk FQNs |
+| **Can express 48L `PP5/VPP5` with tail `-2` layers?** | Yes (`--num-layers 50 --noop-layers 48,49`) | **Neither can directly**: `account_for_loss` only deducts 1 layer, and `--decoder-last-pipeline-num-layers 8` fails validation because `8 % 5 != 0` | Yes (`"Ett\|(tt\|)*23,L"`, chunk-for-chunk equivalent to `noop={48,49}`) | Yes (`first_stage_less_layers=0, last_stage_less_layers=2` auto-derives 25 chunks, final chunk holds only `norm, lm_head`) |
+| **Real Layer IDs & Checkpoint Cleanliness** | Alters `num_layers`, non-tail no-op layers shift global layer offsets and require skip-mapping during conversion | Preserves real `num_layers=48` and contiguous layer IDs with no conversion hacks | Preserves real `num_layers=48` and strictly contiguous layer IDs (`get_layer_offset` sums only `LayerType.decoder`) | Prunes unused layers from `nn.ModuleDict`, keeps global FQNs (`layers.0..47`) intact, natively compatible with PyTorch DCP |
 | **Invasiveness on Peripheral Metrics** | Requires patches for FLOPs/MFU and MoE aux loss denominators | Native integration, no metric distortion | Native integration, no metric distortion (validation currently disallows mixing with `--hybrid-layer-pattern`) | Native integration, no virtual-layer artifacts |
 | **Best-Fit Scenarios** | Older Megatron forks, MindSpeed stack, or internal training frameworks lacking custom layouts | Reducing head/tail by 1 layer each, or non-VPP / VPP-divisible tail layer counts | Recent Megatron-Core main with large-vocab MoE, MTP, and heterogeneous VPP tuning | Native PyTorch `torch.distributed.pipelining` + FSDP2 pre-training stacks |
 
-Below are concrete configurations across the three frameworks to express the exact same 48-layer `PP5/VPP5` schedule where the final VPP chunk runs Output/Loss exclusively (equivalent to deducting 2 layers from the tail):
+The snippets below configure a 48-layer `PP5/VPP5` schedule across all three frameworks. In each setup, the final VPP chunk runs Output/Loss only (deducting 2 tail layers):
 
 ```bash title="compare_asymmetric_pp_configs.sh"
 # 1. MindSpeed (--noop-layers: 50 virtual slots, layers 48 and 49 are no-op)
@@ -265,7 +289,7 @@ Below are concrete configurations across the three frameworks to express the exa
 # --pipeline-model-parallel-layout "Et|(tt|)*23,tL"
 ```
 
-In TorchTitan (`57b06f2`), `ParallelismConfig` generates the equivalent 25-chunk schedule automatically without any virtual no-op layers (see `_generate_llm_fqn_per_model_part` in `torchtitan/distributed/pipeline_parallel.py`):
+In TorchTitan (`57b06f2`), `ParallelismConfig` builds the same 25-chunk schedule without virtual no-op layers (see `_generate_llm_fqn_per_model_part` in `torchtitan/distributed/pipeline_parallel.py`):
 
 ```python title="torchtitan_asymmetric_pp.py"
 # 3. TorchTitan weighted auto-split (num_effective_layers = 48 + 0 + 2 = 50 -> 25 chunks x 2 layers/chunk)
@@ -278,17 +302,17 @@ parallelism.pipeline_parallel_last_stage_less_layers = 2
 # Chunk 24 automatically receives ["norm", "lm_head"] (0 decoder layers), while all layer FQNs stay layers.0..47.
 ```
 
-Megatron-LM's `--decoder-first-pipeline-num-layers` and `--decoder-last-pipeline-num-layers` are convenient without VPP (`VPP=1`), but once VPP is enabled, `TransformerConfig` (`transformer_config.py:4000-4012`) enforces that both first- and last-stage layer counts be divisible by `virtual_pipeline_model_parallel_size`. For 48-layer `PP5/VPP5`, putting 8 layers on the last stage fails because `8 % 5 != 0`. That divisibility wall is precisely why older Megatron forks had to rely on `NoopTransformerLayer` before `PipelineParallelLayerLayout` arrived.
+Megatron-LM's `--decoder-first-pipeline-num-layers` and `--decoder-last-pipeline-num-layers` work directly without VPP (`VPP=1`). Once VPP is enabled, `TransformerConfig` (`transformer_config.py:4000-4012`) requires both counts to be divisible by `virtual_pipeline_model_parallel_size`. For 48-layer `PP5/VPP5`, assigning 8 layers to the final stage fails because `8 % 5 != 0`. Older Megatron forks therefore had to rely on `NoopTransformerLayer` until `PipelineParallelLayerLayout` landed.
 
-Framework choice draws a clean boundary: on recent Megatron-Core or TorchTitan, prefer native `--pipeline-model-parallel-layout` or `first/last_stage_less_layers`, which keep layer metadata clean and avoid side-effect patches. On MindSpeed or older Megatron forks without custom layouts, use `--noop-layers`, concentrate no-op slots in the tail VPP chunk (or head-and-tail extreme chunks when profiling indicates so), and make sure FLOPs, MoE metrics, and checkpoint conversion tests are wired up alongside it.
+Framework version sets the selection boundary. On recent Megatron-Core or TorchTitan, use native `--pipeline-model-parallel-layout` or `first/last_stage_less_layers` to keep layer metadata intact without side-effect patches. On MindSpeed or older Megatron forks lacking custom layouts, use `--noop-layers`. Concentrate slots in the tail chunk, or at both extremes if profiling shows Stage 0 memory pressure. Always wire up FLOPs, MoE metrics, and checkpoint conversion tests alongside it.
 
 ## 5. Minimal Verifiable Python Pipeline Simulator and Layout Checker
 
 The standalone script below uses only the Python standard library and runs without a GPU cluster. It verifies all three quantitative results in this article:
 
-1. **48-layer MoE vs. 70B dense** forward FLOPs ratios ($3.26\times$ vs. $1.40\times$) and FP32 logits memory accounting;
-2. **Interleaved 1F1B discrete-event simulator**: strictly follows Megatron-LM's warmup/steady/cooldown ordering and cross-rank P2P dependencies, reproduces every number in Section 2.4, and asserts that `noop={48,49}` and Megatron's native layout `"Ett|(tt|)*23,L"` produce identical makespan and metrics;
-3. **Chunk-level placement and Stage 0 peak activation checks**: confirms that tail-concentrated placement beats split placement at $c_{\text{out}} = 2.0$ ($2.37\%$ vs. $6.89\%$ bubble), and that head-and-tail placement lowers both bubble ($2.77\%$) and Stage 0 peak in-flight real layers ($58 \to 49$) at $c_{\text{out}} = 1.0$.
+1. Compute forward FLOPs ratios ($3.26\times$ vs. $1.40\times$) and FP32 logits memory for the 48-layer MoE and 70B dense models.
+2. Run the Interleaved 1F1B discrete-event simulator with Megatron-LM ordering and cross-rank P2P dependencies. It reproduces Section 2.4 and asserts identical metrics for `noop={48,49}` and `"Ett|(tt|)*23,L"`.
+3. Verify chunk placement and Stage 0 peak activations. Tail placement beats split placement at $c_{\text{out}} = 2.0$ ($2.37\%$ vs. $6.89\%$ bubble). Head-and-tail placement cuts bubble to $2.77\%$ and Stage 0 peak in-flight real layers from $58$ to $49$ at $c_{\text{out}} = 1.0$.
 
 ```python title="pp_noop_balance_sim.py"
 """Deterministic Interleaved 1F1B simulator and PP load-balance verifier."""
