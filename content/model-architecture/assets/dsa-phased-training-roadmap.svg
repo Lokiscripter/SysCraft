@@ -148,7 +148,7 @@
         <!-- S1 -->
         <rect x="348" y="132" width="176" height="60" rx="4" fill="#ffffff" stroke="#d4cfc4" stroke-width="1"/>
         <text x="436" y="156" fill="#1f1e1c" font-size="11.5" font-weight="600" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">保持 Dense MLA</text>
-        <text x="436" y="178" fill="#4e4b45" font-size="9.5" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">不截断上下文，防分布崩塌</text>
+        <text x="436" y="178" fill="#4e4b45" font-size="9.5" font-family="'Geist', 'PingFang SC', 'Noto Sans SC', sans-serif" text-anchor="middle">不截断上下文，防分布失真</text>
 
         <!-- S2 -->
         <rect x="548" y="132" width="176" height="60" rx="4" fill="#ffffff" stroke="#1f1e1c" stroke-width="1"/>
