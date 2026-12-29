@@ -2,76 +2,85 @@
 title: "Latent MoE Architecture Design and Training Stability"
 subtitle: "Latent projections, All-to-All communication, and parameter scaling trade-offs across NVIDIA LatentMoE, Kimi K3, and Megatron-LM"
 keywords: ["Latent MoE", "MoE", "All-to-All", "SwiGLU", "Megatron"]
-summary: "Standard MoE models face expert weight-loading and All-to-All communication bottlenecks under high expert parallelism. Drawing on NVIDIA LatentMoE (arXiv:2601.18089), Kimi K3 (arXiv:2607.24653), and Megatron-LM source code, this note details latent-projection design boundaries, communication and capacity trade-offs, and stability mechanisms including clamped SwiGLU, SiTU-GLU, post-combine RMSNorm, and Quantile Balancing."
-sourceUpdated: "2026-12-11"
+summary: "Standard MoE layers hit HBM weight-loading and All-to-All communication limits under large expert parallelism. Using NVIDIA LatentMoE (arXiv:2601.18089), Kimi K3 (arXiv:2607.24653), and Megatron-LM source code, this note explains latent-projection boundaries and capacity trade-offs. It also compares clamped SwiGLU, SiTU-GLU, post-combine RMSNorm, and Quantile Balancing."
+sourceUpdated: "2026-12-29"
 ---
 
-Once Mixture of Experts (MoE) models scale up, single-GPU throughput and latency are rarely limited by matrix-multiplication compute. Instead, two forms of data movement dominate: repeatedly loading sparse expert weights from HBM during low-latency decoding, and moving full hidden-dimension vectors across GPUs in `All-to-All` collectives under high-throughput expert parallelism (EP).
+When Mixture of Experts (MoE) models scale up, matrix multiplication rarely limits single-GPU throughput or latency. Instead, two data-movement costs dominate. During low-latency decoding, GPUs repeatedly load sparse expert weights from HBM. Under high-throughput expert parallelism (EP), `All-to-All` collectives transfer full hidden-dimension vectors across GPUs.
 
-In *LatentMoE: Toward Optimal Accuracy per FLOP and Parameter in Mixture of Experts* (`arXiv:2601.18089`), NVIDIA introduces a hardware-algorithm co-design: instead of sending routed tokens at full model width $d$ through EP communication and expert FFNs, tokens first pass through a shared down-projection into a narrower latent space $\ell < d$. `All-to-All` dispatch, routed expert computation, and combine all run inside this $\ell$-dimensional latent space before a shared up-projection maps results back to width $d$, while the router and shared experts remain in the original $d$-dimensional space. The saved memory bandwidth and communication budget can then be reinvested into a larger total expert count $N$ and active expert count $K$ for stronger combinatorial expressivity.
+In *LatentMoE: Toward Optimal Accuracy per FLOP and Parameter in Mixture of Experts* (`arXiv:2601.18089`), NVIDIA introduces a latent-space routing design. Instead of sending routed tokens at full hidden width $d$, a shared down-projection maps them into a narrower latent space $\ell < d$. `All-to-All` dispatch, routed expert FFNs, and combine all run inside $\mathbb{R}^{\ell}$. A shared up-projection then maps results back to width $d$, while the router and shared experts remain at width $d$. Engineers can reinvest the saved bandwidth and communication budget into a larger total expert count $N$ and active expert count $K$.
 
-Pushing this design into trillion-parameter sparse pre-training—such as Moonshot AI's **Stable LatentMoE** in *Kimi K3: Open Frontier Intelligence* (`arXiv:2607.24653`, **2.78T total / 104.2B active parameters, 16-of-896 routed experts**)—surfaces two practical training stability challenges: activation magnitude growth across chained latent-space projections, and load balancing across nearly a thousand experts. Drawing on `arXiv:2601.18089`, `arXiv:2607.24653`, and `NVIDIA/Megatron-LM` main commit `2906deb` (2026-12-11), this article breaks down the structural boundaries of Latent MoE, its parameter and communication trade-offs, and the progression from hard-clamped SwiGLU to Kimi K3's three stabilization mechanisms.
+Scaling this architecture to trillion-parameter sparse pre-training introduces new stability risks. Moonshot AI deployed **Stable LatentMoE** in *Kimi K3: Open Frontier Intelligence* (`arXiv:2607.24653`) at **2.78T total / 104.2B active parameters** with **16-of-896 routed experts**. At this scale, chained latent-space projections amplify activation magnitudes, and load balancing becomes harder across nearly a thousand experts. This article draws on `arXiv:2601.18089`, `arXiv:2607.24653`, and `NVIDIA/Megatron-LM` main commit `2906deb` (2026-12-11). It analyzes Latent MoE structural boundaries, parameter and communication trade-offs, and stability designs from hard-clamped SwiGLU to Kimi K3.
 
 ## 1. Memory Bandwidth and Communication Bottlenecks of Standard MoE at Large EP
 
-In a standard MoE layer, each input token $\mathbf{x} \in \mathbb{R}^{d}$ is scored by the router, dispatched to its top-$K$ experts, processed by expert FFNs, and combined—all in the full hidden dimension $d$. This creates bandwidth bottlenecks in both low-latency serving and high-throughput training or inference.
+In a standard MoE layer, the router scores each input token $\mathbf{x} \in \mathbb{R}^{d}$ and selects $K$ routed experts. Dispatch, expert FFN computation, and combine all run in the full hidden dimension $d$. This layout hits bandwidth limits in both low-latency serving and high-throughput training or inference.
 
 ### 1.1 HBM Weight-Loading Bottleneck in Low-Latency Decoding
 
-In interactive low-latency inference (small-batch decoding), the average number of tokens routed to each expert, $t_{\mathrm{exp}} = \frac{t_{\mathrm{total}} \cdot K}{N}$, is typically only tens to a few hundred. Following the hardware model in `arXiv:2601.18089` (Qwen3-235B-A22B with $d=4096, m=1536, N=128, K=8$ deployed at $\mathrm{EP}=64$ on NVIDIA GB200, with peak per-GPU FP4 compute $F=10\text{ PFLOPs}$ and HBM bandwidth $\mathrm{BW}_{\mathrm{HBM}}=8\text{ TB/s}$), the compute-to-bandwidth ridge point is:
+In interactive low-latency decoding (small-batch inference), each expert receives an average of $t_{\mathrm{exp}} = \frac{t_{\mathrm{total}} \cdot K}{N}$ tokens. That count usually stays between tens and a few hundred. Consider the hardware model in `arXiv:2601.18089` for Qwen3-235B-A22B ($d=4096, m=1536, N=128, K=8$) deployed at $\mathrm{EP}=64$ on NVIDIA GB200. Each GPU provides $F=10\text{ PFLOPs}$ of peak FP4 compute and $\mathrm{BW}_{\mathrm{HBM}}=8\text{ TB/s}$ of HBM bandwidth. That gives a compute-to-bandwidth ridge point of:
 
 $$
 \frac{F}{\mathrm{BW}_{\mathrm{HBM}}} = 1250\text{ FLOPs/byte}
 $$
 
-For a single expert linear weight of size $d \cdot m$ in FP4, the arithmetic intensity per expert is:
+For one expert linear weight of size $d \cdot m$ in FP4, the per-expert arithmetic intensity is:
 
 $$
 I = \frac{2 \cdot t_{\mathrm{exp}} \cdot d \cdot m}{d \cdot m + t_{\mathrm{exp}} \cdot (d + m)}
 $$
 
-Solving $I \ge 1250$ with these dimensions requires $t_{\mathrm{exp}} \ge 1418$ tokens per expert to reach the compute-bound regime. Small-batch decoding operates far below this threshold, so runtime is governed by streaming expert weights out of HBM. For a bias-free SwiGLU expert (containing `gate`, `up`, and `down` matrices), the weight load per active expert scales as:
+Solving $I \ge 1250$ for these dimensions requires at least $t_{\mathrm{exp}} \ge 1418$ tokens per expert to become compute-bound. Small-batch decoding operates far below that threshold, so streaming expert weights from HBM dictates step latency. For a bias-free SwiGLU expert (`gate`, `up`, and `down` matrices), weight loading per active expert scales as:
 
 $$
 P_{\mathrm{exp,std}} = 3 \cdot d \cdot m
 $$
 
-Every additional active expert increases HBM weight traffic linearly with $d \cdot m$.
+Each extra active expert adds linear HBM weight traffic proportional to $d \cdot m$.
 
 ### 1.2 All-to-All Communication Overhead Under High-Throughput Large EP
 
-Once batch sizes grow large enough for expert GEMMs to become compute-bound, cross-GPU expert-parallel communication quickly becomes the dominant bottleneck. Suppose a rank holds $T = B \cdot S$ local tokens, each routed to $K$ experts. Standard MoE moves full $d$-dimensional vectors during both `All-to-All` Dispatch and Combine, so one-way transfer volume scales as:
+When batch sizes grow large enough to make expert GEMMs compute-bound, cross-GPU EP communication becomes the main bottleneck. Suppose a rank holds $T = B \cdot S$ local tokens, and the router sends each token to $K$ experts. Standard MoE transfers full $d$-dimensional vectors in both `All-to-All` Dispatch and Combine. One-way transfer volume scales as:
 
 $$
 V_{\mathrm{A2A,std}} \propto B \cdot S \cdot K \cdot d
 $$
 
-Viewed on a per-rank amortized basis ($N/\mathrm{EP}$ local experts per rank, $t_{\mathrm{exp}}$ tokens per expert), per-layer `All-to-All` volume likewise scales with $(N/\mathrm{EP}) \cdot t_{\mathrm{exp}} \cdot d$.
+On a per-rank amortized basis, each rank holds $N/\mathrm{EP}$ local experts and processes $t_{\mathrm{exp}}$ tokens per expert. Per-layer `All-to-All` traffic again scales with $(N/\mathrm{EP}) \cdot t_{\mathrm{exp}} \cdot d$.
 
-To cut both weight loading ($\propto d \cdot m$) and `All-to-All` traffic ($\propto K \cdot d$), one might consider shrinking $K$, $m$, or $d$. However, the analysis in `arXiv:2601.18089` shows that their quality costs are asymmetric:
+Reducing both weight loading ($\propto d \cdot m$) and `All-to-All` traffic ($\propto K \cdot d$) suggests shrinking $K$, $m$, or $d$. However, the analysis in `arXiv:2601.18089` shows that these three dimensions carry unequal quality costs.
 
-- **Effective nonlinear budget is governed by $U_{\mathrm{eff}} \propto K \cdot m$**: The effective nonlinear width available to each token across its routed experts scales as $K \cdot m$. Reducing the active expert count $K$ or intermediate width $m$ directly curtails nonlinear capacity and hurts accuracy.
-- **Hidden dimension $d$ has an intrinsic task rank floor $r_{\mathrm{eff}}$**: As long as the compressed routed interface satisfies $\ell \ge r_{\mathrm{eff}}$, it preserves the degrees of freedom needed for the task; model quality degrades noticeably only once $\ell < r_{\mathrm{eff}}$.
+First, the effective nonlinear budget scales as $U_{\mathrm{eff}} \propto K \cdot m$. Each token's nonlinear width across its routed experts grows with $K \cdot m$. Lowering active experts $K$ or intermediate width $m$ directly cuts nonlinear capacity and reduces accuracy.
 
-Accordingly, keeping both $m$ and the backbone width $d$ intact while compressing **only the sparse routed I/O interface from $d$ to $\ell = d / \alpha$** (where $\alpha = d/\ell > 1$ is the compression factor) reduces expert weight reads and cross-GPU communication simultaneously.
+Second, the hidden dimension $d$ has an intrinsic task rank floor $r_{\mathrm{eff}}$. As long as the compressed routed interface satisfies $\ell \ge r_{\mathrm{eff}}$, the layer keeps the degrees of freedom needed for the task. Model quality drops noticeably only when $\ell < r_{\mathrm{eff}}$.
+
+Keeping both $m$ and the residual width $d$ unchanged, Latent MoE compresses **only the sparse routed I/O interface from $d$ to $\ell = d / \alpha$**, where $\alpha = d/\ell > 1$ is the compression factor. This change reduces expert weight reads and cross-GPU traffic at the same time.
 
 ## 2. Latent MoE Architecture and Dimensionality Boundaries
 
-Latent MoE modifies only the sparse routed expert branch; it leaves the Transformer residual stream width, attention layers, router, and shared experts at full width $d$. The figure below compares tensor dimensions and communication paths between standard MoE and Latent MoE:
+Latent MoE changes only the sparse routed expert branch. The Transformer residual stream, attention layers, router, and shared experts all stay at full width $d$. The figure below compares tensor dimensions and communication paths between standard MoE and Latent MoE:
 
 ![End-to-end data flow, full-dimension router retention, and EP All-to-All communication comparison between Standard MoE and Latent MoE](./assets/latent-moe-vs-standard-moe-flow.svg)
 
 ### 2.1 Three Core Architectural Principles
 
-1. **Keep the router at full width $d$**: The gating router $\mathbf{W}_r \in \mathbb{R}^{N' \times d}$ always reads the uncompressed hidden state $\mathbf{x} \in \mathbb{R}^{d}$ to produce top-$K'$ expert indices and routing weights $p_i$. Because the router contributes negligible FLOPs and parameters, keeping full $d$-dimensional inputs prevents compression from blunting routing discrimination.
-2. **Down-project before Dispatch, up-project after Combine**: Prior to `All-to-All` Dispatch, all tokens pass through a shared bias-free down-projection $\mathbf{W}_{\downarrow} \in \mathbb{R}^{\ell \times d}$ into the latent space $\mathbf{z} \in \mathbb{R}^{\ell}$. From there, EP Dispatch, local routed expert FFNs ($\ell \to m \to \ell$), EP Combine, and weighted routing aggregation all execute inside $\mathbb{R}^{\ell}$. Once aggregated back on the originating rank, the latent vector passes through a latent-space `RMSNorm` and a shared bias-free up-projection $\mathbf{W}_{\uparrow} \in \mathbb{R}^{d \times \ell}$ back to $\mathbb{R}^{d}$.
-3. **Keep shared experts at full width $d$**: When shared experts are present (as in DeepSeek-V3, Nemotron-3, and Kimi K3), they read the original $\mathbf{x} \in \mathbb{R}^{d}$, run independently at full width, and add their output after $\mathbf{W}_{\uparrow}$. Since shared experts bypass EP `All-to-All` and activate on every token anyway, keeping them at width $d$ adds zero cross-GPU routing traffic while anchoring token-general representations.
+#### Keep the Router at Full Width $d$
+
+The gating router $\mathbf{W}_r \in \mathbb{R}^{N' \times d}$ always reads the uncompressed hidden state $\mathbf{x} \in \mathbb{R}^{d}$. It outputs top-$K'$ expert indices and routing weights $p_i$. Because the router adds negligible FLOPs and parameters, keeping full $d$-dimensional inputs preserves routing accuracy.
+
+#### Down-Project Before Dispatch and Up-Project After Combine
+
+Before `All-to-All` Dispatch, a shared bias-free down-projection $\mathbf{W}_{\downarrow} \in \mathbb{R}^{\ell \times d}$ maps every routed token into $\mathbf{z} \in \mathbb{R}^{\ell}$. EP Dispatch, local routed expert FFNs ($\ell \to m \to \ell$), EP Combine, and weighted aggregation all run inside $\mathbb{R}^{\ell}$. Back on the originating rank, a latent `RMSNorm` and a shared bias-free up-projection $\mathbf{W}_{\uparrow} \in \mathbb{R}^{d \times \ell}$ restore the vector to $\mathbb{R}^{d}$.
+
+#### Keep Shared Experts at Full Width $d$
+
+When a model includes shared experts (as in DeepSeek-V3, Nemotron-3, and Kimi K3), they read the original $\mathbf{x} \in \mathbb{R}^{d}$. Shared experts run independently at full width and add their output after $\mathbf{W}_{\uparrow}$. They bypass EP `All-to-All` and activate on every token. Keeping them at width $d$ adds zero cross-GPU traffic while stabilizing token-general representations.
 
 ### 2.2 Forward-Pass Formulation: Standard MoE vs. Latent MoE
 
-For a single token $\mathbf{x} \in \mathbb{R}^{d}$, let $\{E_i\}$ denote the routed experts, $\mathcal{T}_K$ the top-$K$ index set, $p_i$ the normalized routing weights, and $\sum_{j=1}^{N_s} E_j^{\mathrm{shared}}(\mathbf{x})$ the sum over shared experts.
+For one token $\mathbf{x} \in \mathbb{R}^{d}$, let $\{E_i\}$ be the routed experts and $\mathcal{T}_K$ be the top-$K$ index set. Let $p_i$ denote normalized routing weights and $\sum_{j=1}^{N_s} E_j^{\mathrm{shared}}(\mathbf{x})$ denote the sum of shared experts.
 
-A standard MoE layer stays entirely in $\mathbb{R}^{d}$:
+A standard MoE layer operates entirely in $\mathbb{R}^{d}$:
 
 $$
 \mathbf{y}_{\mathrm{routed}}^{\mathrm{std}} = \sum_{i \in \mathcal{T}_{K, N}} p_i \, E_i(\mathbf{x};\, d), \qquad \mathbf{y}^{\mathrm{std}} = \mathbf{y}_{\mathrm{routed}}^{\mathrm{std}} + \sum_{j=1}^{N_s} E_j^{\mathrm{shared}}(\mathbf{x};\, d)
@@ -79,7 +88,7 @@ $$
 
 where each routed expert maps $E_i(\cdot;\, d): \mathbb{R}^{d} \to \mathbb{R}^{d}$.
 
-Latent MoE moves the routed branch into $\mathbb{R}^{\ell}$ ($\ell = d / \alpha$) and places an $\ell$-dimensional `RMSNorm` after combine (the Normalized LatentMoE formulation in Kimi K3 `arXiv:2607.24653` Eq. 11):
+Latent MoE moves the routed branch into $\mathbb{R}^{\ell}$ ($\ell = d / \alpha$) and adds an $\ell$-dimensional `RMSNorm` after combine. This matches the Normalized LatentMoE formulation in Kimi K3 (`arXiv:2607.24653` Eq. 11):
 
 $$
 \mathbf{z} = \mathbf{W}_{\downarrow}\mathbf{x} \in \mathbb{R}^{\ell}, \qquad \mathbf{u} = \sum_{i \in \mathcal{T}_{K', N'}} p'_i \, E_i(\mathbf{z};\, \ell) \in \mathbb{R}^{\ell}
@@ -89,22 +98,27 @@ $$
 \mathbf{y}_{\mathrm{routed}}^{\mathrm{lat}} = \mathbf{W}_{\uparrow} \cdot \mathrm{RMSNorm}_{\ell}(\mathbf{u}), \qquad \mathbf{y}^{\mathrm{lat}} = \mathbf{y}_{\mathrm{routed}}^{\mathrm{lat}} + \sum_{j=1}^{N_s} E_j^{\mathrm{shared}}(\mathbf{x};\, d)
 $$
 
-Here $\mathbf{W}_{\downarrow} \in \mathbb{R}^{\ell \times d}$ and $\mathbf{W}_{\uparrow} \in \mathbb{R}^{d \times \ell}$ are learnable bias-free linear projections shared across all tokens in the layer; each routed expert maps $E_i(\cdot;\, \ell): \mathbb{R}^{\ell} \to \mathbb{R}^{m} \to \mathbb{R}^{\ell}$; and the routing weights $p'$ are still computed from the original $\mathbf{x} \in \mathbb{R}^{d}$.
+Here $\mathbf{W}_{\downarrow} \in \mathbb{R}^{\ell \times d}$ and $\mathbf{W}_{\uparrow} \in \mathbb{R}^{d \times \ell}$ are learnable bias-free linear projections shared across all tokens in the layer. Each routed expert maps $E_i(\cdot;\, \ell): \mathbb{R}^{\ell} \to \mathbb{R}^{m} \to \mathbb{R}^{\ell}$. The router still computes weights $p'$ from the original $\mathbf{x} \in \mathbb{R}^{d}$.
 
 ### 2.3 Communication, Parameter, and Expert-Capacity Trade-offs
 
-Compressing the routed interface from $d$ to $\ell = d / \alpha$ cuts each bias-free gated FFN expert's parameter count from $3 d m$ to $3 \ell m$ (a $1/\alpha$ reduction). Note a common misconception: **single-expert parameter count drops because the expert's input and output dimensions shrink from $d$ to $\ell$, not because the intermediate width $m$ shrinks**. Preserving $m$ is what preserves effective nonlinear width.
+Compressing the routed interface from $d$ to $\ell = d / \alpha$ cuts each bias-free gated FFN expert from $3 d m$ to $3 \ell m$ parameters (a $1/\alpha$ reduction). Avoid a common mistake: **single-expert parameter count drops because the expert I/O width shrinks from $d$ to $\ell$, not because $m$ shrinks**. Keeping $m$ fixed preserves effective nonlinear width.
 
-Using a combinatorial sparsity inequality, `arXiv:2601.18089` defines two canonical budget allocation regimes. Scaling both total experts and active experts by $\alpha$ expands the per-token expert combination space exponentially:
+Using a combinatorial sparsity inequality, `arXiv:2601.18089` defines two standard budget allocation regimes. Scaling both total and active experts by $\alpha$ expands per-token expert combinations exponentially:
 
 $$
 \binom{\alpha N}{\alpha K} \ge \binom{N}{K}^{\alpha}
 $$
 
-- **Efficiency-oriented regime ($\ell\text{-MoE}_{\mathrm{eff}}$)**: Compress $d \to \ell$ and scale only the total expert count $N' = \alpha N$ to hold total routed parameters constant, while keeping $K$ fixed. Both `All-to-All` traffic and per-expert weight reads drop to $1/\alpha$, with validation loss matching standard MoE in the paper's experiments.
-- **Accuracy-oriented regime ($\ell\text{-MoE}_{\mathrm{acc}}$, recommended in the paper)**: Reinvest the $\alpha\times$ communication and memory savings to scale both $N' = \alpha N$ and $K' = \alpha K$. `All-to-All` traffic ($K' \ell = K d$) and active expert weight loads return to parity with standard MoE, while the combinatorial space grows to the $\alpha$-th power and the effective nonlinear budget $K' m$ scales up by $\alpha$. Across 16BT–2BA through 95BT–8BA models (and later Nemotron-3 Super / Ultra), this improves the accuracy-vs-inference-cost Pareto frontier. Ablations confirm that $\alpha \le 4$ preserves quality at 16BT and 95BT scales, whereas compressing without expanding $N'$ causes clear degradation.
+#### Efficiency-Oriented Regime ($\ell\text{-MoE}_{\mathrm{eff}}$)
 
-In practice, deployments can also choose an **intermediate operating point** (for example, at $\alpha = 2$, doubling $N$ while scaling $K$ by $1.5\times$). The table below compares parameter counts, FLOPs, and communication elements across four configurations using illustrative dimensions ($d = 1536, \ell = 768, m = 768, \alpha = 2$, baseline $N = 128, K = 8$; counting routed experts and shared latent projections only, excluding router, shared experts, and RMSNorm):
+This regime compresses $d \to \ell$ and scales only total experts to $N' = \alpha N$, holding total routed parameters and active count $K$ fixed. Both `All-to-All` traffic and per-expert weight reads drop to $1/\alpha$. In the paper's experiments, validation loss matches standard MoE.
+
+#### Accuracy-Oriented Regime ($\ell\text{-MoE}_{\mathrm{acc}}$)
+
+The paper recommends reinvesting the $\alpha\times$ memory and communication savings into both $N' = \alpha N$ and $K' = \alpha K$. `All-to-All` traffic ($K' \ell = K d$) and weight loads of active experts return to parity with standard MoE. Meanwhile, the combination space grows to the $\alpha$-th power, and the effective nonlinear budget $K' m$ scales by $\alpha$. Across 16BT–2BA to 95BT–8BA models (and Nemotron-3 Super / Ultra), this regime improves the accuracy-vs-inference-cost Pareto frontier. Ablations confirm that $\alpha \le 4$ preserves quality at 16BT and 95BT scales, whereas compressing without expanding $N'$ degrades accuracy clearly.
+
+Deployments can also pick an **intermediate operating point**. At $\alpha = 2$, for example, a model can double $N$ while scaling $K$ by $1.5\times$. The table below compares four configurations at illustrative dimensions ($d = 1536, \ell = 768, m = 768, \alpha = 2$, baseline $N = 128, K = 8$). Counts cover routed experts and shared latent projections only, excluding the router, shared experts, and RMSNorm:
 
 | Metric (Single MoE Layer, Bias-Free SwiGLU) | Standard MoE ($N=128, K=8$) | $\ell\text{-MoE}_{\mathrm{eff}}$ ($N'=256, K=8$) | Intermediate Config ($N'=256, K'=12$) | $\ell\text{-MoE}_{\mathrm{acc}}$ ($N'=256, K'=16$) |
 | :--- | :---: | :---: | :---: | :---: |
@@ -117,19 +131,19 @@ In practice, deployments can also choose an **intermediate operating point** (fo
 | One-Way A2A Elements / Token | $12{,}288$ ($Kd$) | $6{,}144$ ($-50.0\%$) | $9{,}216$ ($-25.0\%$) | $12{,}288$ (parity) |
 | Expert Combination Space | $\binom{128}{8}$ | $\binom{256}{8}$ | $\binom{256}{12}$ | $\binom{256}{16} \ge \binom{128}{8}^2$ |
 
-Here forward routed FLOPs per token use $2 \times \text{MACs}$: $6 K d m$ for standard MoE and $4 d \ell + 6 K' \ell m$ for Latent MoE (matching Megatron-LM's `moe_flops` estimator verbatim). Because the $2 d \ell$ weights of $\mathbf{W}_{\downarrow}$ and $\mathbf{W}_{\uparrow}$ are shared across every token in a batch, their HBM load cost amortizes well at moderate batch sizes, keeping end-to-end memory bandwidth near parity under $\ell\text{-MoE}_{\mathrm{acc}}$.
+Forward routed FLOPs per token use $2 \times \text{MACs}$: $6 K d m$ for standard MoE and $4 d \ell + 6 K' \ell m$ for Latent MoE. That formula matches Megatron-LM's `moe_flops` estimator verbatim. Because every token in a batch reuses the $2 d \ell$ weights of $\mathbf{W}_{\downarrow}$ and $\mathbf{W}_{\uparrow}$, their HBM load amortizes at moderate batch sizes. End-to-end memory bandwidth therefore stays near parity under $\ell\text{-MoE}_{\mathrm{acc}}$.
 
 > [!NOTE] Analytical Scaling vs. Measured Cluster Performance
-> The figures above are exact structural derivations for the illustrative dimensions ($d=1536, \ell=768, m=768$), intended to quantify deterministic parameter, FLOP, and communication-element trade-offs rather than measured throughput or accuracy on a specific cluster. Real-world gains also depend on load balance, Grouped GEMM kernel efficiency, NVLink/RDMA topology, and training hyperparameters.
+> The table reports exact structural derivations for $d=1536, \ell=768, m=768$. They quantify deterministic parameter, FLOP, and communication counts rather than measured cluster throughput or downstream accuracy. Measured gains also depend on load balance, Grouped GEMM kernel efficiency, NVLink/RDMA topology, and training hyperparameters.
 
 ### 2.4 Large-Scale Sparse Configurations: From Kimi K2 to Kimi K3 Stable LatentMoE
 
-Public trillion-parameter model specifications show how Latent MoE trade-offs play out in production. The table below compares standard MoE (Kimi K2), the NVIDIA LatentMoE research benchmark (`arXiv:2601.18089`), and Moonshot AI's 2.78T **Kimi K3** (`arXiv:2607.24653`):
+Public trillion-parameter model specifications show how Latent MoE trade-offs apply in practice. The table below compares standard MoE (Kimi K2), the NVIDIA LatentMoE research benchmark (`arXiv:2601.18089`), and Moonshot AI's 2.78T **Kimi K3** (`arXiv:2607.24653`):
 
 | Architecture Spec | Kimi K2 (Standard MoE) | NVIDIA LatentMoE 95BT-8BA Benchmark | Kimi K3 (Stable LatentMoE) |
 | :--- | :---: | :---: | :---: |
 | Total / Active Params | 1.04T / 32.6B | 95B / 8B | **2.78T / 104.2B** (93 layers, incl. 1 dense) |
-| Backbone Hidden Dim $d$ | 7168 | 4096 | **7168** (same as K2) |
+| Model Hidden Dim $d$ | 7168 | 4096 | **7168** (same as K2) |
 | Latent Dim $\ell$ (Ratio $\ell / d$) | — (full $d$-dim) | 1024 ($0.25\times, \alpha=4$) | **3584 ($0.5\times, \alpha=2$)** |
 | Expert Intermediate Dim $m$ | 2048 | 2688 | **3072** ($+50\%$ vs. K2) |
 | Routed Experts $N$ / Active $K$ | 384 / 8 (sparsity 48) | 512 / 24 ($\ell\text{-MoE}_{\mathrm{acc}}$) | **896 / 16 (sparsity 56)** |
@@ -137,49 +151,49 @@ Public trillion-parameter model specifications show how Latent MoE trade-offs pl
 | Expert Activation | SwiGLU | Squared-ReLU | **SiTU-GLU** ($\beta_1=4, \beta_2=25$) |
 | Post-Combine Norm & Balancing | None / Aux-Loss-Free | None in original paper / Aux-Loss-Free | **Normalized LatentMoE + Quantile Balancing** |
 
-Comparing Kimi K2 and Kimi K3 illustrates the design trade-off clearly: K3 holds backbone width $d = 7168$ fixed while using a half-width latent space $\ell = 3584$ to expand routed experts from $384$ to $896$ and double active experts per token from $8$ to $16$ (sparsity 56). Halving the `All-to-All` vector width keeps cross-GPU traffic manageable even with twice as many active experts, while two full-width shared experts remain at $d = 7168$ for shared representations. Together with KDA linear attention, Block AttnRes, and training recipe improvements, the Kimi K3 report notes an overall scaling efficiency improvement of roughly $2.5\times$ over K2.
+Comparing Kimi K2 and Kimi K3 shows the scaling trade-off. K3 keeps hidden width $d = 7168$ unchanged and adds a half-width latent space $\ell = 3584$. Using that space, K3 expands routed experts from $384$ to $896$ and doubles active experts per token from $8$ to $16$ (sparsity 56). Halving the `All-to-All` vector width keeps cross-GPU traffic manageable even with twice as many active experts. Two full-width shared experts stay at $d = 7168$ for shared representations. Combined with KDA linear attention, Block AttnRes, and training recipe updates, K3 reports roughly $2.5\times$ higher scaling efficiency than K2.
 
-At the same time, Section 2.3 of the Kimi K3 report highlights two distinct training stability issues that emerge when scaling vanilla LatentMoE to **2.8T parameters, 896 routed experts, and 56× sparsity**:
+Section 2.3 of the Kimi K3 report also identifies two stability failures. They appear when scaling vanilla LatentMoE to **2.8T parameters, 896 routed experts, and 56× sparsity**.
 
-1. **Activation magnitude growth through chained linear maps**: The routed path stacks four consecutive matrix multiplications—$\mathbf{W}_{\downarrow}$, the dual-branch gated expert FFN ($\mathbf{W}_g / \mathbf{W}_u \to \mathbf{W}_2$), and $\mathbf{W}_{\uparrow}$. At 2.8T scale and low precision, routed-branch activations readily blow up beyond safe numerical dynamic range.
-2. **Routing instability near 1,000 experts**: With nearly $10^3$ routed experts per layer, standard fixed-step auxiliary-loss-free bias updates struggle to balance convergence speed against oscillation; even mild skew stalls EP throughput and leaves many experts under-trained.
+First, chained linear projections amplify activation magnitudes. The routed path chains four matrix multiplications: $\mathbf{W}_{\downarrow}$, the dual-branch expert FFN ($\mathbf{W}_g / \mathbf{W}_u \to \mathbf{W}_2$), and $\mathbf{W}_{\uparrow}$. At 2.8T scale and low precision, routed-branch activations can diverge beyond safe numerical dynamic range.
+
+Second, fixed-step routing updates lose stability near 1,000 experts. With almost $10^3$ routed experts per layer, fixed-step auxiliary-loss-free bias updates cannot balance convergence speed against oscillation. Even mild load skew stalls EP throughput and leaves many experts under-trained.
 
 ## 3. Three Training Stability Mechanisms: From Hard Clamping to Kimi K3 Stable LatentMoE
 
-To address both failure modes, recent frameworks and papers layer three complementary mechanisms along the latent routed pipeline: **routing load balancing**, **bounded gated activations**, and **post-combine scale normalization**. The diagram below maps where each mechanism sits in the forward path (contrasting hard-clamped SwiGLU with Kimi K3's SiTU-GLU) alongside the communication-vs-capacity scaling trade-offs:
+To address both failures, recent papers and frameworks layer three mechanisms along the latent routed path. They cover **routing load balancing**, **bounded gated activations**, and **post-combine scale normalization**. The diagram below places each mechanism in the forward pass (comparing hard-clamped SwiGLU with Kimi K3's SiTU-GLU) alongside communication-capacity scaling trade-offs:
 
 ![Three Latent MoE training stability mechanisms (Quantile Balancing, hard-clamped SwiGLU vs. SiTU-GLU, Normalized LatentMoE) and communication-capacity scaling trade-offs](./assets/latent-moe-stability-and-scaling.svg)
 
 ### 3.1 Bounded Gated Activations: Clamped SwiGLU vs. Kimi K3 SiTU-GLU
 
-In a bias-free gated FFN, the first projection maps $\mathbf{z} \in \mathbb{R}^{\ell}$ to a $2m$-dimensional tensor, split along the last dimension into a gate branch $\mathbf{h}_{\mathrm{gate}} = \mathbf{W}_g \mathbf{z}$ and a linear up branch $\mathbf{h}_{\mathrm{up}} = \mathbf{W}_u \mathbf{z}$. Standard SwiGLU computes:
+In a bias-free gated FFN, the first linear layer maps $\mathbf{z} \in \mathbb{R}^{\ell}$ to a $2m$-dimensional tensor. Splitting along the last dimension produces a gate branch $\mathbf{h}_{\mathrm{gate}} = \mathbf{W}_g \mathbf{z}$ and an up branch $\mathbf{h}_{\mathrm{up}} = \mathbf{W}_u \mathbf{z}$. Standard SwiGLU computes:
 
 $$
 \mathrm{SwiGLU}(\mathbf{h}_{\mathrm{gate}}, \mathbf{h}_{\mathrm{up}}) = \mathrm{SiLU}(\mathbf{h}_{\mathrm{gate}}) \odot \mathbf{h}_{\mathrm{up}}
 $$
 
-On the positive half-axis, $\mathrm{SiLU}(x) = x \cdot \sigma(x) \approx x$, so both multiplicative factors are unbounded. Whenever large positive values align in the same channel, their product grows **quadratically**. In narrow latent spaces with high sparsity, each expert sees fewer tokens per step and noisier local gradients, making outlier channels prone to overflowing BF16 or FP8 dynamic range.
+For positive inputs, $\mathrm{SiLU}(x) = x \cdot \sigma(x) \approx x$, so both multiplicative factors are unbounded. When large positive values align in one channel, their product grows **quadratically**. In narrow latent spaces with high sparsity, each expert receives fewer tokens per step and noisier gradients. Outlier channels then risk overflowing BF16 or FP8 dynamic range.
 
-Two main approaches bound this multiplicative product: **hard clamping** and **Kimi K3's smooth soft-capping (SiTU-GLU)**.
+Two approaches bound this multiplicative product: **hard clamping** and **Kimi K3's smooth soft-capping (SiTU-GLU)**.
 
 #### Approach A: FP32 Asymmetric Hard Clamping (`gpt-oss` / Megatron `activation_func_clamp_value`)
 
-Before applying $\mathrm{SiLU}(\cdot) \odot (\cdot)$, cast `gate` and `up` to FP32 and apply asymmetric hard clamps at threshold $c > 0$ (commonly $c = 7.0$ or $c = 10.0$):
+Before computing $\mathrm{SiLU}(\cdot) \odot (\cdot)$, cast `gate` and `up` to FP32 and apply asymmetric hard clamps at threshold $c > 0$ (commonly $c = 7.0$ or $c = 10.0$):
 
 $$
 \tilde{\mathbf{g}} = \min(\mathbf{h}_{\mathrm{gate}},\, c), \qquad \tilde{\mathbf{u}} = \mathrm{clip}(\mathbf{h}_{\mathrm{up}},\, -c,\, c), \qquad \mathbf{o} = \mathrm{SiLU}(\tilde{\mathbf{g}}) \odot \tilde{\mathbf{u}}
 $$
 
-- **Upper-only clamp on `gate` ($\le c$)**: For $x < 0$, $\mathrm{SiLU}(x)$ is already bounded inside $[-0.2785, 0)$ and approaches $0$ as $x \to -\infty$. Leaving the negative half unclamped preserves gate-closing semantics without killing negative-side gradients.
-- **Symmetric clamp on `up` ($[-c, c]$)**: The linear branch is unbounded in both directions and requires two-sided clipping.
+The `gate` branch clips only its upper bound ($\le c$). For $x < 0$, $\mathrm{SiLU}(x)$ already stays inside $[-0.2785, 0)$ and approaches $0$ as $x \to -\infty$. Leaving negative inputs unclamped keeps gate-closing behavior intact without zeroing negative-side gradients. In contrast, the linear `up` branch is unbounded on both sides and uses symmetric clipping to $[-c, c]$.
 
-OpenAI's `gpt-oss` (`arXiv:2508.10925`) uses `swiglu_limit = 7.0` in its MoE experts, and `NVIDIA/Megatron-LM` (`2906deb`) implements this FP32 asymmetric clamp in `clamped_swiglu` (`megatron/core/fusions/fused_bias_swiglu.py`) via `TransformerConfig.activation_func_clamp_value`.
+OpenAI's `gpt-oss` (`arXiv:2508.10925`) sets `swiglu_limit = 7.0` in its MoE experts. `NVIDIA/Megatron-LM` (`2906deb`) implements this FP32 asymmetric clamp in `clamped_swiglu` (`megatron/core/fusions/fused_bias_swiglu.py`) via `TransformerConfig.activation_func_clamp_value`.
 
 #### Approach B: Kimi K3 Smooth Soft-Capped SiTU-GLU (arXiv:2607.24653 Eq. 12)
 
-Hard clamping is straightforward to implement, but it has two mathematical drawbacks: it is non-differentiable at $\pm c$, and once an activation enters the saturated region ($g > c$ or $|u| > c$), its backward gradient drops identically to zero—removing the corrective signal that pulls outlier weights back into the normal operating range.
+Hard clamping is easy to implement, but it has two mathematical limits. It is non-differentiable at $\pm c$. Worse, once an activation saturates ($g > c$ or $|u| > c$), its backward gradient becomes zero, removing the signal that pulls outlier weights back into range.
 
-Kimi K3 introduces **Sigmoid Tanh Unit GLU (SiTU-GLU)**, replacing hard clipping with an everywhere-smooth scaled hyperbolic tangent $\mathrm{softcap}(x, \beta) = \beta \tanh(x / \beta)$ on both the Swish gate's linear factor and the `up` branch (`arXiv:2607.24653` Eq. 12):
+Kimi K3 introduces **Sigmoid Tanh Unit GLU (SiTU-GLU)** (`arXiv:2607.24653` Eq. 12). It replaces hard clipping with a smooth scaled hyperbolic tangent $\mathrm{softcap}(x, \beta) = \beta \tanh(x / \beta)$ on both the gate linear factor and the `up` branch:
 
 $$
 \mathrm{SiTU\text{-}GLU}(\mathbf{x}) = \left[\beta_1 \tanh\!\left(\frac{\mathbf{W}_g \mathbf{x}}{\beta_1}\right) \odot \sigma(\mathbf{W}_g \mathbf{x})\right] \odot \left[\beta_2 \tanh\!\left(\frac{\mathbf{W}_u \mathbf{x}}{\beta_2}\right)\right]
@@ -191,89 +205,104 @@ $$
 |\mathrm{SiTU\text{-}GLU}(\mathbf{x})| \le \beta_1 \beta_2 = 100
 $$
 
-The table below compares the derivative behavior and framework support of both approaches:
+The table below compares derivative behavior and framework support across both methods:
 
 | Dimension | Hard-Clamped SwiGLU (Hard Clamp) | Kimi K3 SiTU-GLU (Smooth Softcap) |
 | :--- | :--- | :--- |
 | Gate / Up Formula | $\mathrm{SiLU}(\min(g, c)) \odot \mathrm{clip}(u, -c, c)$ | $[\beta_1 \tanh(g/\beta_1)\sigma(g)] \odot [\beta_2 \tanh(u/\beta_2)]$ |
-| Near-Origin Behavior (Normal Regime) | Identical to vanilla SwiGLU | $\beta \tanh(x/\beta) = x - \frac{x^3}{3\beta^2} + \mathcal{O}(x^5)$; first-order identical to SwiGLU |
-| Differentiability in Saturated Regime | Non-differentiable corners at $\pm c$; gradient is identically $0$ past threshold | Everywhere $C^\infty$ smooth; $\frac{\mathrm{d}}{\mathrm{d}x}[\beta\tanh(x/\beta)] = \operatorname{sech}^2(x/\beta) > 0$, retaining non-zero restoring gradient |
-| Output Magnitude Bound | $|\mathbf{o}| \le c \cdot \mathrm{SiLU}(c) \approx c^2$ ($\approx 100$ at $c=10$) | Strictly bounded by $\beta_1 \beta_2$ ($100$ for $\beta_1=4, \beta_2=25$); tighter gate cap curbs multiplicative blow-up earlier |
+| Near-Origin Behavior (Normal Regime) | Identical to vanilla SwiGLU | $\beta \tanh(x/\beta) = x - \frac{x^3}{3\beta^2} + \mathcal{O}(x^5)$, first-order identical to SwiGLU |
+| Differentiability in Saturated Regime | Non-differentiable corners at $\pm c$, gradient is identically $0$ past threshold | Everywhere $C^\infty$ smooth, $\frac{\mathrm{d}}{\mathrm{d}x}[\beta\tanh(x/\beta)] = \operatorname{sech}^2(x/\beta) > 0$, retaining non-zero restoring gradient |
+| Output Magnitude Bound | $|\mathbf{o}| \le c \cdot \mathrm{SiLU}(c) \approx c^2$ ($\approx 100$ at $c=10$) | Strictly bounded by $\beta_1 \beta_2$ ($100$ for $\beta_1=4, \beta_2=25$), with tighter gate cap curbing multiplicative growth earlier |
 | Megatron-LM (`2906deb`) Support | `activation_func_clamp_value` (`clamped_swiglu`) | `activation_func_tanh_clamp_scale` + `activation_func_tanh_clamp_scale_linear` (`situ_glu` in `megatron/core/activations.py`) |
 
 > [!WARNING] Applicability Boundaries of Activation Clamping and Soft-Capping
-> 1. **Mutually exclusive and gated-FFN only**: Megatron-LM (`2906deb`) forbids enabling `activation_func_clamp_value` and `activation_func_tanh_clamp_scale` simultaneously. Non-gated activations such as Squared-ReLU have no `gate`/`up` split and do not use these dual-branch bounds.
-> 2. **Applies to expert MLP activations, never router scores**: Some frameworks forward this option to the shared expert MLP as well, but router logits and routing probabilities $p_i$ must never be clamped here.
+> 1. Setting `activation_func_clamp_value` and `activation_func_tanh_clamp_scale` together fails validation in Megatron-LM (`2906deb`). These options are mutually exclusive and apply only to gated dual-branch FFNs. Non-gated activations such as Squared-ReLU lack a `gate`/`up` split and do not use these bounds.
+> 2. These bounds target expert MLP activations only. Some frameworks forward the option to shared expert MLPs, but never clamp router logits or routing probabilities $p_i$.
 
 ### 3.2 Post-Combine RMSNorm (Normalized LatentMoE): Bounding Up-Projection Input Scale
 
-In the latent space, each of the $K'$ selected experts produces an $\ell$-dimensional vector. After `All-to-All` Combine returns outputs to the originating rank, the routing-weighted sum forms $\mathbf{u} = \sum_{i \in \mathcal{T}_{K'}} p'_i E_i(\mathbf{z}) \in \mathbb{R}^{\ell}$.
+In latent space, each of the $K'$ selected experts outputs an $\ell$-dimensional vector. After `All-to-All` Combine returns outputs to the originating rank, weighted summation forms $\mathbf{u} = \sum_{i \in \mathcal{T}_{K'}} p'_i E_i(\mathbf{z}) \in \mathbb{R}^{\ell}$.
 
-Unlike standard MoE, Latent MoE places a token-shared up-projection $\mathbf{W}_{\uparrow} \in \mathbb{R}^{d \times \ell}$ between the combined expert output and the residual stream. As $K'$ grows and routing weight distributions fluctuate across tokens, the root-mean-square magnitude of $\mathbf{u}$ drifts across training steps and layers. Multiplying an unnormalized $\mathbf{u}$ directly by $\mathbf{W}_{\uparrow}$ injects narrow-bottleneck variance directly into the full-width residual stream on the forward pass and amplifies gradient oscillations across the bottleneck pair $\mathbf{W}_{\uparrow}$ and $\mathbf{W}_{\downarrow}$ on the backward pass.
+Unlike standard MoE, Latent MoE places a token-shared up-projection $\mathbf{W}_{\uparrow} \in \mathbb{R}^{d \times \ell}$ before the residual stream. As $K'$ grows and routing weights vary across tokens, the RMS magnitude of $\mathbf{u}$ drifts across steps and layers. Passing unnormalized $\mathbf{u}$ into $\mathbf{W}_{\uparrow}$ injects narrow-dimension variance into the full-width residual stream on the forward pass. On the backward pass, it also amplifies gradient oscillations across $\mathbf{W}_{\uparrow}$ and $\mathbf{W}_{\downarrow}$.
 
-Inserting an $\ell$-dimensional `RMSNorm` immediately after EP Combine and before $\mathbf{W}_{\uparrow}$ anchors the up-projection input to a stable scale:
+Inserting an $\ell$-dimensional `RMSNorm` after EP Combine and before $\mathbf{W}_{\uparrow}$ anchors the up-projection input to a stable scale:
 
 $$
 \mathrm{RMSNorm}_{\ell}(\mathbf{u};\, \varepsilon) = \frac{\mathbf{u}}{\sqrt{\frac{1}{\ell}\sum_{j=1}^{\ell} u_{j}^{2} + \varepsilon}} \odot \boldsymbol{\gamma}, \qquad \mathbf{y}_{\mathrm{routed}} = \mathbf{W}_{\uparrow} \cdot \mathrm{RMSNorm}_{\ell}(\mathbf{u};\, \varepsilon)
 $$
 
-where $\boldsymbol{\gamma} \in \mathbb{R}^{\ell}$ is a learnable scale vector initialized to ones. Ablations at 2.8T scale in Kimi K3 (`arXiv:2607.24653` §2.3.1) confirm that this negligible-overhead `RMSNorm` substantially reduces scale sensitivity before the routed branch merges with the full-width shared branch and consistently improves both validation loss and downstream benchmarks—directly motivating `moe_use_norm_before_up_proj` in Megatron-Core.
+Here $\boldsymbol{\gamma} \in \mathbb{R}^{\ell}$ is a learnable scale vector initialized to ones. Kimi K3 ablations at 2.8T scale (`arXiv:2607.24653` §2.3.1) validate this low-overhead `RMSNorm`. It lowers scale sensitivity before the routed branch merges with the shared branch. It also consistently improves validation loss and downstream benchmarks, motivating `moe_use_norm_before_up_proj` in Megatron-Core.
 
 Three implementation constraints apply:
 
-1. **Exact placement**: It must sit after `combine_postprocess` (once all routed expert outputs are weighted and summed) and before `up_proj` ($\mathbf{W}_{\uparrow}$). It does not touch router inputs and does not replace the Transformer block's Pre-Norm.
-2. **Dimension $\ell$, not $d$**: It adds only $\ell$ scalar parameters and zero cross-GPU communication.
-3. **Strict precondition**: It applies only when Latent MoE is enabled ($0 < \ell < d$); it should not be turned on independently without a latent projection.
+1. Place the norm after `combine_postprocess` (after weighting and summing routed outputs) and before `up_proj` ($\mathbf{W}_{\uparrow}$). Do not apply it to router inputs or replace the Transformer block Pre-Norm.
+2. Set the normalization dimension to $\ell$, not $d$. This adds $\ell$ scalar parameters and zero cross-GPU communication.
+3. Enable the norm only when Latent MoE is active ($0 < \ell < d$). Never turn it on without a latent projection.
 
 ### 3.3 Quantile Balancing (QB): One-Step Quantile Load Balancing at ~1,000 Experts
 
-Traditional auxiliary load-balancing losses inject gradients unrelated to language modeling into the router. DeepSeek-V3's auxiliary-loss-free routing decouples expert selection from gating weights using a separate bias vector $\mathbf{b}$ (`arXiv:2607.24653` Eq. 13):
+Auxiliary load-balancing losses inject gradients unrelated to language modeling into the router. DeepSeek-V3's auxiliary-loss-free routing decouples expert selection from gating weights using a bias vector $\mathbf{b}$ (`arXiv:2607.24653` Eq. 13):
 
 $$
 \mathbf{s}_i = \sigma(\mathbf{W}_r \mathbf{x}_i), \qquad \mathcal{T}_i = \operatorname{argtop}_k(\mathbf{s}_i + \mathbf{b}), \qquad p_{i,j} = \frac{s_{i,j}}{\sum_{r \in \mathcal{T}_i} s_{i,r}},\quad j \in \mathcal{T}_i
 $$
 
-The bias $\mathbf{b}$ affects only which experts enter top-$k$, never the mixing weights $p_{i,j}$ or router gradients. However, the original aux-loss-free rule updates biases via a fixed-step heuristic $b_j^{(t+1)} = b_j^{(t)} + \gamma \operatorname{sign}(\bar{\ell} - \ell_j^{(t)})$: too small a $\gamma$ corrects skew slowly, while too large a $\gamma$ causes load oscillation. At $N' = 896$ routed experts per layer, this trade-off becomes hard to tune.
+The bias $\mathbf{b}$ changes only which experts enter top-$k$. It never enters mixing weights $p_{i,j}$ or router gradients. However, the original rule updates biases with a fixed step $b_j^{(t+1)} = b_j^{(t)} + \gamma \operatorname{sign}(\bar{\ell} - \ell_j^{(t)})$. Too small a $\gamma$ fixes skew slowly, while too large a $\gamma$ causes load oscillation. At $N' = 896$ routed experts per layer, tuning $\gamma$ becomes difficult.
 
-Kimi K3 proposes **Quantile Balancing (QB, `arXiv:2607.24653` §2.3.3)**, solving analytically for the next step's bias from a single forward pass with no step-size hyperparameter $\gamma$:
+Kimi K3 proposes **Quantile Balancing (QB, `arXiv:2607.24653` §2.3.3)**. It solves analytically for the next step's bias from one forward pass without a step-size hyperparameter $\gamma$.
 
-1. **Read per-token admission cutoffs from Top-$(k+1)$**: Let a global batch contain $m$ tokens and $n$ routed experts, giving a target load of $q = mk / n$ tokens per expert. During the forward pass, run Top-$(k+1)$ on the biased scores $\mathbf{s}_i + \mathbf{b}^{(t)}$: the top $k$ experts serve as the actual routing assignment, while the $(k+1)$-th score defines token $i$'s admission cutoff $\alpha_i^{(t)}$—any expert must strictly exceed $\alpha_i^{(t)}$ to enter token $i$'s top-$k$. This avoids computing a separate token-side quantile.
-2. **Solve for next-step bias in one step via the $(1 - k/n)$ margin quantile**: Holding the cutoffs $\alpha_i^{(t)}$ fixed, a candidate bias $\widehat{b}_j^{(t+1)}$ assigns expert $j$ the following token count:
-   $$
-   \sum_{i=1}^{m} \mathbf{1}\!\left[s_{i,j} + \widehat{b}_j^{(t+1)} > \alpha_i^{(t)}\right] = \sum_{i=1}^{m} \mathbf{1}\!\left[s_{i,j} - \alpha_i^{(t)} > -\widehat{b}_j^{(t+1)}\right]
-   $$
-   To make this count equal the target load $q$ (fraction $q / m = k / n$ of tokens), set $-\widehat{b}_j^{(t+1)}$ equal to the $(1 - k/n)$ quantile of expert $j$'s margin relative to the cutoffs, $\mathbf{s}_{:,j} - \boldsymbol{\alpha}^{(t)}$. Subtracting the common mean across experts (a uniform shift does not alter top-$k$ order) gives the QB update (`arXiv:2607.24653` Eq. 14):
-   $$
-   \widehat{b}_j^{(t+1)} \leftarrow -\operatorname{quantile}_{1 - k/n}\!\left(\mathbf{s}_{:,j} - \boldsymbol{\alpha}^{(t)}\right), \qquad \mathbf{b}^{(t+1)} \leftarrow \widehat{\mathbf{b}}^{(t+1)} - \operatorname{mean}\!\left(\widehat{\mathbf{b}}^{(t+1)}\right)\mathbf{1}
-   $$
-   Note the **minus sign**: an overloaded expert has a positive margin quantile, so $-\operatorname{quantile}$ yields a negative bias that sheds load; an underloaded expert has a negative margin quantile, producing a positive bias that pulls it back toward target load.
-3. **Causality and inference freezing**: To preserve training causality, $\mathbf{b}^{(t+1)}$ computed on step $t$ takes effect only on **step $t+1$**—the current batch never routes using biases derived from itself. At inference, the final biases are frozen.
-4. **Distributed implementation via additive histograms**: In large-scale pre-training, millions of margins are spread across DP/EP ranks and gradient-accumulation micro-batches, making an exact global gather prohibitively expensive. Kimi K3 maintains a local per-expert margin histogram with a few hundred bins on each rank and runs **a single `all-reduce` sum over bin counts** per step. Because histogram counts are strictly additive regardless of data sharding, the summed histogram directly yields the global $(1 - k/n)$ quantile up to bin-width precision at minimal communication cost.
+#### Reading Per-Token Admission Cutoffs From Top-$(k+1)$
+
+Let a global batch contain $m$ tokens and $n$ routed experts, so the target load is $q = mk / n$ tokens per expert. During the forward pass, the router runs Top-$(k+1)$ on biased scores $\mathbf{s}_i + \mathbf{b}^{(t)}$. The top $k$ experts serve as the routing assignment. The $(k+1)$-th score defines token $i$'s admission cutoff $\alpha_i^{(t)}$. Any expert must strictly exceed $\alpha_i^{(t)}$ to enter token $i$'s top-$k$, avoiding a separate token-side quantile computation.
+
+#### Solving for Next-Step Bias via the $(1 - k/n)$ Margin Quantile
+
+Holding the cutoffs $\alpha_i^{(t)}$ fixed, a candidate bias $\widehat{b}_j^{(t+1)}$ assigns expert $j$ this token count:
+
+$$
+\sum_{i=1}^{m} \mathbf{1}\!\left[s_{i,j} + \widehat{b}_j^{(t+1)} > \alpha_i^{(t)}\right] = \sum_{i=1}^{m} \mathbf{1}\!\left[s_{i,j} - \alpha_i^{(t)} > -\widehat{b}_j^{(t+1)}\right]
+$$
+
+To match the target load $q$ (fraction $q / m = k / n$), set $-\widehat{b}_j^{(t+1)}$ to the $(1 - k/n)$ quantile of expert $j$'s margins $\mathbf{s}_{:,j} - \boldsymbol{\alpha}^{(t)}$. Subtracting the mean across experts leaves top-$k$ ordering unchanged and yields the QB update (`arXiv:2607.24653` Eq. 14):
+
+$$
+\widehat{b}_j^{(t+1)} \leftarrow -\operatorname{quantile}_{1 - k/n}\!\left(\mathbf{s}_{:,j} - \boldsymbol{\alpha}^{(t)}\right), \qquad \mathbf{b}^{(t+1)} \leftarrow \widehat{\mathbf{b}}^{(t+1)} - \operatorname{mean}\!\left(\widehat{\mathbf{b}}^{(t+1)}\right)\mathbf{1}
+$$
+
+Pay attention to the **minus sign**. An overloaded expert has a positive margin quantile, so $-\operatorname{quantile}$ yields a negative bias that reduces load. An underloaded expert has a negative margin quantile, producing a positive bias that raises its load toward target.
+
+#### Causality and Inference Freezing
+
+To preserve training causality, $\mathbf{b}^{(t+1)}$ computed on step $t$ takes effect only on **step $t+1$**. The current batch never routes using biases computed from itself. At inference time, the model freezes the final biases.
+
+#### Distributed Implementation With Additive Histograms
+
+In large-scale pre-training, millions of margins sit across DP/EP ranks and gradient-accumulation micro-batches. Gathering all margins for an exact global quantile costs too much communication. Instead, Kimi K3 maintains a local margin histogram per expert with a few hundred bins on each rank. Every step runs **a single `all-reduce` sum over bin counts**. Because histogram counts are strictly additive regardless of data sharding, the summed histogram gives the global $(1 - k/n)$ quantile within bin-width precision at low communication cost.
 
 ## 4. Upstream Open-Source Support Verification (Megatron-LM)
 
-Checking `NVIDIA/Megatron-LM` main commit `2906deb` (2026-12-11) confirms native support not only for NVIDIA LatentMoE and hard-clamped SwiGLU, but also for Kimi K3's `SiTU-GLU` and `Normalized LatentMoE` in both Megatron-Core and Bridge models. Exact source anchors are listed below:
+Inspecting `NVIDIA/Megatron-LM` main commit `2906deb` (2026-12-11) confirms native support for NVIDIA LatentMoE and hard-clamped SwiGLU. Both Megatron-Core and Bridge models also support Kimi K3's `SiTU-GLU` and `Normalized LatentMoE`. Exact source anchors appear below:
 
 | Mechanism / Option | Megatron-LM (`2906deb`) Config or Module | Key Implementation Details |
 | :--- | :--- | :--- |
-| Latent dim $\ell$ | `TransformerConfig.moe_latent_size` | Default `None`; when set, only routed experts use latent width (`use_latent_size = (moe_latent_size is not None) and is_expert` in `mlp.py`), keeping shared experts at width $d$ |
-| Shared down/up proj $\mathbf{W}_{\downarrow}, \mathbf{W}_{\uparrow}$ | `MoELayer.fc1_latent_proj` / `fc2_latent_proj` (`moe_layer.py`) | Linear layers with `parallel_mode="duplicated"`; `fc1_latent_proj` runs after `route()` and before `dispatch_preprocess()`; `fc2_latent_proj` runs after `combine_postprocess()` |
-| Post-combine latent norm | `moe_use_norm_before_up_proj` → `MoELayer.fc2_norm`; `KimiK3MoELayer.routed_expert_norm` | Core constructs an $\ell$-dim `TENorm` between `combine_postprocess` and `fc2_latent_proj` when `moe_latent_size` is set; `KimiK3MoELayer` (`megatron/bridge/models/kimi/kimi_k3/modeling/layers.py`) places `KimiRMSNorm` at the same point |
-| Hard-clamped SwiGLU | `TransformerConfig.activation_func_clamp_value` → `clamped_swiglu` (`fused_bias_swiglu.py`) | Runs `gate.clamp(max=c)` and `up.clamp(min=-c, max=c)` in FP32; enforces finite positive value, MoE-only, and `glu_linear_offset == 0.0` |
-| Kimi K3 SiTU-GLU | `activation_func_tanh_clamp_scale` / `activation_func_tanh_clamp_scale_linear` → `situ_glu` (`activations.py`) | Native `s * tanh(x / s) * sigmoid(x)` with decoupled linear soft-cap matching Kimi K3's $\beta_1, \beta_2$; mutually exclusive with hard clamping |
-| Router bias & FLOPs estimator | `moe_router_enable_expert_bias`, `moe_flops(...)` (`moe_layer.py`) | Kimi K3 Bridge sets `moe_router_bias_update_rate=0.0` (supporting external/QB updates and frozen inference bias); `moe_flops` accounts for latent routed width plus `4 * tokens * hidden_size * moe_latent_size` |
-| Shared-expert overlap boundary | `MoELayer.preprocess` (`moe_layer.py`) | `moe_shared_expert_overlap` is not yet supported during training when `moe_latent_size` is set (raises `AssertionError`); at inference, only the NVLS dispatcher launches the shared expert early on full-width `hidden_states` via a side stream |
+| Latent dim $\ell$ | `TransformerConfig.moe_latent_size` | Default `None`. When set, only routed experts use latent width (`use_latent_size = (moe_latent_size is not None) and is_expert` in `mlp.py`), keeping shared experts at width $d$ |
+| Shared down/up proj $\mathbf{W}_{\downarrow}, \mathbf{W}_{\uparrow}$ | `MoELayer.fc1_latent_proj` / `fc2_latent_proj` (`moe_layer.py`) | Linear layers with `parallel_mode="duplicated"`. `fc1_latent_proj` runs after `route()` and before `dispatch_preprocess()`, and `fc2_latent_proj` runs after `combine_postprocess()` |
+| Post-combine latent norm | `moe_use_norm_before_up_proj` → `MoELayer.fc2_norm` and `KimiK3MoELayer.routed_expert_norm` | Core builds an $\ell$-dim `TENorm` between `combine_postprocess` and `fc2_latent_proj` when `moe_latent_size` is set. `KimiK3MoELayer` (`megatron/bridge/models/kimi/kimi_k3/modeling/layers.py`) places `KimiRMSNorm` at the same point |
+| Hard-clamped SwiGLU | `TransformerConfig.activation_func_clamp_value` → `clamped_swiglu` (`fused_bias_swiglu.py`) | Runs `gate.clamp(max=c)` and `up.clamp(min=-c, max=c)` in FP32. Enforces finite positive value, MoE-only use, and `glu_linear_offset == 0.0` |
+| Kimi K3 SiTU-GLU | `activation_func_tanh_clamp_scale` / `activation_func_tanh_clamp_scale_linear` → `situ_glu` (`activations.py`) | Native `s * tanh(x / s) * sigmoid(x)` with decoupled linear soft-cap matching Kimi K3's $\beta_1, \beta_2$. Mutually exclusive with hard clamping |
+| Router bias & FLOPs estimator | `moe_router_enable_expert_bias`, `moe_flops(...)` (`moe_layer.py`) | Kimi K3 Bridge sets `moe_router_bias_update_rate=0.0` to support external or QB updates and frozen inference bias. `moe_flops` adds `4 * tokens * hidden_size * moe_latent_size` to latent routed FLOPs |
+| Shared-expert overlap boundary | `MoELayer.preprocess` (`moe_layer.py`) | `moe_shared_expert_overlap` is unsupported during training when `moe_latent_size` is set (raises `AssertionError`). At inference, only the NVLS dispatcher launches the shared expert early on full-width `hidden_states` via a side stream |
 
-Before launching Latent MoE training in any framework, run this four-point sanity check at initialization and early steps:
+Before launching Latent MoE training in any framework, run these four checks at initialization and early steps:
 
-1. **Verify routed expert weight shapes**: Confirm each routed expert has `fc1` of shape `(2m, l)` and `fc2` of shape `(l, m)`, not `(2m, d)` and `(d, m)`.
-2. **Verify latent projections and normalization**: Confirm `down_proj` ($d \to \ell$), `up_proj` ($\ell \to d$), and the $\ell$-dimensional post-combine `RMSNorm` are attached.
-3. **Verify router and shared-expert width**: Confirm `router.in_features == d` and shared experts remain at width $d$, ensuring neither routing scores nor the shared residual path were compressed by mistake.
-4. **Monitor activation extrema, post-combine RMS, and load balance**: Over the first few steps, log activation extrema ($\max(\tilde{\mathbf{g}}) \le c, \max(|\tilde{\mathbf{u}}|) \le c$ for hard clamping; $|\mathbf{o}| \le \beta_1 \beta_2$ for SiTU-GLU), check that `combine_norm` output RMS stays near $1.0$, and monitor `max_load / mean_load` after QB updates.
+1. Check routed expert weight shapes. Confirm `fc1` has shape `(2m, l)` and `fc2` has shape `(l, m)`, rather than `(2m, d)` and `(d, m)`.
+2. Check latent projections and normalization. Confirm the layer attaches `down_proj` ($d \to \ell$), `up_proj` ($\ell \to d$), and an $\ell$-dimensional post-combine `RMSNorm`.
+3. Check router and shared-expert width. Confirm `router.in_features == d` and shared experts keep width $d$ so neither path is compressed.
+4. Monitor activation extrema, post-combine RMS, and load balance over early steps. Verify $\max(\tilde{\mathbf{g}}) \le c$ and $\max(|\tilde{\mathbf{u}}|) \le c$ for hard clamping, or $|\mathbf{o}| \le \beta_1 \beta_2$ for SiTU-GLU. Confirm `combine_norm` output RMS stays near $1.0$ and track `max_load / mean_load` after QB updates.
 
 ## 5. Minimal Verifiable PyTorch Reference Implementation and Unit Tests
 
-The standalone reference implementation below packages `clamped_swiglu`, `situ_glu`, `quantile_balancing_step` (supporting both exact quantiles and distributed additive histogram estimation), `StandardMoELayer`, and `LatentMoELayer`, allowing single-machine verification of tensor shapes, parameter and communication ratios, and all three stability mechanisms:
+The standalone reference below implements `clamped_swiglu`, `situ_glu`, `quantile_balancing_step`, `StandardMoELayer`, and `LatentMoELayer`. `quantile_balancing_step` supports both exact quantiles and distributed additive histogram estimation. You can run it on one machine to check tensor shapes, parameter and communication ratios, and all three stability mechanisms:
 
 ```python title="latent_moe_reference.py"
 import math
@@ -597,7 +626,7 @@ class LatentMoELayer(nn.Module):
         return y.reshape(orig_shape), dispatch_elems
 ```
 
-The accompanying unit tests verify input/output shapes, parameter formulas, `All-to-All` transfer ratios across all three scaling modes, bounds and saturated-regime derivatives for hard clamping vs. `SiTU-GLU` (zero slope past the hard clamp vs. strictly positive slope for `SiTU-GLU`), post-combine `RMSNorm` scale, and Quantile Balancing convergence under severe routing skew (reviving zero-load experts in 1 step, bringing peak imbalance below $1.2\times$ within 2 steps, and checking agreement between histogram and exact quantiles):
+The unit tests below check tensor shapes, parameter formulas, and `All-to-All` element ratios across all three scaling modes. They also compare output bounds and saturated-regime slopes between hard clamping (zero slope) and `SiTU-GLU` (strictly positive slope). Finally, the tests check post-combine `RMSNorm` scale and Quantile Balancing convergence under severe routing skew. They confirm that QB revives zero-load experts in 1 step, lowers peak imbalance below $1.2\times$ within 2 steps, and matches exact quantiles with additive histograms:
 
 ```python title="test_latent_moe.py"
 import pytest

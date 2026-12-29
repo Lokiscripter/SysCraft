@@ -2,77 +2,86 @@
 title: "Latent MoE 结构设计与训练稳定性分析"
 subtitle: "围绕潜空间投影、All-to-All 通信与参数缩放权衡，对照 NVIDIA LatentMoE、Kimi K3 与 Megatron-LM 实现"
 date: "2026-12-11"
-updated: "2026-12-11"
+updated: "2026-12-29"
 category: "model-architecture"
 keywords: ["Latent MoE", "MoE", "All-to-All", "SwiGLU", "Megatron"]
-summary: "标准 MoE 在大专家并行下面临专家权重访存与 All-to-All 通信开销。本文结合 NVIDIA LatentMoE（arXiv:2601.18089）、Kimi K3（arXiv:2607.24653）与 Megatron-LM 源码，说明潜空间投影的结构边界、通信与容量换算，以及 SwiGLU 裁剪、SiTU-GLU、聚合后 RMSNorm 与 Quantile Balancing 的稳定化作用。"
+summary: "标准 MoE 在大专家并行下面临专家权重访存与 All-to-All 通信开销。本文结合 NVIDIA LatentMoE（arXiv:2601.18089）、Kimi K3（arXiv:2607.24653）与 Megatron-LM 源码，说明潜空间投影的结构边界与通信容量换算，并对比硬裁剪 SwiGLU、SiTU-GLU、聚合后 RMSNorm 与 Quantile Balancing 的稳定化机制。"
 featured: false
 ---
 
-在混合专家模型（Mixture of Experts, MoE）规模化后，制约单卡吞吐与延迟的瓶颈往往不在矩阵乘算力，而在两类数据搬运：低延迟解码阶段反复从 HBM 读取稀疏专家权重，以及高吞吐专家并行（Expert Parallelism, EP）下跨卡搬运完整隐藏维度的 `All-to-All` 通信。
+混合专家模型（MoE）规模扩大后，单卡吞吐与延迟往往不受限于矩阵乘算力。真正占主导的是两类数据搬运。一类是低延迟解码阶段反复从 HBM 读取稀疏专家权重。另一类是大专家并行（EP）下，跨卡搬运完整隐藏维度的 `All-to-All` 通信。
 
-NVIDIA 在 *LatentMoE: Toward Optimal Accuracy per FLOP and Parameter in Mixture of Experts*（arXiv:2601.18089）中给出了一种硬件—算法协同设计方案：不再把被路由的 token 直接以模型主干宽度 $d$ 送入专家并行通信与专家前馈网络，而是先经共享下投影压到更窄的潜空间维度 $\ell < d$，在潜空间完成 `All-to-All` 分发、路由专家计算与聚合，最后上投影回 $d$ 维主干；路由器和共享专家则留在原始 $d$ 维空间。省出的访存与通信预算可以用于扩大总专家数 $N$ 与激活专家数 $K$，以换取更高的组合表达能力。
+NVIDIA 在 *LatentMoE: Toward Optimal Accuracy per FLOP and Parameter in Mixture of Experts*（arXiv:2601.18089）中提出了一种潜空间路由结构。该方案不再把路由 token 按主干隐藏宽度 $d$ 送入专家并行通信和专家 FFN。相反，共享下投影先将 token 压到更窄的潜空间维度 $\ell < d$。`All-to-All` 分发、路由专家计算与聚合全部在潜空间完成，最后再由共享上投影还原回 $d$ 维主干。路由器和共享专家仍保留在原始 $d$ 维空间。省出的访存与通信预算可以投入到更大的总专家数 $N$ 和激活专家数 $K$ 上，以扩大组合表达空间。
 
-当这一路线进一步推向大规模稀疏训练场景时——例如 Moonshot AI 在 *Kimi K3: Open Frontier Intelligence*（arXiv:2607.24653）中落地的 **2.78T 总参数 / 104.2B 激活参数、896 选 16 路由专家**的 **Stable LatentMoE**——潜空间长矩阵乘链带来的激活幅值放大与近千专家的路由负载均衡问题会直接影响训练收敛与吞吐稳定性。本文结合 arXiv:2601.18089、arXiv:2607.24653 以及 `NVIDIA/Megatron-LM` 主干提交 `2906deb`（2026-12-11）的原生源码，梳理 Latent MoE 的结构边界、参数与通信换算关系，以及从硬裁剪 SwiGLU 到 Kimi K3 三项稳定化机制的工程权衡。
+当这套架构进入万亿参数稀疏训练阶段，新的稳定性挑战随之出现。Moonshot AI 在 *Kimi K3: Open Frontier Intelligence*（arXiv:2607.24653）中落地了 **Stable LatentMoE**，总参数达到 **2.78T**，激活参数为 **104.2B**，每层配置 **896 选 16 路由专家**。在这一规模下，潜空间连续矩阵乘链会放大激活幅值，近千个专家也让路由负载均衡更难维持。本文结合 arXiv:2601.18089、arXiv:2607.24653 与 `NVIDIA/Megatron-LM` 主干提交 `2906deb`（2026-12-11）的源码，分析 Latent MoE 的结构边界与参数通信换算。后文随后对比硬裁剪 SwiGLU 与 Kimi K3 的三项稳定化机制。
 
 ## 1. 标准 MoE 在大 EP 下的显存带宽与通信开销瓶颈
 
-标准 MoE 层对每个输入 token $\mathbf{x} \in \mathbb{R}^{d}$ 计算门控分数，选出 $K$ 个路由专家，并在原始隐藏维度 $d$ 上完成跨卡分发、专家 FFN 计算与回传聚合。这种设计在低延迟服务与高吞吐训练/推理两类场景下都会遇到带宽瓶颈。
+标准 MoE 层为每个输入 token $\mathbf{x} \in \mathbb{R}^{d}$ 计算门控分数并选出 $K$ 个路由专家。随后，跨卡分发、专家 FFN 计算和回传聚合全部停留在原始隐藏维度 $d$ 上。这种做法在低延迟服务和高吞吐训练/推理场景下都会触及带宽上限。
 
 ### 1.1 低延迟解码下的 HBM 权重访存瓶颈
 
-在交互式低延迟推理（小批量解码）场景中，分配到单个专家的平均 token 数 $t_{\mathrm{exp}} = \frac{t_{\mathrm{total}} \cdot K}{N}$ 通常只有几十到几百。以 arXiv:2601.18089 中的硬件建模为例（以 Qwen3-235B-A22B 配置 $d=4096, m=1536, N=128, K=8$ 部署在 $\mathrm{EP}=64$ 的 NVIDIA GB200 上，单卡峰值算力 $F=10\text{ PFLOPs}$ FP4、HBM 带宽 $\mathrm{BW}_{\mathrm{HBM}}=8\text{ TB/s}$），算力与带宽拐点为：
+在交互式低延迟推理的小 batch 解码阶段，分配到单个专家的平均 token 数为 $t_{\mathrm{exp}} = \frac{t_{\mathrm{total}} \cdot K}{N}$。该数值通常只有几十到几百。以 arXiv:2601.18089 的硬件建模为例，Qwen3-235B-A22B 采用 $d=4096, m=1536, N=128, K=8$，部署在 $\mathrm{EP}=64$ 的 NVIDIA GB200 上。单卡 FP4 峰值算力为 $F=10\text{ PFLOPs}$，HBM 带宽为 $\mathrm{BW}_{\mathrm{HBM}}=8\text{ TB/s}$，对应的算力与带宽拐点为：
 
 $$
 \frac{F}{\mathrm{BW}_{\mathrm{HBM}}} = 1250\text{ FLOPs/byte}
 $$
 
-对于单专家线性层权重规模 $d \cdot m$，在 FP4 下单专家算术强度（Arithmetic Intensity）为：
+对于规模为 $d \cdot m$ 的单专家线性层权重，FP4 下的单专家算术强度（Arithmetic Intensity）为：
 
 $$
 I = \frac{2 \cdot t_{\mathrm{exp}} \cdot d \cdot m}{d \cdot m + t_{\mathrm{exp}} \cdot (d + m)}
 $$
 
-代入上述尺寸求解 $I \ge 1250$，需要单专家 batch size 满足 $t_{\mathrm{exp}} \ge 1418$ 才能进入计算受限区。小批量解码远低于该阈值，执行时间主要由从 HBM 搬运专家权重决定。对于无偏置 SwiGLU 专家（包含 `gate`、`up`、`down` 三个矩阵），单个活跃专家的权重加载量正比于：
+代入上述尺寸求解 $I \ge 1250$，单专家 batch size 需要达到 $t_{\mathrm{exp}} \ge 1418$ 才能进入计算受限区。小 batch 解码远低于这一阈值，执行时间主要由从 HBM 搬运专家权重决定。对于无偏置 SwiGLU 专家（含 `gate`、`up`、`down` 三个矩阵），单个活跃专家的权重加载量正比于：
 
 $$
 P_{\mathrm{exp,std}} = 3 \cdot d \cdot m
 $$
 
-每多激活一个专家，HBM 权重读取量就随 $d \cdot m$ 线性放大。
+每多激活一个专家，HBM 权重读取量就随 $d \cdot m$ 线性增长。
 
 ### 1.2 高吞吐大 EP 下的 All-to-All 通信开销
 
-当 batch size 足够大、专家 GEMM 进入计算受限区后，跨卡专家并行通信会迅速成为端到端主导项。设当前批次在本地卡上有 $T = B \cdot S$ 个 token，每个 token 路由到 $K$ 个专家。标准 MoE 在 `All-to-All` Dispatch 与 Combine 阶段搬运的都是完整 $d$ 维向量，单向传输元素数正比于：
+当 batch size 足够大、专家 GEMM 进入计算受限区后，跨卡专家并行通信会迅速成为端到端主导项。设本地卡当前 batch 包含 $T = B \cdot S$ 个 token，每个 token 路由到 $K$ 个专家。标准 MoE 在 `All-to-All` Dispatch 和 Combine 阶段都搬运完整 $d$ 维向量，单向传输元素数正比于：
 
 $$
 V_{\mathrm{A2A,std}} \propto B \cdot S \cdot K \cdot d
 $$
 
-如果按单卡均摊视角统计（单卡驻留 $N/\mathrm{EP}$ 个专家，每专家处理 $t_{\mathrm{exp}}$ 个 token），单卡每层 `All-to-All` 流量同样正比于 $(N/\mathrm{EP}) \cdot t_{\mathrm{exp}} \cdot d$。
+从单卡均摊视角统计，每卡驻留 $N/\mathrm{EP}$ 个专家，每专家处理 $t_{\mathrm{exp}}$ 个 token。单卡每层的 `All-to-All` 流量同样正比于 $(N/\mathrm{EP}) \cdot t_{\mathrm{exp}} \cdot d$。
 
-想要同时压低权重访存（正比于 $d \cdot m$）和 `All-to-All` 通信（正比于 $K \cdot d$），看似可以从 $K$、$m$、$d$ 三个维度下手。但 arXiv:2601.18089 的理论分析指出，三者的精度代价并不对称：
+想要同时压低权重访存（正比于 $d \cdot m$）和 `All-to-All` 通信（正比于 $K \cdot d$），直观思路是缩减 $K$、$m$ 或 $d$。但 arXiv:2601.18089 的分析表明，这三项维度的精度代价并不对称。
 
-- **有效非线性预算受限于 $U_{\mathrm{eff}} \propto K \cdot m$**：单个 token 经过路由专家后获得的有效非线性宽度正比于 $K \cdot m$。直接缩减激活专家数 $K$ 或专家中间维度 $m$ 会直接压缩非线性表达能力，导致精度下降。
-- **隐藏维度 $d$ 存在任务本征秩下界 $r_{\mathrm{eff}}$**：只要压缩后的路由输入输出维度满足 $\ell \ge r_{\mathrm{eff}}$，就能保留任务所需有效自由度；只有当 $\ell < r_{\mathrm{eff}}$ 时，模型质量才会明显下降。
+首先，有效非线性预算受限于 $U_{\mathrm{eff}} \propto K \cdot m$。单个 token 经由路由专家获得的有效非线性宽度正比于 $K \cdot m$。直接减小激活专家数 $K$ 或专家中间维度 $m$ 会削弱非线性表达能力，造成精度下降。
 
-因此，在保持 $m$ 与主干宽度 $d$ 不变的前提下，将**稀疏路由路径的输入输出接口从 $d$ 压缩至 $\ell = d / \alpha$**（其中 $\alpha = d/\ell > 1$ 为压缩比），能够同时降低专家权重访存与跨卡通信开销。
+其次，隐藏维度 $d$ 存在任务本征秩下界 $r_{\mathrm{eff}}$。只要压缩后的路由输入输出维度满足 $\ell \ge r_{\mathrm{eff}}$，模型就能保留任务所需的有效自由度。只有当 $\ell < r_{\mathrm{eff}}$ 时，模型质量才会明显退化。
+
+因此，在保持 $m$ 与主干宽度 $d$ 不变的前提下，Latent MoE 将**稀疏路由路径的输入输出接口从 $d$ 压缩至 $\ell = d / \alpha$**，其中 $\alpha = d/\ell > 1$ 为压缩比。这一改动可以同时降低专家权重访存与跨卡通信开销。
 
 ## 2. Latent MoE 的结构设计与维度边界
 
-Latent MoE 只改写稀疏路由专家路径，不改动 Transformer 主干残差流宽度、注意力层、路由器和共享专家的工作维度。下图对比了标准 MoE 与 Latent MoE 的端到端张量维度流向与通信路径：
+Latent MoE 只改写稀疏路由专家支路。Transformer 主干残差流宽度、注意力层、路由器与共享专家都保持原始宽度 $d$。下图对比了标准 MoE 与 Latent MoE 的端到端张量维度流向和通信路径：
 
 ![标准 MoE 与 Latent MoE 端到端数据流、Router 保维与 EP All-to-All 通信路径对比](./assets/latent-moe-vs-standard-moe-flow.svg)
 
 ### 2.1 三条基本结构原则
 
-1. **Router 保维原则**：门控路由器 $\mathbf{W}_r \in \mathbb{R}^{N' \times d}$ 始终读取未压缩的原始隐藏态 $\mathbf{x} \in \mathbb{R}^{d}$，产出 Top-$K'$ 专家索引与路由权重 $p_i$。路由器本身计算与参数占比极低，保留完整 $d$ 维输入可以避免压缩后的表示损失路由判别力。
-2. **先降维再 Dispatch，Combine 后再升维**：在 `All-to-All` Dispatch 之前，所有待路由 token 先经无偏置共享下投影矩阵 $\mathbf{W}_{\downarrow} \in \mathbb{R}^{\ell \times d}$ 压到潜空间 $\mathbf{z} \in \mathbb{R}^{\ell}$。此后，EP Dispatch、本地路由专家的门控 FFN（$\ell \to m \to \ell$）、EP Combine 及路由加权求和全部在 $\ell$ 维潜空间内完成；聚合结果回到原卡后，再经潜空间 `RMSNorm` 与无偏置共享上投影矩阵 $\mathbf{W}_{\uparrow} \in \mathbb{R}^{d \times \ell}$ 还原回 $\mathbb{R}^{d}$。
-3. **共享专家留在原始 $d$ 维**：若架构配置了共享专家（Shared Expert，如 DeepSeek-V3、Nemotron-3 与 Kimi K3 范式），它直接接收原始 $\mathbf{x} \in \mathbb{R}^{d}$，在全宽空间独立完成计算，并在上投影 $\mathbf{W}_{\uparrow}$ 之后与路由分支输出相加。因为共享专家不参与 EP `All-to-All` 分发，且每 token 都会激活，保留原始维度既不增加跨卡路由流量，又能稳住跨 token 通用表示。
+#### 路由器保留原始维度 $d$
+
+门控路由器 $\mathbf{W}_r \in \mathbb{R}^{N' \times d}$ 始终读取未压缩的原始隐藏态 $\mathbf{x} \in \mathbb{R}^{d}$，输出 Top-$K'$ 专家索引与路由权重 $p_i$。路由器本身的计算量和参数占比极低。保留完整 $d$ 维输入可以避免降维削弱路由判别力。
+
+#### 先降维再 Dispatch，Combine 后再升维
+
+在 `All-to-All` Dispatch 之前，无偏置共享下投影矩阵 $\mathbf{W}_{\downarrow} \in \mathbb{R}^{\ell \times d}$ 将所有待路由 token 压到潜空间 $\mathbf{z} \in \mathbb{R}^{\ell}$。此后，EP Dispatch、本地路由专家的门控 FFN（$\ell \to m \to \ell$）、EP Combine 与路由加权求和全部在 $\ell$ 维潜空间内完成。聚合结果回到原卡后，再依次经过潜空间 `RMSNorm` 与无偏置共享上投影矩阵 $\mathbf{W}_{\uparrow} \in \mathbb{R}^{d \times \ell}$，还原回 $\mathbb{R}^{d}$。
+
+#### 共享专家保留在原始维度 $d$
+
+当模型配置了共享专家（如 DeepSeek-V3、Nemotron-3 与 Kimi K3 的设计）时，共享专家直接读取原始 $\mathbf{x} \in \mathbb{R}^{d}$。它在全宽空间独立计算，并在上投影 $\mathbf{W}_{\uparrow}$ 之后与路由分支输出相加。共享专家不参与 EP `All-to-All` 分发，且对每个 token 都会激活。将其保留在 $d$ 维不会增加跨卡路由流量，同时有助于稳住跨 token 的通用表示。
 
 ### 2.2 标准 MoE 与 Latent MoE 前向形式化对比
 
-对于单个 token $\mathbf{x} \in \mathbb{R}^{d}$，记路由专家集合为 $\{E_i\}$、Top-$K$ 索引集为 $\mathcal{T}_K$、归一化路由权重为 $p_i$、共享专家之和为 $\sum_{j=1}^{N_s} E_j^{\mathrm{shared}}(\mathbf{x})$。
+对单个 token $\mathbf{x} \in \mathbb{R}^{d}$，记路由专家集合为 $\{E_i\}$，Top-$K$ 索引集为 $\mathcal{T}_K$，归一化路由权重为 $p_i$，共享专家之和为 $\sum_{j=1}^{N_s} E_j^{\mathrm{shared}}(\mathbf{x})$。
 
 标准 MoE 的前向计算全程停留在 $\mathbb{R}^{d}$：
 
@@ -80,9 +89,9 @@ $$
 \mathbf{y}_{\mathrm{routed}}^{\mathrm{std}} = \sum_{i \in \mathcal{T}_{K, N}} p_i \, E_i(\mathbf{x};\, d), \qquad \mathbf{y}^{\mathrm{std}} = \mathbf{y}_{\mathrm{routed}}^{\mathrm{std}} + \sum_{j=1}^{N_s} E_j^{\mathrm{shared}}(\mathbf{x};\, d)
 $$
 
-其中每个路由专家满足 $E_i(\cdot;\, d): \mathbb{R}^{d} \to \mathbb{R}^{d}$。
+其中每个路由专家执行映射 $E_i(\cdot;\, d): \mathbb{R}^{d} \to \mathbb{R}^{d}$。
 
-Latent MoE 将路由分支切入潜空间 $\mathbb{R}^{\ell}$（$\ell = d / \alpha$），并在聚合后插入维度为 $\ell$ 的 `RMSNorm`（对应 Kimi K3 arXiv:2607.24653 式 11 的 Normalized LatentMoE 形式）：
+Latent MoE 将路由分支转入潜空间 $\mathbb{R}^{\ell}$（$\ell = d / \alpha$），并在聚合后插入 $\ell$ 维 `RMSNorm`。这一结构对应 Kimi K3（arXiv:2607.24653 式 11）的 Normalized LatentMoE 形式：
 
 $$
 \mathbf{z} = \mathbf{W}_{\downarrow}\mathbf{x} \in \mathbb{R}^{\ell}, \qquad \mathbf{u} = \sum_{i \in \mathcal{T}_{K', N'}} p'_i \, E_i(\mathbf{z};\, \ell) \in \mathbb{R}^{\ell}
@@ -92,22 +101,27 @@ $$
 \mathbf{y}_{\mathrm{routed}}^{\mathrm{lat}} = \mathbf{W}_{\uparrow} \cdot \mathrm{RMSNorm}_{\ell}(\mathbf{u}), \qquad \mathbf{y}^{\mathrm{lat}} = \mathbf{y}_{\mathrm{routed}}^{\mathrm{lat}} + \sum_{j=1}^{N_s} E_j^{\mathrm{shared}}(\mathbf{x};\, d)
 $$
 
-其中 $\mathbf{W}_{\downarrow} \in \mathbb{R}^{\ell \times d}$、$\mathbf{W}_{\uparrow} \in \mathbb{R}^{d \times \ell}$ 为层内所有 token 共享的可学习无偏置线性投影；每个路由专家执行 $E_i(\cdot;\, \ell): \mathbb{R}^{\ell} \to \mathbb{R}^{m} \to \mathbb{R}^{\ell}$，路由器权重 $p'$ 仍从原始 $\mathbf{x} \in \mathbb{R}^{d}$ 计算得到。
+其中 $\mathbf{W}_{\downarrow} \in \mathbb{R}^{\ell \times d}$ 与 $\mathbf{W}_{\uparrow} \in \mathbb{R}^{d \times \ell}$ 是层内所有 token 共享的可学习无偏置线性投影。每个路由专家执行映射 $E_i(\cdot;\, \ell): \mathbb{R}^{\ell} \to \mathbb{R}^{m} \to \mathbb{R}^{\ell}$。路由器权重 $p'$ 仍由原始 $\mathbf{x} \in \mathbb{R}^{d}$ 计算得到。
 
 ### 2.3 通信量、参数量与专家容量换算
 
-将路由接口宽度从 $d$ 压到 $\ell = d / \alpha$ 后，单个无偏置门控 FFN 专家的参数量直接从 $3 d m$ 降为 $3 \ell m$（缩小为原来的 $1/\alpha$）。需要留意一个常见误区：**单专家参数量减半，直接原因是专家输入与输出维度从 $d$ 压为 $\ell$，而不是缩小专家中间维度 $m$**。保持 $m$ 不变才能维持有效非线性宽度。
+将路由接口宽度从 $d$ 压到 $\ell = d / \alpha$ 后，单个无偏置门控 FFN 专家的参数量从 $3 d m$ 降为 $3 \ell m$，缩小为原来的 $1/\alpha$。这里要区分一个常见误解：**单专家参数量减半，直接原因是专家输入输出维度从 $d$ 压为 $\ell$，而不是缩小中间维度 $m$**。保持 $m$ 不变才能维持有效非线性宽度。
 
-arXiv:2601.18089 基于组合稀疏性不等式给出了两种标准的预算分配模式：将总专家数与激活专家数同时放大 $\alpha$ 倍，可使单 token 可选专家组合空间呈指数级扩张：
+arXiv:2601.18089 基于组合稀疏性不等式给出了两种标准预算分配模式。将总专家数与激活专家数同时放大 $\alpha$ 倍后，单 token 可选的专家组合空间呈指数级扩张：
 
 $$
 \binom{\alpha N}{\alpha K} \ge \binom{N}{K}^{\alpha}
 $$
 
-- **效率优先模式（$\ell\text{-MoE}_{\mathrm{eff}}$）**：压缩维度 $d \to \ell$，仅按比例放大总专家数 $N' = \alpha N$ 以维持路由专家总参数量不变，保持激活数 $K$ 不变。此时 `All-to-All` 通信量与单专家权重加载量同步下降为原来的 $1/\alpha$，论文实验显示验证集损失与标准 MoE 持平。
-- **精度优先模式（$\ell\text{-MoE}_{\mathrm{acc}}$，论文推荐）**：将省出的 $\alpha$ 倍通信与访存预算用于同时放大 $N' = \alpha N$ 与 $K' = \alpha K$。此时 `All-to-All` 流量（$K' \ell = K d$）与活跃专家访存开销回到与标准 MoE 持平的水平，但组合空间按 $\alpha$ 次幂扩张、有效非线性预算 $K' m$ 同步增大，在 16BT-2BA 到 95BT-8BA 规模（以及后续 Nemotron-3 Super / Ultra 架构）上改善了精度与推理成本之间的帕累托权衡。论文消融同时验证了在 16BT 与 95BT 规模下 $\alpha \le 4$ 可保持质量不降，若压缩后不扩大 $N'$ 则会明显掉点。
+#### 效率优先模式（$\ell\text{-MoE}_{\mathrm{eff}}$）
 
-在工程选型中，也可以落在两者之间的**折中工作点**（例如 $\alpha = 2$ 时将 $N$ 翻倍、而 $K$ 只放大 $1.5\times$）。下面用一组教学推演尺寸（$d = 1536, \ell = 768, m = 768, \alpha = 2$，基准 $N = 128, K = 8$，仅统计路由专家与潜空间共享投影，不含路由器、共享专家和 RMSNorm）给出四组配置的参数与通信开销对比：
+该模式先将路由维度从 $d$ 压至 $\ell$，再仅按比例扩大总专家数 $N' = \alpha N$ 以维持路由专家总参数量不变，同时保持激活数 $K$ 不变。此时 `All-to-All` 通信量与单专家权重加载量同步降为原来的 $1/\alpha$。论文实验显示，该模式的验证集损失与标准 MoE 持平。
+
+#### 精度优先模式（$\ell\text{-MoE}_{\mathrm{acc}}$）
+
+该模式为论文推荐方案，将省出的 $\alpha$ 倍通信与访存预算用来同时放大 $N' = \alpha N$ 与 $K' = \alpha K$。此时 `All-to-All` 流量（$K' \ell = K d$）与活跃专家访存开销回到与标准 MoE 持平的水平。与此同时，组合空间按 $\alpha$ 次幂扩张，有效非线性预算 $K' m$ 也同步放大。在 16BT-2BA 到 95BT-8BA 规模（以及后续 Nemotron-3 Super / Ultra 架构）上，这一配置改善了精度与推理成本之间的帕累托权衡。论文消融还表明，在 16BT 与 95BT 规模下取 $\alpha \le 4$ 可保持质量不降，但若压缩后不扩大 $N'$ 则会明显掉点。
+
+工程选型也可以落在两者之间的**折中工作点**。例如在 $\alpha = 2$ 时，将 $N$ 翻倍而把 $K$ 放大 $1.5\times$。下面采用一组教学推演尺寸做四组配置对比：设 $d = 1536, \ell = 768, m = 768, \alpha = 2$，基准配置为 $N = 128, K = 8$。统计范围仅包含路由专家与潜空间共享投影，不含路由器、共享专家和 RMSNorm：
 
 | 指标（单 MoE 层，无偏置 SwiGLU） | 标准 MoE ($N=128, K=8$) | $\ell\text{-MoE}_{\mathrm{eff}}$ ($N'=256, K=8$) | 折中教学配置 ($N'=256, K'=12$) | $\ell\text{-MoE}_{\mathrm{acc}}$ ($N'=256, K'=16$) |
 | :--- | :---: | :---: | :---: | :---: |
@@ -120,14 +134,14 @@ $$
 | 单 token 单向 A2A 传输元素数 | $12{,}288$ ($Kd$) | $6{,}144$ ($-50.0\%$) | $9{,}216$ ($-25.0\%$) | $12{,}288$ (持平) |
 | 专家组合空间大小 | $\binom{128}{8}$ | $\binom{256}{8}$ | $\binom{256}{12}$ | $\binom{256}{16} \ge \binom{128}{8}^2$ |
 
-上表中，单 token 前向路由 FLOPs 按矩阵乘 $2 \times \text{MACs}$ 核算：标准 MoE 为 $6 K d m$，Latent MoE 为 $4 d \ell + 6 K' \ell m$（与 Megatron-LM `moe_flops` 的估算公式完全一致）。另外，共享投影 $\mathbf{W}_{\downarrow}, \mathbf{W}_{\uparrow}$ 的 $2 d \ell$ 参数在一个批次的所有 token 间复用，在中等以上 batch size 下其 HBM 权重加载时间可被充分均摊，因此在 $\ell\text{-MoE}_{\mathrm{acc}}$ 模式下端到端访存带宽依然接近持平。
+上表中，单 token 前向路由 FLOPs 按矩阵乘 $2 \times \text{MACs}$ 核算。标准 MoE 为 $6 K d m$，Latent MoE 为 $4 d \ell + 6 K' \ell m$，与 Megatron-LM 中 `moe_flops` 的估算公式一致。共享投影 $\mathbf{W}_{\downarrow}$ 与 $\mathbf{W}_{\uparrow}$ 的 $2 d \ell$ 参数由同一 batch 的全部 token 复用。在中等以上 batch size 下，它们的 HBM 权重加载时间会被充分均摊，因此 $\ell\text{-MoE}_{\mathrm{acc}}$ 模式的端到端访存带宽依然接近持平。
 
 > [!NOTE] 结构推演与实测口径边界
-> 上表数值是基于上述示例尺寸（$d=1536, \ell=768, m=768$）的结构推导结果，用于量化维度变化对参数量、FLOPs 与通信元素数的确定性影响，不代表特定集群上的端到端实测吞吐或下游精度结论。实际收益还受负载均衡程度、Grouped GEMM 核效率、NVLink/RDMA 拓扑以及训练超参影响。
+> 上表数值来自示例尺寸 $d=1536, \ell=768, m=768$ 的结构推导，用来量化维度变化对参数量、FLOPs 和通信元素数的确定性影响。这些结果不代表特定集群上的端到端实测吞吐或下游精度。实际收益还取决于负载均衡程度、Grouped GEMM 核效率、NVLink/RDMA 拓扑以及训练超参。
 
 ### 2.4 大规模稀疏配置对照：从 Kimi K2 到 Kimi K3 Stable LatentMoE
 
-结合公开的万亿参数级模型配置，可以对照 Latent MoE 在不同规模下的参数取舍。下表汇总了标准 MoE（Kimi K2）、NVIDIA LatentMoE 研究基准（arXiv:2601.18089）与 Moonshot AI 2.78T 模型 **Kimi K3**（arXiv:2607.24653）的核心 MoE 规格：
+结合公开的万亿参数级模型配置，可以观察 Latent MoE 在不同规模下的参数取舍。下表对比了标准 MoE（Kimi K2）、NVIDIA LatentMoE 研究基准（arXiv:2601.18089）与 Moonshot AI 2.78T 模型 **Kimi K3**（arXiv:2607.24653）的核心 MoE 规格：
 
 | 架构项 | Kimi K2（标准 MoE） | NVIDIA LatentMoE 95BT-8BA 基准 | Kimi K3（Stable LatentMoE） |
 | :--- | :---: | :---: | :---: |
@@ -140,49 +154,49 @@ $$
 | 专家激活函数 | SwiGLU | Squared-ReLU | **SiTU-GLU**（$\beta_1=4, \beta_2=25$） |
 | 聚合后归一化与路由均衡 | 无 / Aux-Loss-Free | 原论文未插 Norm / Aux-Loss-Free | **Normalized LatentMoE + Quantile Balancing** |
 
-对照 Kimi K2 与 Kimi K3 可以看到：K3 将主干维度 $d$ 维持在 $7168$ 不变，借助 $\ell = 3584$ 的半宽潜空间，将路由专家数从 $384$ 增至 $896$、每 token 激活专家数从 $8$ 翻倍到 $16$（稀疏度达 $56$），同时让 `All-to-All` 单向通信维度折半，使激活专家数翻倍时跨卡通信流量仍保持在可控范围内；2 个全宽共享专家留在 $d = 7168$ 负责通用变换。配合 KDA 线性注意力、Block AttnRes 与训练配方改进，K3 论文报告其整体 scaling 效率较 K2 提升约 $2.5\times$。
+对照 Kimi K2 与 Kimi K3 可以看到具体取舍。K3 维持主干维度 $d = 7168$ 不变，采用 $\ell = 3584$ 的半宽潜空间。在此基础上，K3 将路由专家数从 $384$ 增至 $896$，并将每 token 激活专家数从 $8$ 翻倍至 $16$（稀疏度达 $56$）。由于 `All-to-All` 单向通信维度折半，激活专家数翻倍时跨卡通信流量仍保持在可控区间。2 个全宽共享专家留在 $d = 7168$，负责通用变换。结合 KDA 线性注意力、Block AttnRes 与训练配方改进，K3 论文报告其整体 scaling 效率较 K2 提升约 $2.5\times$。
 
-但 Kimi K3 论文第 2.3 节同时指出，在 **2.8T 参数、896 路由专家、稀疏度 56** 的高稀疏配置下，原始 LatentMoE 设计会面临两类明显的训练稳定性问题：
+但 Kimi K3 论文第 2.3 节也指出，在 **2.8T 参数、896 路由专家、稀疏度 56** 的高稀疏配置下，原始 LatentMoE 会面临两类明显的训练稳定性问题。
 
-1. **多级连续线性映射导致的激活幅值放大**：路由分支将 $\mathbf{W}_{\downarrow}$、门控双分支专家 FFN（$\mathbf{W}_g / \mathbf{W}_u \to \mathbf{W}_2$）和 $\mathbf{W}_{\uparrow}$ 串联为四级连续矩阵乘；在 2.8T 规模与低精度训练下，路由支路的激活幅值容易发散并超出数值动态范围。
-2. **近千专家超出传统 Aux-Loss-Free 的可控区间**：当每层路由专家接近 $10^3$ 个时，传统的固定步长偏置更新规则难以同时兼顾收敛速度与负载震荡，轻微失衡就会拖慢专家并行吞吐并留下大量欠训练专家。
+第一类问题是多级连续线性映射引发的激活幅值放大。路由支路将 $\mathbf{W}_{\downarrow}$、门控双分支专家 FFN（$\mathbf{W}_g / \mathbf{W}_u \to \mathbf{W}_2$）和 $\mathbf{W}_{\uparrow}$ 串联成四级连续矩阵乘。在 2.8T 规模与低精度训练下，路由支路的激活幅值容易发散并超出数值动态范围。
+
+第二类问题是近千专家超出传统 Aux-Loss-Free 的可控区间。当每层路由专家接近 $10^3$ 个时，传统固定步长偏置更新很难同时兼顾收敛速度与负载震荡。轻微的负载失衡就会拖慢专家并行吞吐，并留下大量欠训练专家。
 
 ## 3. 三项训练稳定性设计：从硬裁剪到 Kimi K3 Stable LatentMoE
 
-针对上述两类问题，现有实现与论文在潜空间路由链路上引入了三项互补的稳定化机制，分别对应**路由负载均衡**、**门控激活上界约束**与**聚合后尺度归一化**。下图展示了三项机制在计算链路中的串联位置（含硬裁剪 SwiGLU 与 Kimi K3 SiTU-GLU 两种门控约束方案的对照），以及通信预算换取专家扩容时的缩放权衡：
+针对上述两类问题，现有论文与框架在潜空间路由链路上引入了三项互补机制。它们分别负责**路由负载均衡**、**门控激活上界约束**与**聚合后尺度归一化**。下图展示了三项机制在计算链路中的串联位置，并对比硬裁剪 SwiGLU 与 Kimi K3 SiTU-GLU。图右侧同时给出通信预算换取专家扩容的缩放权衡：
 
 ![Latent MoE 三项训练稳定性机制（Quantile Balancing、硬裁剪 SwiGLU vs SiTU-GLU、Normalized LatentMoE）与通信容量缩放对比](./assets/latent-moe-stability-and-scaling.svg)
 
 ### 3.1 门控激活约束：硬裁剪 SwiGLU 与 Kimi K3 SiTU-GLU 对比
 
-无偏置门控 FFN 的第一层线性投影将输入 $\mathbf{z} \in \mathbb{R}^{\ell}$ 映射为 $2m$ 维张量，沿最后一维均分为门控分支 $\mathbf{h}_{\mathrm{gate}} = \mathbf{W}_g \mathbf{z}$ 与线性分支 $\mathbf{h}_{\mathrm{up}} = \mathbf{W}_u \mathbf{z}$。在标准 SwiGLU 中：
+无偏置门控 FFN 的第一层线性投影把输入 $\mathbf{z} \in \mathbb{R}^{\ell}$ 映射为 $2m$ 维张量。该张量沿最后一维均分为门控分支 $\mathbf{h}_{\mathrm{gate}} = \mathbf{W}_g \mathbf{z}$ 与线性分支 $\mathbf{h}_{\mathrm{up}} = \mathbf{W}_u \mathbf{z}$。标准 SwiGLU 计算方式为：
 
 $$
 \mathrm{SwiGLU}(\mathbf{h}_{\mathrm{gate}}, \mathbf{h}_{\mathrm{up}}) = \mathrm{SiLU}(\mathbf{h}_{\mathrm{gate}}) \odot \mathbf{h}_{\mathrm{up}}
 $$
 
-在正半轴上，$\mathrm{SiLU}(x) = x \cdot \sigma(x) \approx x$，两个乘性因子均无界。一旦同通道的大正值巧合相乘，输出就会按**二次方放大**。在窄潜空间和高稀疏多专家配置下，单专家收到的平均 token 数变少、局部梯度噪声更大，少数通道的异常大值容易超出 BF16/FP8 动态范围。
+在正半轴上，$\mathrm{SiLU}(x) = x \cdot \sigma(x) \approx x$，两个乘性因子均无上界。一旦同通道的大正值同时出现，乘积就会按**二次方放大**。在窄潜空间和高稀疏多专家配置下，单个专家每步收到的平均 token 数变少，局部梯度噪声增大。少数通道的异常大值因此容易超出 BF16 或 FP8 的动态范围。
 
 针对乘性门控的数值溢出风险，目前主要有两种处理方式：**硬裁剪（Hard Clamping）**与 **Kimi K3 平滑软帽（SiTU-GLU）**。
 
 #### 路线 A：FP32 非对称硬裁剪（`gpt-oss` / Megatron `activation_func_clamp_value`）
 
-在执行 $\mathrm{SiLU}(\cdot) \odot (\cdot)$ 之前，先将 `gate` 与 `up` 提升到 FP32，按阈值 $c > 0$（常见取 $c = 7.0$ 或 $c = 10.0$）施加非对称硬裁剪：
+执行 $\mathrm{SiLU}(\cdot) \odot (\cdot)$ 之前，算子先将 `gate` 与 `up` 提升到 FP32，再按阈值 $c > 0$（常见取 $c = 7.0$ 或 $c = 10.0$）施加非对称硬裁剪：
 
 $$
 \tilde{\mathbf{g}} = \min(\mathbf{h}_{\mathrm{gate}},\, c), \qquad \tilde{\mathbf{u}} = \mathrm{clip}(\mathbf{h}_{\mathrm{up}},\, -c,\, c), \qquad \mathbf{o} = \mathrm{SiLU}(\tilde{\mathbf{g}}) \odot \tilde{\mathbf{u}}
 $$
 
-- **`gate` 只截上界（$\le c$）**：当 $x < 0$ 时，$\mathrm{SiLU}(x)$ 天然被压在 $[-0.2785, 0)$ 内，且 $x \to -\infty$ 时趋近于 $0$，保留负半轴可以维持门控「关闭通道」的语义而不额外切断负侧梯度。
-- **`up` 对称双侧裁剪（$[-c, c]$）**：线性分支正负两侧均无界，需要双侧限幅。
+`gate` 分支只截上界 $\le c$。当 $x < 0$ 时，$\mathrm{SiLU}(x)$ 的值域始终落在 $[-0.2785, 0)$ 内，且 $x \to -\infty$ 时趋近于 $0$。保留负半轴可以维持门控关闭通道的语义，同时不切断负侧梯度。`up` 分支则采用对称双侧裁剪 $[-c, c]$，因为线性分支在正负两侧均无界。
 
-OpenAI `gpt-oss`（arXiv:2508.10925）在 MoE 专家中采用 `swiglu_limit = 7.0`；`NVIDIA/Megatron-LM`（`2906deb`）则通过 `TransformerConfig.activation_func_clamp_value` 在 `megatron/core/fusions/fused_bias_swiglu.py` 的 `clamped_swiglu` 中实现了上述 FP32 非对称裁剪。
+OpenAI `gpt-oss`（arXiv:2508.10925）在 MoE 专家中设置了 `swiglu_limit = 7.0`。`NVIDIA/Megatron-LM`（`2906deb`）则通过 `TransformerConfig.activation_func_clamp_value`，在 `megatron/core/fusions/fused_bias_swiglu.py` 的 `clamped_swiglu` 中实现了上述 FP32 非对称裁剪。
 
 #### 路线 B：Kimi K3 平滑软帽激活 SiTU-GLU（arXiv:2607.24653 式 12）
 
-硬裁剪虽然实现简单，但存在两个数学短板：在边界点 $\pm c$ 处不可导，且一旦激活落入饱和区（$g > c$ 或 $|u| > c$），反向梯度直接归零，权重失去把异常激活拉回正常工作区的纠偏信号。
+硬裁剪实现直接，但存在两处数学限制。它在边界点 $\pm c$ 处不可导。更关键的是，一旦激活进入饱和区（$g > c$ 或 $|u| > c$），反向梯度直接归零，权重失去把异常激活拉回正常工作区的纠偏信号。
 
-Kimi K3 提出 **Sigmoid Tanh Unit GLU（SiTU-GLU）**，用处处光滑的缩放双曲正切 $\mathrm{softcap}(x, \beta) = \beta \tanh(x / \beta)$ 分别约束 Swish 门支的线性因子与 `up` 支上界（arXiv:2607.24653 式 12）：
+Kimi K3 提出 **Sigmoid Tanh Unit GLU（SiTU-GLU）**，改用处处光滑的缩放双曲正切 $\mathrm{softcap}(x, \beta) = \beta \tanh(x / \beta)$，分别约束 Swish 门支的线性因子与 `up` 支上界（arXiv:2607.24653 式 12）：
 
 $$
 \mathrm{SiTU\text{-}GLU}(\mathbf{x}) = \left[\beta_1 \tanh\!\left(\frac{\mathbf{W}_g \mathbf{x}}{\beta_1}\right) \odot \sigma(\mathbf{W}_g \mathbf{x})\right] \odot \left[\beta_2 \tanh\!\left(\frac{\mathbf{W}_u \mathbf{x}}{\beta_2}\right)\right]
@@ -200,83 +214,98 @@ $$
 | :--- | :--- | :--- |
 | 门支 / 升维支形式 | $\mathrm{SiLU}(\min(g, c)) \odot \mathrm{clip}(u, -c, c)$ | $[\beta_1 \tanh(g/\beta_1)\sigma(g)] \odot [\beta_2 \tanh(u/\beta_2)]$ |
 | 原点附近行为（正常工作区） | 与 SwiGLU 严格一致 | $\beta \tanh(x/\beta) = x - \frac{x^3}{3\beta^2} + \mathcal{O}(x^5)$，一阶恒等于 SwiGLU |
-| 边界与大值区可导性 | $\pm c$ 处有尖角不可导；饱和区导数恒为 $0$ | 处处 $C^\infty$ 光滑；$\frac{\mathrm{d}}{\mathrm{d}x}[\beta\tanh(x/\beta)] = \operatorname{sech}^2(x/\beta) > 0$，饱和区仍保留非零小梯度 |
+| 边界与大值区可导性 | $\pm c$ 处有尖角不可导，饱和区导数恒为 $0$ | 处处 $C^\infty$ 光滑，导数 $\frac{\mathrm{d}}{\mathrm{d}x}[\beta\tanh(x/\beta)] = \operatorname{sech}^2(x/\beta) > 0$，饱和区仍保留非零小梯度 |
 | 输出幅值上界 | $|\mathbf{o}| \le c \cdot \mathrm{SiLU}(c) \approx c^2$（如 $c=10$ 时约 $100$） | 严格受限于 $\beta_1 \beta_2$（$\beta_1=4, \beta_2=25$ 时为 $100$），门支更早软饱和以抑制乘性放大 |
 | Megatron-LM（`2906deb`）支持 | `activation_func_clamp_value`（`clamped_swiglu`） | `activation_func_tanh_clamp_scale` + `activation_func_tanh_clamp_scale_linear`（`megatron/core/activations.py` 中 `situ_glu`） |
 
 > [!WARNING] 激活裁剪与软帽的适用边界
-> 1. **两者互斥，且仅面向门控双分支激活**：Megatron-LM（`2906deb`）校验不允许同时设置 `activation_func_clamp_value` 与 `activation_func_tanh_clamp_scale`；非门控激活（如 Squared-ReLU）不存在 `gate`/`up` 切分，不适用该类双支裁剪。
-> 2. **作用对象是专家 MLP 激活，而非路由器分数**：部分框架在开启该选项时会透传给共享专家 MLP，但绝不裁剪 Router logits 或路由概率 $p_i$。
+> 1. 同时设置 `activation_func_clamp_value` 与 `activation_func_tanh_clamp_scale` 会触发 Megatron-LM（`2906deb`）配置校验失败。两项选项互斥，且仅适用于门控双分支激活。非门控激活如 Squared-ReLU 没有 `gate`/`up` 切分，不适用该类双支裁剪。
+> 2. 这类限幅只作用于专家 MLP 激活。部分框架开启该选项时会透传给共享专家 MLP，但绝不裁剪 Router logits 或路由概率 $p_i$。
 
 ### 3.2 聚合后 RMSNorm（Normalized LatentMoE）：约束上投影输入尺度
 
-在潜空间中，$K'$ 个被选中的专家各自产出 $\ell$ 维向量，经 `All-to-All` Combine 回到原卡后按路由权重求和得到 $\mathbf{u} = \sum_{i \in \mathcal{T}_{K'}} p'_i E_i(\mathbf{z}) \in \mathbb{R}^{\ell}$。
+在潜空间中，$K'$ 个被选中的专家各自输出 $\ell$ 维向量。经 `All-to-All` Combine 返回原卡后，按路由权重求和得到 $\mathbf{u} = \sum_{i \in \mathcal{T}_{K'}} p'_i E_i(\mathbf{z}) \in \mathbb{R}^{\ell}$。
 
-与标准 MoE 不同，Latent MoE 在聚合结果汇入残差流之前，多了一层所有 token 共享的升维矩阵 $\mathbf{W}_{\uparrow} \in \mathbb{R}^{d \times \ell}$。随着 $K'$ 扩大和不同 token 的路由权重分布波动，$\mathbf{u}$ 的均方根幅值会随训练步数与层深漂移。若直接将未归一化的 $\mathbf{u}$ 乘以 $\mathbf{W}_{\uparrow}$，前向阶段会把窄维度方差直接投射进全宽残差流，反向阶段也会放大 $\mathbf{W}_{\uparrow}$ 与 $\mathbf{W}_{\downarrow}$ 这对窄瓶颈共享矩阵的梯度震荡。
+与标准 MoE 不同，Latent MoE 在聚合结果汇入残差流之前，多了一层跨 token 共享的升维矩阵 $\mathbf{W}_{\uparrow} \in \mathbb{R}^{d \times \ell}$。随着 $K'$ 扩大和不同 token 的路由权重分布波动，$\mathbf{u}$ 的均方根幅值会随训练步数与层深漂移。若直接将未归一化的 $\mathbf{u}$ 乘以 $\mathbf{W}_{\uparrow}$，前向阶段会把窄维度方差直接投射进全宽残差流。反向阶段也会放大 $\mathbf{W}_{\uparrow}$ 与 $\mathbf{W}_{\downarrow}$ 这对共享矩阵的梯度震荡。
 
-在 EP Combine 聚合完成之后、共享上投影 $\mathbf{W}_{\uparrow}$ 之前插入维度为 $\ell$ 的 `RMSNorm`，可以将上投影输入幅值稳定在固定尺度：
+在 EP Combine 聚合完成后、共享上投影 $\mathbf{W}_{\uparrow}$ 之前插入 $\ell$ 维 `RMSNorm`，可以将上投影输入幅值锚定在固定尺度：
 
 $$
 \mathrm{RMSNorm}_{\ell}(\mathbf{u};\, \varepsilon) = \frac{\mathbf{u}}{\sqrt{\frac{1}{\ell}\sum_{j=1}^{\ell} u_{j}^{2} + \varepsilon}} \odot \boldsymbol{\gamma}, \qquad \mathbf{y}_{\mathrm{routed}} = \mathbf{W}_{\uparrow} \cdot \mathrm{RMSNorm}_{\ell}(\mathbf{u};\, \varepsilon)
 $$
 
-其中 $\boldsymbol{\gamma} \in \mathbb{R}^{\ell}$ 为可学习缩放参数（初始化为全 $1$）。Kimi K3（arXiv:2607.24653 §2.3.1）在 2.8T 规模上的消融结果进一步证实：这层计算与通信开销极低的 `RMSNorm` 不仅能显著降低路由支路汇入全宽共享分支前的尺度敏感度，还能一致改善验证集 loss 与下游基准表现，直接印证了 Megatron-Core `moe_use_norm_before_up_proj` 的必要性。
+其中 $\boldsymbol{\gamma} \in \mathbb{R}^{\ell}$ 为可学习缩放参数，初始化为全 $1$。Kimi K3（arXiv:2607.24653 §2.3.1）在 2.8T 规模上的消融结果验证了该设计的作用。这层 `RMSNorm` 计算与通信开销极低，能够压低路由支路汇入全宽共享分支前的尺度敏感度。它还一致改善了验证集 loss 与下游基准表现，对应了 Megatron-Core 引入 `moe_use_norm_before_up_proj` 的原因。
 
-工程实现时需注意以下三条约束：
+实现该归一化层时需满足三条约束：
 
-1. **精确插入位置**：必须位于 `combine_postprocess`（所有路由专家输出完成加权汇总）之后、`up_proj`（$\mathbf{W}_{\uparrow}$）之前；不作用于路由器输入，也不替代 Transformer Block 原本的 Pre-Norm。
-2. **归一化维度为 $\ell$ 而非 $d$**：仅增加 $\ell$ 个标量参数，不引入任何跨卡通信。
-3. **严格前置依赖**：仅当开启 Latent MoE（$0 < \ell < d$）时生效；未配置潜空间维度时不能单独启用。
+1. 将它放在 `combine_postprocess` 全部路由专家输出完成加权汇总之后、`up_proj`（$\mathbf{W}_{\uparrow}$）之前。它不作用于路由器输入，也不替代 Transformer Block 原有的 Pre-Norm。
+2. 归一化维度必须为 $\ell$ 而非 $d$。该层只增加 $\ell$ 个标量参数，不引入任何跨卡通信。
+3. 仅在开启 Latent MoE（$0 < \ell < d$）时启用。未配置潜空间维度时不能单独打开该选项。
 
 ### 3.3 Quantile Balancing（QB）：近千专家下的一步分位数负载均衡
 
-标准 MoE 若用辅助负载均衡 loss（auxiliary loss），会向路由器梯度注入与语言建模目标无关的干扰项。DeepSeek-V3 引入的 aux-loss-free 路由通过独立偏置向量 $\mathbf{b}$ 解耦了「专家选择」与「门控权重」（arXiv:2607.24653 式 13）：
+标准 MoE 使用辅助负载均衡 loss（auxiliary loss）时，会向路由器梯度注入与语言建模目标无关的干扰项。DeepSeek-V3 提出的 aux-loss-free 路由通过独立偏置向量 $\mathbf{b}$ 分离了专家选择与门控权重（arXiv:2607.24653 式 13）：
 
 $$
 \mathbf{s}_i = \sigma(\mathbf{W}_r \mathbf{x}_i), \qquad \mathcal{T}_i = \operatorname{argtop}_k(\mathbf{s}_i + \mathbf{b}), \qquad p_{i,j} = \frac{s_{i,j}}{\sum_{r \in \mathcal{T}_i} s_{i,r}},\quad j \in \mathcal{T}_i
 $$
 
-偏置 $\mathbf{b}$ 只决定哪些专家进入 Top-$k$，不参与混合权重 $p_{i,j}$ 计算，也不干扰路由器梯度。但原版 aux-loss-free 采用固定步长试错规则 $b_j^{(t+1)} = b_j^{(t)} + \gamma \operatorname{sign}(\bar{\ell} - \ell_j^{(t)})$：步长 $\gamma$ 过小则纠偏慢，过大则引发负载震荡。当单层路由专家扩到 $N' = 896$ 个时，这种权衡会变得更加突出。
+偏置 $\mathbf{b}$ 只决定哪些专家进入 Top-$k$，既不参与混合权重 $p_{i,j}$ 计算，也不干扰路由器梯度。原版 aux-loss-free 使用固定步长规则 $b_j^{(t+1)} = b_j^{(t)} + \gamma \operatorname{sign}(\bar{\ell} - \ell_j^{(t)})$ 更新偏置。步长 $\gamma$ 过小会导致纠偏缓慢，过大则引发负载震荡。当每层路由专家扩到 $N' = 896$ 个时，这一调参权衡会更加明显。
 
-Kimi K3 提出 **Quantile Balancing（QB，arXiv:2607.24653 §2.3.3）**，用单次前向统计直接解析求解下一轮偏置，免去了步长超参 $\gamma$ 的调节：
+Kimi K3 提出 **Quantile Balancing（QB，arXiv:2607.24653 §2.3.3）**，利用单次前向统计直接解析求出下一轮偏置，无需调节步长超参 $\gamma$。
 
-1. **用 Top-$(k+1)$ 直接读取每 token 入选门槛**：设全局 batch 有 $m$ 个 token、$n$ 个路由专家，目标均衡负载为 $q = mk / n$。前向时对偏置后分数 $\mathbf{s}_i + \mathbf{b}^{(t)}$ 执行 Top-$(k+1)$：前 $k$ 名作为本次实际路由结果，第 $k+1$ 名分数记为该 token 的入选门槛 $\alpha_i^{(t)}$——任何专家要想进入 token $i$ 的 Top-$k$，必须严格超过 $\alpha_i^{(t)}$。这样省去了单独计算 token 侧分位数的开销。
-2. **用 margin 的 $(1 - k/n)$ 分位数一步求偏置**：固定当前门槛 $\alpha_i^{(t)}$，候选偏置 $\widehat{b}_j^{(t+1)}$ 让专家 $j$ 获得的 token 数为：
-   $$
-   \sum_{i=1}^{m} \mathbf{1}\!\left[s_{i,j} + \widehat{b}_j^{(t+1)} > \alpha_i^{(t)}\right] = \sum_{i=1}^{m} \mathbf{1}\!\left[s_{i,j} - \alpha_i^{(t)} > -\widehat{b}_j^{(t+1)}\right]
-   $$
-   要让该计数恰好等于目标负载 $q$（即占总样本比例 $q / m = k / n$），需要让阈值 $-\widehat{b}_j^{(t+1)}$ 等于原始分数相对门槛的余量（margin）$\mathbf{s}_{:,j} - \boldsymbol{\alpha}^{(t)}$ 的 $(1 - k/n)$ 分位数；再对所有专家减去公共均值（统一平移不改变 Top-$k$ 排序），即得 QB 更新式（arXiv:2607.24653 式 14）：
-   $$
-   \widehat{b}_j^{(t+1)} \leftarrow -\operatorname{quantile}_{1 - k/n}\!\left(\mathbf{s}_{:,j} - \boldsymbol{\alpha}^{(t)}\right), \qquad \mathbf{b}^{(t+1)} \leftarrow \widehat{\mathbf{b}}^{(t+1)} - \operatorname{mean}\!\left(\widehat{\mathbf{b}}^{(t+1)}\right)\mathbf{1}
-   $$
-   注意式中的**负号**：若热门专家 $j$ 的 margin 分位数为正，则 $-\operatorname{quantile}$ 给出负偏置以压低其负载；若冷门专家的 margin 分位数为负，则给出正偏置将其拉回均衡线。
-3. **因果性与推理冻结**：为保持训练因果性，本步求出的 $\mathbf{b}^{(t+1)}$ 只在**下一个 step** 生效，当前 batch 绝不使用由自身算出的偏置路由；推理部署时直接冻结最终偏置。
-4. **分布式工程实现——可加直方图分位数估计**：在大规模预训练中，全局 batch 的 margin 数量达到百万级且分散在各 DP/EP rank 与梯度累积 micro-batch 上，全量收集求精确分位数通信开销不可接受。Kimi K3 的解法是在各卡本地为每个专家维护几百个 bin 的 margin 直方图，每步只做**一次 `all-reduce` 对 bin 计数求和**——因为直方图计数严格可加、与数据分片方式无关，汇总后即可按 bin 宽精度直接读出全局 batch 的 $(1 - k/n)$ 分位数，从而大幅降低了跨卡统计通信量。
+#### 用 Top-$(k+1)$ 读取每 token 入选门槛
+
+设全局 batch 包含 $m$ 个 token 与 $n$ 个路由专家，目标均衡负载为 $q = mk / n$。前向阶段对偏置后分数 $\mathbf{s}_i + \mathbf{b}^{(t)}$ 执行 Top-$(k+1)$。前 $k$ 名作为本次实际路由结果，第 $k+1$ 名分数记为该 token 的入选门槛 $\alpha_i^{(t)}$。任何专家要进入 token $i$ 的 Top-$k$，分数必须严格高于 $\alpha_i^{(t)}$。这种做法省去了单独计算 token 侧分位数的开销。
+
+#### 用 margin 的 $(1 - k/n)$ 分位数一步求偏置
+
+固定当前门槛 $\alpha_i^{(t)}$，候选偏置 $\widehat{b}_j^{(t+1)}$ 分配给专家 $j$ 的 token 数为：
+
+$$
+\sum_{i=1}^{m} \mathbf{1}\!\left[s_{i,j} + \widehat{b}_j^{(t+1)} > \alpha_i^{(t)}\right] = \sum_{i=1}^{m} \mathbf{1}\!\left[s_{i,j} - \alpha_i^{(t)} > -\widehat{b}_j^{(t+1)}\right]
+$$
+
+要让该计数恰好等于目标负载 $q$（占总样本比例 $q / m = k / n$），需要令阈值 $-\widehat{b}_j^{(t+1)}$ 等于原始分数相对门槛的余量（margin）$\mathbf{s}_{:,j} - \boldsymbol{\alpha}^{(t)}$ 的 $(1 - k/n)$ 分位数。再对所有专家减去公共均值，统一平移不改变 Top-$k$ 排序，即得到 QB 更新式（arXiv:2607.24653 式 14）：
+
+$$
+\widehat{b}_j^{(t+1)} \leftarrow -\operatorname{quantile}_{1 - k/n}\!\left(\mathbf{s}_{:,j} - \boldsymbol{\alpha}^{(t)}\right), \qquad \mathbf{b}^{(t+1)} \leftarrow \widehat{\mathbf{b}}^{(t+1)} - \operatorname{mean}\!\left(\widehat{\mathbf{b}}^{(t+1)}\right)\mathbf{1}
+$$
+
+需要留意式中的**负号**。若热门专家 $j$ 的 margin 分位数为正，$-\operatorname{quantile}$ 会给出负偏置以压低其负载。若冷门专家的 margin 分位数为负，公式会给出正偏置将其拉回均衡线。
+
+#### 因果性与推理期偏置冻结
+
+为了维持训练因果性，本步算出的 $\mathbf{b}^{(t+1)}$ 只在**下一个 step** 生效。当前 batch 绝不使用由自身算出的偏置执行路由。进入推理部署阶段后，直接冻结最终偏置。
+
+#### 分布式实现：可加直方图分位数估计
+
+在大规模预训练中，全局 batch 的 margin 数量可达百万级，且分散在各 DP/EP rank 与梯度累积 micro-batch 中。全量收集 margin 来求精确分位数的通信代价过高。Kimi K3 在各卡本地为每个专家维护几百个 bin 的 margin 直方图，每步只执行**一次 `all-reduce` 对 bin 计数求和**。直方图计数严格可加，与数据分片方式无关。汇总后即可按 bin 宽精度直接读出全局 batch 的 $(1 - k/n)$ 分位数，有效控制跨卡统计通信量。
 
 ## 4. 上游开源框架支持现状核对（Megatron-LM）
 
-对照 `NVIDIA/Megatron-LM` 主干提交 `2906deb`（2026-12-11），不仅原生内置了 NVIDIA LatentMoE 与硬裁剪 SwiGLU，也已将 Kimi K3 的 `SiTU-GLU` 与 `Normalized LatentMoE` 纳入主干与 Bridge 模型支持。下表列出各项机制在源码中的精确锚点：
+对照 `NVIDIA/Megatron-LM` 主干提交 `2906deb`（2026-12-11），主干不仅内置了 NVIDIA LatentMoE 与硬裁剪 SwiGLU，也已将 Kimi K3 的 `SiTU-GLU` 和 `Normalized LatentMoE` 接入 Core 与 Bridge 模型。下表列出各项机制在源码中的对应位置：
 
 | 机制 / 参数 | Megatron-LM（`2906deb`）配置项或模块 | 关键实现细节 |
 | :--- | :--- | :--- |
-| 潜空间维度 $\ell$ | `TransformerConfig.moe_latent_size` | 默认 `None`；设置后仅路由专家使用潜空间宽度，`mlp.py` 以 `use_latent_size = (moe_latent_size is not None) and is_expert` 保证共享专家留在 $d$ 维 |
-| 下/上共享投影 $\mathbf{W}_{\downarrow}, \mathbf{W}_{\uparrow}$ | `MoELayer.fc1_latent_proj` / `fc2_latent_proj`（`moe_layer.py`） | 使用 `parallel_mode="duplicated"` 的线性层；`fc1_latent_proj` 在 `route()` 之后、`dispatch_preprocess()` 之前执行；`fc2_latent_proj` 在 `combine_postprocess()` 之后执行 |
-| 聚合后潜空间归一化 | `moe_use_norm_before_up_proj` → `MoELayer.fc2_norm`；`KimiK3MoELayer.routed_expert_norm` | Core 侧依赖 `moe_latent_size` 构造 $\ell$ 维 `TENorm` 置于 `combine_postprocess` 与 `fc2_latent_proj` 之间；`megatron/bridge/models/kimi/kimi_k3/modeling/layers.py` 中 `KimiK3MoELayer` 采用同位置 `KimiRMSNorm` |
-| 硬裁剪 SwiGLU | `TransformerConfig.activation_func_clamp_value` → `clamped_swiglu`（`fused_bias_swiglu.py`） | FP32 下执行 `gate.clamp(max=c)` 与 `up.clamp(min=-c, max=c)`；校验有限正数、MoE 专用、`glu_linear_offset == 0.0` |
+| 潜空间维度 $\ell$ | `TransformerConfig.moe_latent_size` | 默认 `None`。设置后仅路由专家使用潜空间宽度，`mlp.py` 用 `use_latent_size = (moe_latent_size is not None) and is_expert` 保证共享专家留在 $d$ 维 |
+| 下/上共享投影 $\mathbf{W}_{\downarrow}, \mathbf{W}_{\uparrow}$ | `MoELayer.fc1_latent_proj` / `fc2_latent_proj`（`moe_layer.py`） | 采用 `parallel_mode="duplicated"` 的线性层。`fc1_latent_proj` 在 `route()` 后、`dispatch_preprocess()` 前执行，`fc2_latent_proj` 在 `combine_postprocess()` 后执行 |
+| 聚合后潜空间归一化 | `moe_use_norm_before_up_proj` → `MoELayer.fc2_norm` 与 `KimiK3MoELayer.routed_expert_norm` | Core 依赖 `moe_latent_size` 在 `combine_postprocess` 与 `fc2_latent_proj` 之间构造 $\ell$ 维 `TENorm`。`megatron/bridge/models/kimi/kimi_k3/modeling/layers.py` 中 `KimiK3MoELayer` 在同位置放置 `KimiRMSNorm` |
+| 硬裁剪 SwiGLU | `TransformerConfig.activation_func_clamp_value` → `clamped_swiglu`（`fused_bias_swiglu.py`） | 在 FP32 下执行 `gate.clamp(max=c)` 与 `up.clamp(min=-c, max=c)`。校验参数为有限正数、仅限 MoE 且 `glu_linear_offset == 0.0` |
 | Kimi K3 SiTU-GLU | `activation_func_tanh_clamp_scale` / `activation_func_tanh_clamp_scale_linear` → `situ_glu`（`activations.py`） | 原生实现 `s * tanh(x / s) * sigmoid(x)` 与解耦的 linear 软帽，对应 Kimi K3 的 $\beta_1, \beta_2$ 参数，与硬裁剪互斥 |
-| 路由偏置与 FLOPs 估算 | `moe_router_enable_expert_bias`、`moe_flops(...)`（`moe_layer.py`） | Bridge 中 Kimi K3 将 `moe_router_bias_update_rate=0.0`（保留外置/QB 更新接口与推理冻结偏置）；`moe_flops` 按潜空间路由宽度加 `4 * tokens * hidden_size * moe_latent_size` 核算 |
-| 共享专家通信重叠边界 | `MoELayer.preprocess`（`moe_layer.py`） | 训练期开启 `moe_latent_size` 时暂不支持 `moe_shared_expert_overlap`（抛出 `AssertionError`）；推理期仅在 NVLS dispatcher 下通过侧流提前在全维 `hidden_states` 上启动共享专家 |
+| 路由偏置与 FLOPs 估算 | `moe_router_enable_expert_bias`、`moe_flops(...)`（`moe_layer.py`） | Bridge 中 Kimi K3 将 `moe_router_bias_update_rate=0.0`，保留外置或 QB 更新接口及推理冻结偏置。`moe_flops` 按潜空间路由宽度加 `4 * tokens * hidden_size * moe_latent_size` 核算 |
+| 共享专家通信重叠边界 | `MoELayer.preprocess`（`moe_layer.py`） | 训练期开启 `moe_latent_size` 时暂不支持 `moe_shared_expert_overlap`（抛出 `AssertionError`）。推理期仅在 NVLS dispatcher 下通过侧流提前在全维 `hidden_states` 上启动共享专家 |
 
-在任意框架中接入 Latent MoE 训练前，可按以下 4 步做初始化与运行期自检：
+在任意框架中启动 Latent MoE 训练前，可按以下 4 步完成初始化与早期训练自检：
 
-1. **核查路由专家权重形状**：确认每个路由专家的 `fc1` 形状为 `(2m, l)`、`fc2` 形状为 `(l, m)`，而非 `(2m, d)` 与 `(d, m)`。
-2. **核查投影与归一化模块存在性**：确认层内挂载了 `down_proj`（$d \to \ell$）、`up_proj`（$\ell \to d$），以及维度为 $\ell$ 的聚合后 `RMSNorm`。
-3. **核查 Router 与共享专家维度**：确认 `router.in_features == d` 且共享专家的输入输出宽度仍为 $d$，确保路由打分与残差通用分支未被误压缩。
-4. **监控激活极值、聚合 RMS 与路由负载**：在前几个训练 step 采集激活极值（硬裁剪验证 $\max(\tilde{\mathbf{g}}) \le c, \max(|\tilde{\mathbf{u}}|) \le c$；SiTU-GLU 验证 $|\mathbf{o}| \le \beta_1 \beta_2$）、确认 `combine_norm` 输出 RMS 稳定在 $1.0$ 附近，并检查 QB 更新后的 `max_load / mean_load` 峰值比。
+1. 核查路由专家权重形状，确认每个路由专家的 `fc1` 为 `(2m, l)`、`fc2` 为 `(l, m)`，而非 `(2m, d)` 和 `(d, m)`。
+2. 核查投影与归一化模块，确认层内挂载了 `down_proj`（$d \to \ell$）、`up_proj`（$\ell \to d$）以及维度为 $\ell$ 的聚合后 `RMSNorm`。
+3. 核查路由器与共享专家维度，确认 `router.in_features == d` 且共享专家输入输出宽度保持为 $d$，避免这两条支路被误压缩。
+4. 在前几个训练 step 监控激活极值、聚合 RMS 与路由负载。硬裁剪检查 $\max(\tilde{\mathbf{g}}) \le c$ 和 $\max(|\tilde{\mathbf{u}}|) \le c$，SiTU-GLU 检查 $|\mathbf{o}| \le \beta_1 \beta_2$，同时确认 `combine_norm` 输出 RMS 稳定在 $1.0$ 附近并跟踪 QB 更新后的 `max_load / mean_load` 峰值比。
 
 ## 5. 最小可验证 PyTorch 参考实现与单测
 
-下面的独立参考实现封装了 `clamped_swiglu`、`situ_glu`、`quantile_balancing_step`（同时支持精确分位数与分布式可加直方图分位数估计）、`StandardMoELayer` 与 `LatentMoELayer`，便于在单机上直接验证维度流向、参数与通信比例以及三项稳定性机制：
+下面的独立参考实现包含 `clamped_swiglu`、`situ_glu`、`quantile_balancing_step`、`StandardMoELayer` 与 `LatentMoELayer`。其中 `quantile_balancing_step` 同时支持精确分位数与分布式可加直方图分位数估计。读者可以在单机上直接运行该脚本，验证维度流向、参数通信比例与三项稳定性机制：
 
 ```python title="latent_moe_reference.py"
 import math
@@ -600,7 +629,7 @@ class LatentMoELayer(nn.Module):
         return y.reshape(orig_shape), dispatch_elems
 ```
 
-配套单元测试验证了输入输出形状、参数量公式、三类缩放模式下的 `All-to-All` 传输元素比例、硬裁剪与 `SiTU-GLU` 的上界及饱和区导数差异（硬裁剪饱和区斜率为 $0$，而 `SiTU-GLU` 保持严格正斜率）、聚合后 `RMSNorm` 尺度，以及 Quantile Balancing 在强偏置路由（含多个零负载专家）下 1 步恢复全部专家负载、2 步将峰值失衡比压至 $1.2\times$ 以内的收敛特性（并核对直方图分位数与精确分位数的一致性）：
+配套单元测试覆盖以下验证项。它校验输入输出形状、参数量公式以及三类缩放模式下的 `All-to-All` 传输元素比例。它对比了硬裁剪与 `SiTU-GLU` 的输出上界及饱和区导数，验证硬裁剪饱和区斜率为 $0$ 而 `SiTU-GLU` 保持严格正斜率。测试还核对聚合后 `RMSNorm` 尺度，并检验 Quantile Balancing 在强偏置且含零负载专家场景下的收敛表现。它验证 QB 能在 1 步内恢复全部专家负载、2 步将峰值失衡比压至 $1.2\times$ 以内，同时确认直方图分位数与精确分位数一致：
 
 ```python title="test_latent_moe.py"
 import pytest
