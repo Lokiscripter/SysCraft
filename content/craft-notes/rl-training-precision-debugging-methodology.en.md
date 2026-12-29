@@ -1,50 +1,52 @@
 ---
 title: "Precision Debugging Methodology and Layered Isolation Workflow for Large-Scale RL Training"
-subtitle: "From macro metric correlation, four-layer baseline alignment, and rollout stubbing to resharding checksums and single-step first-divergence operator localization"
+subtitle: "Macro metric correlation, four-layer baseline alignment, rollout stubbing, resharding checksums, and single-step operator-level divergence localization"
 keywords: ["verl", "Precision Alignment", "Train-Infer Consistency", "TorchTitan", "Debugging"]
-summary: "LLM reinforcement learning couples inference sampling, weight synchronization, reward scoring, and policy gradient updates in one loop, making final loss curves insufficient to pinpoint numerical bugs. Grounded in upstream verl, PyTorch, vLLM, and TorchTitan implementations, this note lays out a layered isolation workflow—always-on low-cost signals, stubbing bisection, and single-step operator-level diffing—along with reusable script templates."
-sourceUpdated: "2026-12-19"
+summary: "LLM reinforcement learning couples inference sampling, weight synchronization, reward scoring, and policy updates in one loop, so final loss curves alone cannot locate numerical bugs. Based on upstream verl, PyTorch, vLLM, and TorchTitan implementations, this article presents a layered isolation workflow covering continuous low-cost metrics, rollout stubbing, and single-step operator diffing, along with reusable script templates."
+sourceUpdated: "2026-12-29"
 ---
 
-When accuracy degrades or training diverges in LLM reinforcement learning (RL) post-training, root-cause analysis is substantially harder than in pre-training. Pre-training dataflow is a closed single-engine loop over fixed input batches. A single large-scale RL iteration, by contrast, spans five coupled stages: inference sampling (Rollout), cross-engine weight resharding, external rule or sandbox scoring, reference and policy model forward recomputation, and distributed backward updates. Even a tiny numerical discrepancy in any stage gets amplified through autoregressive sampling and iterative policy updates.
+When accuracy drops or training diverges in LLM reinforcement learning (RL), root-cause analysis is harder than in pre-training. Pre-training runs a closed single-engine loop over fixed input batches. One RL iteration spans five coupled stages instead. Those stages are inference rollout, cross-engine weight resharding, external rule or sandbox scoring, reference and policy forward passes, and distributed backward updates. Even a tiny numerical error in one stage amplifies through autoregressive sampling and repeated policy updates.
 
-Dumping full tensors across all layers immediately tanks cluster throughput and often buries the real fault domain in noise. A far more efficient workflow narrows the search like a funnel: use always-on low-overhead metrics to find the first divergence step, lock down configuration baselines and randomness for a minimal reproducible case, stub out rollout trajectories to bisect the fault in half (inference & resharding vs. training forward/backward), and attach lightweight hooks strictly on the target step to locate the first diverging operator along the compute graph.
+Dumping full tensors across every layer slows cluster throughput and hides the true fault domain in log noise. A faster workflow narrows the fault step by step like a funnel. First, continuous low-cost metrics find the earliest divergence step. Second, four-layer baseline alignment and seed pinning build a compact reproducer. Third, rollout stubbing removes sampling variance and splits the fault into inference/resharding versus training. Finally, lightweight hooks run only on the target step to find the first diverging operator.
 
-All framework flags and source mechanisms below are verified against public upstream mainlines: `verl-project/verl` (commit `f46cf8c2`), `pytorch/torchtitan` (commit `429b33b9`), and `vllm-project/vllm` (commit `0de17f47`).
+All framework flags and source details below are verified against public mainlines: `verl-project/verl` (commit `f46cf8c2`), `pytorch/torchtitan` (commit `429b33b9`), and `vllm-project/vllm` (commit `0de17f47`).
 
 ## 1. Why RL Precision Debugging Is Harder Than Pre-Training: Reading Macro Metrics First
 
-Precision attribution in RL is difficult because three effects compound each other:
+Precision attribution in RL is difficult because three effects compound each other.
 
-1. **Cross-engine boundary coupling**: Inference engines (vLLM / SGLang) and training engines (FSDP2 / Megatron-LM) maintain separate sharding layouts, kernels, and KV cache schedulers. Even with identical initial weights, log-probabilities naturally exhibit small discrepancies across engines.
-2. **Sampling amplifies tiny errors**: Autoregressive decoding is sensitive to logit ordering. A $10^{-3}$-scale perturbation that flips an argmax or Top-$p$ cutoff sends the next hundreds of tokens down a completely different trajectory, quickly decoupling reward curves between two runs.
-3. **Cross-rank averaging hides local faults**: Distributed logs typically report scalar loss averaged across DP ranks, diluting a single rank's anomalous activations or NaN precursors until global divergence makes the root cause hard to trace.
+First is cross-engine coupling. Inference engines (vLLM / SGLang) and training engines (FSDP2 / Megatron-LM) maintain separate sharding layouts, kernels, and KV cache schedulers. Even with identical starting weights, their log-probabilities show small numerical differences.
 
-Before collecting traces, align on the exact definitions and healthy behavior of core monitoring signals (verified against `verl/trainer/ppo/rollout_corr_helper.py` and `core_algos.py` in upstream `verl`):
+Second is error amplification during sampling. Autoregressive decoding depends heavily on logit order. A $10^{-3}$ perturbation that flips one argmax or top-p cutoff sends hundreds of subsequent tokens down a different path, separating the reward curves of two runs.
+
+Third is rank-level masking by cross-DP averages. Distributed logs typically print scalar loss averaged over all DP ranks. That average dilutes a single rank's anomalous activation or NaN precursor until global training diverges.
+
+Before capturing traces, align on the definitions and healthy patterns of the core monitoring signals (verified against `verl/trainer/ppo/rollout_corr_helper.py` and `core_algos.py` in upstream `verl`):
 
 | Metric | Definition & Upstream Formula | Healthy Convergence Pattern |
 | :--- | :--- | :--- |
-| `reward` / `acc` | Reward function or validation ground-truth accuracy | Trends upward with oscillation; strong positive correlation between both |
-| `entropy` | Policy entropy $H(\pi_\theta) = -\sum_v \pi_\theta(v)\log\pi_\theta(v)$ | Declines smoothly and remains positive without collapsing to zero |
-| `response_length` | Mean and distribution of valid generated response tokens | Scales naturally with task difficulty without mass truncation or degenerate stubs |
+| `reward` / `acc` | Reward function or validation ground-truth accuracy | Trends upward with oscillation and strong positive correlation between both |
+| `entropy` | Policy entropy $H(\pi_\theta) = -\sum_v \pi_\theta(v)\log\pi_\theta(v)$ | Declines smoothly and stays positive without dropping to zero |
+| `response_length` | Mean and distribution of valid generated response tokens | Scales with task difficulty without mass truncation or tiny fragments |
 | `log_ppl_diff` | $\bar{\ell}_{\mathrm{rollout}} - \bar{\ell}_{\mathrm{train}} = \log(\mathrm{PPL}_{\mathrm{train}} / \mathrm{PPL}_{\mathrm{rollout}})$ (see note below) | Stays close to $0$ with small variance and no persistent one-sided drift |
 | `ppl_ratio` | $\mathrm{mean}\!\left(\exp(\mathrm{log\_ppl\_diff})\right)$, training-to-rollout perplexity ratio | Stays near $1.0$ without sustained upward drift or sharp spikes |
 | `actor/ppo_kl` | Approximate KL divergence between new and old policy (`k1` or `k3` estimator) | Stays in a small positive band with no sudden order-of-magnitude jumps |
-| `actor/pg_clipfrac` | Fraction of tokens clipped by the importance-sampling ratio ($1 \pm \varepsilon$) | Remains low and steady, indicating controlled per-step updates |
-| `grad_norm` | Pre-clipping global L2 gradient norm $\|\mathbf{g}\|_2$ | Stable order of magnitude; no frequent spikes, zeros, or abnormal growth with DP size |
-| `global_max_loss` | Maximum local loss across DP ranks (TorchTitan monitoring pattern) | Tracks close to `global_avg_loss` without single-rank outlier spikes |
+| `actor/pg_clipfrac` | Fraction of tokens clipped by the importance-sampling ratio ($1 \pm \varepsilon$) | Remains low and steady, showing controlled per-step updates |
+| `grad_norm` | Pre-clipping global L2 gradient norm $\|\mathbf{g}\|_2$ | Stable magnitude with no frequent spikes, zeros, or abnormal growth with DP size |
+| `global_max_loss` | Maximum local loss across DP ranks (TorchTitan monitoring metric) | Tracks close to `global_avg_loss` without single-rank outlier spikes |
 
 > [!NOTE] Sign convention of `log_ppl_diff` and non-zero step-0 `actor/ppo_kl`
-> Let the mean log-probability over valid response tokens be $\bar{\ell} = \frac{1}{|y|}\sum_t \log p(y_t \mid x, y_{<t})$, so $\log \mathrm{PPL} = -\bar{\ell}$. In upstream `verl`'s `compute_offpolicy_metrics`, `log_ppl_diff` is defined as `mean_log_prob_rollout - mean_log_prob_training`, which equals $\log \mathrm{PPL}_{\mathrm{train}} - \log \mathrm{PPL}_{\mathrm{rollout}}$. Thus `log_ppl_diff > 0` (`ppl_ratio > 1.0`) means **training perplexity is higher than rollout perplexity**—the trainer assigns lower confidence to sampled tokens than the inference engine did. Enabling these metrics requires setting `actor_rollout_ref.rollout.calculate_log_probs=True`.
+> Let mean log-probability over valid response tokens be $\bar{\ell} = \frac{1}{|y|}\sum_t \log p(y_t \mid x, y_{<t})$, so $\log \mathrm{PPL} = -\bar{\ell}$. In `verl`'s `compute_offpolicy_metrics`, `log_ppl_diff` equals `mean_log_prob_rollout - mean_log_prob_training`, or $\log \mathrm{PPL}_{\mathrm{train}} - \log \mathrm{PPL}_{\mathrm{rollout}}$. Thus `log_ppl_diff > 0` (`ppl_ratio > 1.0`) means **training perplexity is higher than rollout perplexity**: the trainer assigns lower confidence to sampled tokens than the inference engine did. Set `actor_rollout_ref.rollout.calculate_log_probs=True` to enable these metrics.
 >
-> Separately, under pure on-policy theory, the first mini-batch of step 0 has identical old and new policies, so `ppo_kl` is $0$. When `ppo_mini_batch_size < train_batch_size`, however, a single global step performs multiple sequential updates; later mini-batches diverge from `old_log_probs`, so a small non-zero `actor/ppo_kl` in step-0 summary logs is expected.
+> Under pure on-policy theory, the first mini-batch at step 0 has identical old and new policies, so `ppo_kl` is $0$. When `ppo_mini_batch_size < train_batch_size`, however, one global step runs multiple sequential updates. Later mini-batches diverge from `old_log_probs`, so a small non-zero `actor/ppo_kl` in step-0 summary logs is expected.
 
-Single metrics rarely localize a bug on their own; use metric combinations to narrow down the fault domain immediately:
+One metric rarely isolates a bug alone. Use metric combinations to identify the suspect fault domain immediately:
 
 | Anomalous Metric Combination | Primary Suspect Fault Domain | First Verification Action |
 | :--- | :--- | :--- |
 | Garbled output, repetitive nonsense, or max-length runaway from step 0 | Weight resharding or weight-loading mapping bug | Compare step-0 outputs between `load_format=dummy` and `load_format=safetensors` |
-| `entropy` collapses to zero while `grad_norm` spikes and `log_ppl_diff` diverges sharply | Train-inference numerical mismatch (kernel error, temperature mismatch, MoE routing flips) | Enable `calculate_log_probs=True`; check `log_ppl_diff`, `k3_kl`, and first-token logits cosine similarity |
+| `entropy` drops to zero while `grad_norm` spikes and `log_ppl_diff` diverges sharply | Train-inference numerical mismatch (kernel error, temperature mismatch, MoE routing flips) | Enable `calculate_log_probs=True` and check `log_ppl_diff`, `k3_kl`, and first-token logits cosine similarity |
 | `pg_loss` looks healthy or drops, while `reward` / `acc` stays flat | Reward scorer bug, shifted `response_mask`, or advantage normalization error | Unit-test the scorer on fixed `(prompt, response)` pairs and inspect `response_mask` around PAD boundaries |
 | `grad_norm` spikes, hits `NaN/Inf`, or differs by an order of magnitude from baseline | Training forward/backward kernels, mixed-precision overflow, or missing DP gradient sync | Stub a fixed rollout batch and compare `old_log_probs`, `pg_loss`, and backward gradients stage by stage |
 | `response_length` shoots to the cap or collapses to tiny fragments | Misconfigured overlong penalty, `eos_token_id` mismatch, or bad sampling params | Inspect tokenizer special tokens, `max_response_length`, and `overlong_buffer` settings |
@@ -52,81 +54,98 @@ Single metrics rarely localize a bug on their own; use metric combinations to na
 
 ## 2. Lock Down Variables First: Four-Layer Baseline Alignment and Determinism
 
-Before paying the cost of tensor capture, lock down all moving variables. In A/B comparisons (old vs. new release, different parallel topologies, or cross-framework migrations), any hidden baseline difference turns layer-by-layer diffing into noise.
+Before capturing tensors, lock down all environment and configuration variables. In A/B comparisons (such as old vs. new releases, different parallel topologies, or framework migrations), any hidden baseline delta turns layer-by-layer diffing into noise.
 
-### 2.1 Four-Layer Baseline Alignment Checklist (Ordered by Diagnostic Cost)
+### 2.1 Four-Layer Baseline Alignment Checklist (Ordered by Cost)
 
-Walk through these four layers in order; the first two catch most trivial config mismatches within ten minutes:
+Check these four layers in order. The first two catch most configuration mismatches within ten minutes:
 
 | Layer | Items to Verify | Common Hidden Divergence Sources |
 | :--- | :--- | :--- |
 | **Layer 1: Code & Runtime** | Train/infer repo commit SHAs, PyTorch / CUDA / cuDNN / FlashAttention / vLLM / SGLang versions, key environment variables | Version-dependent default attention backends, FP8 scaling recipes, or fused kernel toggles |
-| **Layer 2: Initial Weights & Tokenizer** | Initial checkpoint SHA-256 checksums, `config.json`, `tokenizer_config.json`, `chat_template`, `eos_token_id` / `pad_token_id` | Weight conversion scripts dropping biases/LayerNorms; extra or missing newlines in chat templates shifting first-token logits |
-| **Layer 3: Data Order & Preprocessing** | Parquet input checksums, `data.shuffle=False`, `trainer.balance_batch`, `data.max_prompt_length`, `data.filter_overlong_prompts`, `data.truncation` | `balance_batch=True` reorders samples across DP ranks by token length; mismatched truncation side (`left` vs. `right`) alters prompts |
-| **Layer 4: Algorithm, Parallelism & Optimizer** | Batch hierarchy, parallel topology, optimizer and algorithm flags (details below) | Dynamic filtering (e.g., DAPO `filter_groups`) triggers extra resampling rounds on all-correct/all-wrong groups, desynchronizing steps |
+| **Layer 2: Initial Weights & Tokenizer** | Initial checkpoint SHA-256 checksums, `config.json`, `tokenizer_config.json`, `chat_template`, `eos_token_id` / `pad_token_id` | Weight conversion scripts dropping biases or LayerNorms, or extra/missing newlines in chat templates shifting first-token logits |
+| **Layer 3: Data Order & Preprocessing** | Parquet input checksums, `data.shuffle=False`, `trainer.balance_batch`, `data.max_prompt_length`, `data.filter_overlong_prompts`, `data.truncation` | `balance_batch=True` reorders samples across DP ranks by token length, and mismatched truncation side (`left` vs. `right`) alters prompts |
+| **Layer 4: Algorithm, Parallelism & Optimizer** | Batch hierarchy, parallel topology, optimizer and algorithm flags (details below) | Dynamic filtering (such as DAPO `filter_groups`) triggers extra resampling rounds on all-correct or all-wrong groups, desynchronizing steps |
 
-Within `verl`'s `ppo_trainer.yaml`, three parameter groups are the most frequently overlooked in A/B alignment:
+In `verl`'s `ppo_trainer.yaml`, three parameter groups are most often missed during A/B alignment.
 
-- **Batch and microbatch definitions**: `data.train_batch_size`, `data.gen_batch_size`, `actor_rollout_ref.rollout.n`, `actor_rollout_ref.actor.ppo_mini_batch_size`, plus fixed microbatching (`ppo_micro_batch_size_per_gpu`) vs. dynamic token packing (`use_dynamic_bsz` / `ppo_max_token_len_per_gpu`). Mixing fixed sample counts on one side with dynamic token packing on the other changes sequence packing lengths and gradient accumulation counts, shifting both attention and reduction order.
-- **Parallel topology**: Inference `tensor_model_parallel_size`, `data_parallel_size`, `pipeline_model_parallel_size`, and training `fsdp_config.fsdp_size` or Megatron `TP/PP/CP/EP`. Changing sharding alters reduction trees, so expect small floating-point rounding deltas across topologies.
-- **Algorithm and regularization switches**: `algorithm.adv_estimator`, `actor_rollout_ref.actor.kl_loss_type`, `kl_loss_coef`, `entropy_coeff`, `grad_clip`, `optim.lr`, and `algorithm.filter_groups.enable`. Always set `algorithm.filter_groups.enable=False` during precision alignment so dynamic resampling cannot shift sample alignment.
+First are batch and microbatch settings: `data.train_batch_size`, `data.gen_batch_size`, `actor_rollout_ref.rollout.n`, `actor_rollout_ref.actor.ppo_mini_batch_size`, fixed microbatching (`ppo_micro_batch_size_per_gpu`), and dynamic token packing (`use_dynamic_bsz` / `ppo_max_token_len_per_gpu`). Mixing fixed sample counts on one run with dynamic packing on another changes sequence lengths and accumulation counts, shifting attention and reduction order.
 
-### 2.2 Locking Randomness Across `verl` + PyTorch + vLLM/SGLang
+Second is parallel topology: inference `tensor_model_parallel_size`, `data_parallel_size`, and `pipeline_model_parallel_size`, plus training `fsdp_config.fsdp_size` or Megatron `TP/PP/CP/EP`. Changing sharding alters collective reduction trees, so expect minor floating-point rounding deltas across topologies.
 
-After aligning baselines, pin all randomness sources on both training and inference sides so failures reproduce at a fixed step:
+Third are algorithm and regularization flags: `algorithm.adv_estimator`, `actor_rollout_ref.actor.kl_loss_type`, `kl_loss_coef`, `entropy_coeff`, `grad_clip`, `optim.lr`, and `algorithm.filter_groups.enable`. Always set `algorithm.filter_groups.enable=False` during alignment so dynamic resampling cannot shift sample order.
 
-1. **Seed inside every Ray Worker process**: `verl` schedules distributed workers on Ray, which snapshots environment variables at cluster start; calling `torch.manual_seed` on the driver does not propagate into Actor or Rollout workers. Seed `random`, `numpy`, `torch`, and CUDA RNGs directly inside worker initialization (e.g., FSDP/Megatron worker init) or inject variables through Ray `runtime_env`.
-2. **Enable PyTorch deterministic algorithms**: During debugging, enable `torch.use_deterministic_algorithms(True)`, export `CUBLAS_WORKSPACE_CONFIG=:4096:8` (to force deterministic cuBLAS GEMM workspaces), set `torch.backends.cudnn.benchmark = False` and `cudnn.deterministic = True`, and enable `deterministic=True` on FlashAttention (replacing atomicAdd backward reductions with deterministic chunked reductions).
-3. **Lock down inference sampling and scheduler jitter**:
-   - Explicitly fix `actor_rollout_ref.rollout.seed` in `verl` (upstream default `42`) and verify matching `temperature`, `top_p`, and `top_k`. For strict single-step numerical checks, temporarily switch to greedy decoding (`temperature=0.0`) to remove multinomial sampling noise altogether.
-   - Multi-process scheduling in inference engines amplifies dynamic batching order differences. When aligning vLLM V1, set `VLLM_ENABLE_V1_MULTIPROCESSING=0` for single-process scheduling, set `actor_rollout_ref.rollout.enforce_eager=True` to disable CUDA Graph capture and bucket padding, and disable `enable_prefix_caching=False` and `enable_chunked_prefill=False` to isolate scheduler effects one by one.
-   - Where the inference kernel stack supports batch-invariant kernels, set `VLLM_BATCH_INVARIANT=1` in vLLM to further suppress variation from dynamic batch composition.
+### 2.2 Locking Randomness Across `verl`, PyTorch, and vLLM/SGLang
+
+After aligning baselines, pin all randomness sources on both training and inference sides so failures reproduce on a fixed step.
+
+#### Seed Inside Every Ray Worker Process
+
+`verl` schedules distributed workers on Ray, which freezes environment variables into a read-only snapshot at cluster startup. Calling `torch.manual_seed` on the driver does not propagate into Actor or Rollout workers. Seed `random`, `numpy`, `torch`, and CUDA RNGs inside each worker's initialization path (such as FSDP or Megatron worker init) or inject variables through Ray `runtime_env`.
+
+#### Enable PyTorch Deterministic Algorithms
+
+During debugging, enable `torch.use_deterministic_algorithms(True)` and export `CUBLAS_WORKSPACE_CONFIG=:4096:8` to enforce deterministic cuBLAS GEMM workspaces. Set `torch.backends.cudnn.benchmark = False` and `cudnn.deterministic = True`. When using FlashAttention, set `deterministic=True` to switch backward `atomicAdd` reductions to deterministic chunked reductions.
+
+#### Lock Inference Sampling and Scheduler Order
+
+Set `actor_rollout_ref.rollout.seed` explicitly in `verl` (default `42`) and verify matching `temperature`, `top_p`, and `top_k`. For strict single-step checks, switch temporarily to greedy decoding (`temperature=0.0`) to eliminate multinomial sampling noise.
+
+Multi-process scheduling in inference engines amplifies dynamic batching order variance. On vLLM V1, set `VLLM_ENABLE_V1_MULTIPROCESSING=0` to revert to single-process scheduling. Set `actor_rollout_ref.rollout.enforce_eager=True` to disable CUDA Graph capture and bucket padding, and disable `enable_prefix_caching=False` and `enable_chunked_prefill=False` to isolate scheduler effects. Where supported by the kernel stack, set `VLLM_BATCH_INVARIANT=1` to further reduce dynamic batching deltas.
 
 ### 2.3 Physical Boundaries of Determinism: Valid Rounding vs. Real Bugs
 
-Even with every seed pinned and deterministic mode on, small numerical differences across engines or parallel topologies cannot be completely eliminated:
+Even with every seed pinned and deterministic flags enabled, two sources of small numerical differences remain across engines and parallel topologies.
 
-- **Floating-point non-associativity and reduction order**: IEEE 754 addition obeys $(a + b) + c \neq a + (b + c)$. BF16 carries only 7 mantissa bits (about $2^{-7} \approx 7.8 \times 10^{-3}$ relative precision), so changing summation order in TP All-Reduce, DP Reduce-Scatter, or MoE token permutation naturally creates $10^{-4}$ to $10^{-3}$ per-layer deltas.
-- **Lack of batch invariance**: Standard GEMM and Split-K FlashAttention kernels pick different tile shapes and reduction trees depending on batch size or total token length. Under continuous batching, co-scheduling the same prompt alongside different concurrent requests still introduces LSB jitter in output logits.
+First is floating-point non-associativity in parallel reductions. IEEE 754 addition satisfies $(a + b) + c \neq a + (b + c)$. BF16 has only 7 mantissa bits (roughly $2^{-7} \approx 7.8 \times 10^{-3}$ relative precision). Any change in summation order during TP All-Reduce, DP Reduce-Scatter, or MoE token permutation produces $10^{-4}$ to $10^{-3}$ per-layer deltas.
 
-The goal of locking randomness is therefore **reproducing the failure trend and first divergence step consistently**, not demanding bitwise identity everywhere. If an anomaly still appears at random steps after locking seeds, split the root cause in two steps:
+Second is the lack of batch invariance. Standard GEMM and Split-K FlashAttention kernels select different tile sizes and reduction trees based on batch size or total token length. Under continuous batching, pairing the same prompt with different concurrent requests still causes LSB jitter in output logits.
 
-1. Enable synchronous execution (`CUDA_LAUNCH_BLOCKING=1` or explicit `torch.cuda.synchronize()` at phase boundaries). If the anomaly disappears, look for async CUDA stream races, unsynchronized cross-stream tensor reuse overwriting live memory, or prematurely freed communication buffers.
-2. If non-reproducible divergence persists even under synchronous execution, adopt **single-step deterministic replay** modeled after `torchtitan/observability/sdc_replayer.py` in `pytorch/torchtitan`: snapshot Python/CPU/CUDA RNG states and model buffers before the optimizer step, run one forward/backward pass to record loss and gradient signatures, restore the snapshot, and repeat 1–2 times. Distinct gradient signatures for identical inputs on the exact same GPU isolate remaining non-deterministic kernels or hardware Silent Data Corruption (SDC).
+The goal of pinning randomness is therefore **reproducing the failure trend and first divergence step consistently**, not enforcing bitwise identity everywhere. If an anomaly still occurs on random steps after pinning seeds, isolate it in two steps:
+
+1. Enable synchronous execution (`CUDA_LAUNCH_BLOCKING=1` or explicit `torch.cuda.synchronize()` at phase boundaries). If the anomaly disappears, investigate async CUDA stream races, unsynchronized cross-stream tensor reuse, or prematurely freed communication buffers.
+2. If non-reproducible divergence persists under synchronous execution, run **single-step deterministic replay** modeled after `torchtitan/observability/sdc_replayer.py` in `pytorch/torchtitan`. Snapshot Python, CPU, and CUDA RNG states plus model buffers before the optimizer step. Run one forward/backward pass to record loss and gradient signatures, restore the snapshot, and repeat 1–2 times. Different gradient signatures for identical inputs on the same GPU isolate remaining non-deterministic kernels or hardware Silent Data Corruption (SDC).
 
 ## 3. Layered Isolation Workflow: Isolate the Domain First, Then Bisect Operators
 
-Putting monitoring, variable lockdown, isolation, and targeted capture together produces a four-layer debugging funnel built on one rule: **keep cheap signals always on, and turn on heavy instrumentation only on demand**.
+Combining monitoring, variable lockdown, rollout isolation, and targeted capture forms a four-layer debugging funnel. It follows one rule: **keep low-cost signals running continuously, and enable heavy capture only on demand**.
 
 ![Four-layer debugging funnel and decision branches for RL training precision issues](./assets/rl-precision-debugging-funnel.svg)
 
-This layered structure draws on `pytorch/torchtitan`'s decoupled diagnostics (`observability/metrics.py` for low-cost `global_avg_loss` / `global_max_loss` / `grad_norm`, `scripts/loss_compare.py` for step-level trajectory comparison, and `activation_tracer.py` using `torch.utils._debug_mode.DebugMode` for on-demand single-step operator stats), adding **Rollout Stubbing** at Layer 3 specifically for RL's coupled inference-training loop.
+This workflow adapts `pytorch/torchtitan`'s decoupled diagnostics. `observability/metrics.py` tracks low-cost `global_avg_loss`, `global_max_loss`, and `grad_norm`. `scripts/loss_compare.py` compares step-level trajectories, and `activation_tracer.py` uses `torch.utils._debug_mode.DebugMode` for single-step operator stats. Layer 3 inserts **Rollout Stubbing** to separate RL's coupled inference and training stages.
 
-Mapping this onto a single RL step, placing five lightweight numerical checkpoints (CP-1 through CP-5) classifies almost every precision failure cleanly:
+Along a single RL step, five lightweight numerical checkpoints (CP-1 through CP-5) classify nearly every precision failure:
 
 ![Five numerical checkpoints along a single RL step dataflow for isolating fault domains](./assets/rl-rollout-training-isolation-checkpoints.svg)
 
-Below are the four execution steps in order.
+Follow the four steps below in order.
 
 ### Step 1: Shrink Reproduction Cost and Pin the First Divergence Step
 
-Running layer-by-layer diffs on a 32B/235B model across hundreds of GPUs burns hours per iteration. Compress reproduction cost along two axes before deep capture:
+Running layer-by-layer diffs on a 32B or 235B model across hundreds of GPUs takes hours per trial. Reduce reproduction cost along two axes before deep capture.
 
-1. **Scale down the config**: Shrink `train_batch_size`, `gen_batch_size`, `rollout.n`, `max_prompt_length`, `max_response_length`, and GPU count until single steps run in seconds and the failure reproduces within 10 minutes. Watch one caveat: **shrinking training DP raises per-GPU memory usage**—under Megatron's distributed optimizer or FSDP sharding, fewer DP ranks reduce parameter and optimizer sharding and can trigger OOM. Shrink training DP only when memory headroom allows; otherwise reduce layer count (e.g., a 4–8 layer debug model) or drop to a smaller model from the same architecture family (e.g., 7B/30B instead of 72B/235B).
-2. **Pin the first divergence step $t^*$**: Use a step-level comparison script (similar to `torchtitan/scripts/loss_compare.py`) to compare `reward`, `pg_loss`, `grad_norm`, and `log_ppl_diff` between Reference and Target runs, rejecting missing steps and non-finite values to identify the **earliest global step $t^*$ exceeding tolerance**. All subsequent heavy capture targets step $t^*$ (and $t^*-1$ if needed)—never hook from step 0 onward.
+#### Scale Down the Configuration
+
+Shrink `train_batch_size`, `gen_batch_size`, `rollout.n`, `max_prompt_length`, `max_response_length`, and GPU count until single steps run in seconds and the failure reproduces within 10 minutes. Watch one boundary: **shrinking training DP raises per-GPU memory usage**. Under Megatron's distributed optimizer or FSDP sharding, fewer DP ranks reduce parameter and optimizer sharding and can trigger OOM. Shrink training DP only when memory headroom allows. Otherwise use a 4–8 layer debug model, or switch to a smaller model in the same family (7B/30B instead of 72B/235B).
+
+#### Pin the First Divergence Step $t^*$
+
+Run a step-level comparison script (similar to `torchtitan/scripts/loss_compare.py`) over Reference and Target logs for `reward`, `pg_loss`, `grad_norm`, and `log_ppl_diff`. Reject missing steps and non-finite values to identify the **earliest global step $t^*$ exceeding tolerance**. Target all subsequent heavy capture strictly to step $t^*$ (and $t^*-1$ if needed) instead of hooking from step 0.
 
 ### Step 2: Decouple Rollout and Training via Trajectory Replay Stubbing
 
-Once you have a compact reproducer, perform the single highest-leverage bisection: **Rollout Stubbing (Trajectory Caching & Replay)**. Persist one full batch of rollout outputs (`prompt_ids`, `response_ids`, `rollout_log_probs`, and metadata) from the reference run to disk, then feed that exact cached trajectory into both Reference and Target training stages.
+Once a compact reproducer exists, run **Rollout Stubbing (Trajectory Caching & Replay)**. Save one full batch of reference rollout outputs (`prompt_ids`, `response_ids`, `rollout_log_probs`, and metadata) to disk. Feed that exact cached trajectory into both Reference and Target training stages.
 
-This removes sampling randomness completely and bisects the system in half:
+This removes sampling randomness and splits the fault domain in half:
 
-- If training `reward`, `old_log_probs`, `pg_loss`, or `grad_norm` diverges on the identical cached trajectory (e.g., relative error $> 1\%$), the bug lives in **training or reward scoring**—you can ignore the inference engine completely.
-- If training aligns cleanly on the cached trajectory, the bug lives in **inference, weight resharding, or train-inference mismatch**.
+- If training `reward`, `old_log_probs`, `pg_loss`, or `grad_norm` diverges on the cached trajectory (for example, error $> 1\%$), the bug sits in **training or reward scoring**. Skip the inference engine.
+- If training aligns on the cached trajectory, the bug sits in **inference, weight resharding, or train-inference mismatch**.
 
-In upstream `verl`, rollout stubbing has evolved through two config paths depending on repo version:
+Upstream `verl` supports two rollout-stubbing config paths depending on repo version.
 
-- **Latest V1 architecture (`SkipManager`, verified at `verl@f46cf8c2`)**: In TransferQueue-based V1 trainers (`sync`, `colocate_async`, `separate_async`), `verl/trainer/utils/skip/rollout_skip.py` (`RolloutTqSkip`) caches and replays `tq_batch.pt` at the `StreamingDataloader.sample` boundary:
+#### V1 Architecture: `SkipManager` (Verified at `verl@f46cf8c2`)
+
+In TransferQueue-based V1 trainers (`sync`, `colocate_async`, `separate_async`), `RolloutTqSkip` in `verl/trainer/utils/skip/rollout_skip.py` caches and replays `tq_batch.pt` at the `StreamingDataloader.sample` boundary:
 
 ```bash title="verl V1 SkipManager trajectory caching and replay flags"
 # First run (cache miss): execute rollout normally and persist trajectories for steps 1-3
@@ -137,71 +156,76 @@ skip.rollout_tq.dump_dir="/shared/verl_rollout_dump" \
 skip.rollout_tq.action=cache
 ```
 
-  To replay one step repeatedly for stress testing or single-step debugging, switch `skip.rollout_tq.action` to `repeat`. Cache subdirectories are automatically isolated by `{exp_name}_{project_name}/GBS{gbs}_N{n}_in{prompt_len}_out{response_len}` to prevent cross-reading between experiments.
+To replay one step repeatedly for stress testing or single-step debugging, set `skip.rollout_tq.action=repeat`. Cache subdirectories isolate automatically by `{exp_name}_{project_name}/GBS{gbs}_N{n}_in{prompt_len}_out{response_len}` to prevent cross-reads between runs.
 
-- **Legacy V0 architecture (PR #2602 `RolloutSkip`)**: Older `RayPPOTrainer` / `RayDAPOTrainer` runs use `actor_rollout_ref.rollout.skip_rollout=True` and `actor_rollout_ref.rollout.skip_dump_dir="/shared/verl_rollout_dump"`.
+#### V0 Architecture: PR `#2602` `RolloutSkip`
+
+Older `RayPPOTrainer` and `RayDAPOTrainer` runs use `actor_rollout_ref.rollout.skip_rollout=True` and `actor_rollout_ref.rollout.skip_dump_dir="/shared/verl_rollout_dump"`.
 
 > [!WARNING] `dump_dir` must be an absolute path on shared storage
-> Ray workers default to ephemeral working directories under `/tmp/ray/session_<id>/...`. Passing a relative path like `./rollout_dump` causes different nodes or runs to read and write separate temporary paths, guaranteeing cache misses. Always pass an absolute path on shared storage (NFS / Lustre) accessible from every node.
+> Ray workers default to ephemeral working directories under `/tmp/ray/session_<id>/...`. Passing a relative path such as `./rollout_dump` causes nodes or runs to read and write separate temporary paths, guaranteeing cache misses. Always pass an absolute path on shared storage (NFS or Lustre) accessible from every node.
 
 ### Step 3: Inference Precision Alignment and Resharding Weight Verification
 
-When the fault isolates to the inference side—or step 0 already outputs gibberish—proceed in three steps: weight sync → engine feature ablation → first-token logits.
+When the fault isolates to inference, or when step 0 already outputs gibberish, check weight sync, engine feature flags, and first-token logits in order.
 
 #### 3.1 Weight Resharding Triage Matrix (CP-1)
 
-In `verl`, vLLM/SGLang workers default to `actor_rollout_ref.rollout.load_format="dummy"` (initializing random placeholder weights) and overwrite them via weight resharding before step 0. Comparing `dummy` against `safetensors` cleanly separates resharding bugs from initial weight-loading bugs in two runs:
+In `verl`, vLLM and SGLang workers default to `actor_rollout_ref.rollout.load_format="dummy"` (random placeholder weights) and overwrite them via weight resharding before step 0. Comparing `dummy` against `safetensors` separates resharding bugs from initial weight-loading bugs in two runs:
 
 | Diagnostic Step | Run A | Run B | Step-0 Output / Forward Logits Comparison | Isolation Conclusion |
 | :--- | :--- | :--- | :--- | :--- |
 | **Initial triage: gibberish check** | `load_format=dummy` (with sync) | `load_format=safetensors` (direct load) | A garbled, B normal | **Likely resharding bug**: some live tensor buffers are unbound to sync targets or missed in post-sync processing |
 | **Initial triage: gibberish check** | `load_format=dummy` | `load_format=safetensors` | Both A and B garbled | **Base weights or model implementation bug**: check checkpoint files, tokenizer, or inference model port |
 | **Fine triage Step 1** | `load_format=safetensors` (with sync) | `load_format=dummy` (with sync) | Step-0 forward mismatches | **Incomplete resharding overwrite**: some parameters still hold initial `safetensors` or random `dummy` values |
-| **Fine triage Step 2** | `load_format=safetensors` (with sync) | `load_format=safetensors` (sync commented out) | Step-0 forward mismatches | **Training weight load/conversion bug**: audit HF → Megatron/FSDP mappings (e.g., QKV / Gate-Up concatenation order) |
+| **Fine triage Step 2** | `load_format=safetensors` (with sync) | `load_format=safetensors` (sync commented out) | Step-0 forward mismatches | **Training weight load/conversion bug**: audit HF → Megatron/FSDP mappings (such as QKV / Gate-Up concatenation order) |
 
-Even more directly, run a **CP-1 parameter checksum diff** right after weight sync completes: compare reconstructed logical weights from the trainer against live `model.named_parameters()` on the inference side by SHA-256, L2 norm, and `max_abs_diff`. Same-precision BF16 sync should yield `max_abs_diff == 0.0` strictly; any non-zero diff or missing parameter name immediately identifies the exact layer and sharding axis.
+For direct verification, run a **CP-1 parameter checksum diff** right after weight sync finishes. Compare reconstructed logical weights from the trainer against live `model.named_parameters()` on the inference side using SHA-256, L2 norm, and `max_abs_diff`. Same-precision BF16 sync must yield `max_abs_diff == 0.0`. Any non-zero diff or missing parameter name immediately identifies the exact layer and sharding axis.
 
 #### 3.2 Common Inference Numerical Divergence Sources and First-Token Logits Alignment (CP-2)
 
-Once synced weights match bit for bit, if inference still diverges from a reference (e.g., native HuggingFace `transformers` forward or a reference GPU baseline), ablate these inference optimizations one at a time:
+Suppose synced weights match bit for bit, yet inference still diverges from HuggingFace `transformers` or a reference GPU baseline. Disable these inference optimizations one at a time:
 
-1. **KV cache quantization and dtype**: Check whether FP8/INT8 KV cache quantization is enabled and confirm compute `dtype` matches training.
-2. **CUDA Graph and bucket padding**: Set `enforce_eager=True` to turn off CUDA Graphs, which pad small batches to fixed bucket sizes and can dispatch different GEMM kernels or reduction tilings.
-3. **Prefix Caching and Chunked Prefill**: Set `enable_prefix_caching=False` and `enable_chunked_prefill=False`. Chunked prefill changes online Softmax reduction order in attention, while prefix caching introduces cross-request KV reuse state.
-4. **Sampler `logprobs_mode` convention**: In vLLM V1's sampler, distinguish `raw_logprobs` (before temperature scaling, repetition penalties, and Top-$p$/Top-$k$ filtering) from `processed_logprobs` (after transforms), and confirm logits are cast to `float32` before sampling. Reporting pre-truncation log-probs while sampling from a truncated distribution creates systematic bias at CP-3.
+1. Check whether FP8 or INT8 KV cache quantization is enabled and confirm compute `dtype` matches training.
+2. Set `enforce_eager=True` to disable CUDA Graphs. Graph capture pads small batches to fixed bucket sizes and can dispatch different GEMM kernels or reduction tilings.
+3. Set `enable_prefix_caching=False` and `enable_chunked_prefill=False`. Chunked prefill changes online Softmax reduction order, and prefix caching introduces cross-request KV reuse state.
+4. Check vLLM V1's sampler `logprobs_mode`. Distinguish `raw_logprobs` (before temperature scaling, repetition penalties, and top-p/top-k filtering) from `processed_logprobs` (after transforms), and confirm logits are cast to `float32` before sampling. Reporting pre-truncation log-probs while sampling from a truncated distribution creates systematic bias at CP-3.
 
-With engine options locked down, run one short prompt and capture **full-vocabulary FP32 logits for the first generated token** at `lm_head` (CP-2), computing cosine similarity between target and reference engines:
+With engine options locked down, run one short prompt and capture **full-vocabulary FP32 logits for the first generated token** at `lm_head` (CP-2). Compute cosine similarity between target and reference engines:
 
 $$
 \cos(\mathbf{z}_{\mathrm{ref}}, \mathbf{z}_{\mathrm{tgt}}) = \frac{\langle \mathbf{z}_{\mathrm{ref}}, \mathbf{z}_{\mathrm{tgt}} \rangle}{\|\mathbf{z}_{\mathrm{ref}}\|_2 \, \|\mathbf{z}_{\mathrm{tgt}}\|_2}
 $$
 
-If first-token cosine similarity falls below `0.999` (or `max_abs_diff` is abnormally large), the issue sits in inference forward kernels—move straight to single-step layer hooks. If token 0 matches tightly while long generations diverge later, focus on Decode-phase PagedAttention / KV cache reads/writes or RoPE position offsets.
+If first-token cosine similarity drops below `0.999` or `max_abs_diff` is abnormally large, the issue sits in inference forward kernels, so proceed to single-step layer hooks. If token 0 matches closely while long generations diverge later, inspect Decode-phase PagedAttention, KV cache reads and writes, or RoPE position offsets.
 
 ### Step 4: Training-Side Precision Alignment and First-Divergence Operator Bisection
 
-If divergence occurs on a stubbed rollout batch during training, walk down the single-step dataflow in **five strict sub-stages** without skipping ahead:
+If divergence occurs on a stubbed rollout batch during training, verify the five single-step sub-stages in strict order.
 
-1. **Audit the Reward Scorer**: Run identical `(solution_str, ground_truth)` pairs through Reference and Target scorers. Math rule scorers commonly diverge on regex parsing or symbolic equivalence library versions; code sandboxes diverge on timeout thresholds, CPU contention, or interpreter versions; LLM-as-a-Judge diverges on serving endpoints or high sampling temperature. If two reward curves show a persistent offset (e.g., $> 0.05$) and disagree on fixed inputs, fix the scorer before touching model code.
-2. **Ablate training optimization flags**: Align or temporarily disable fused kernels (FlashAttention, Fused RMSNorm, MoE Permute Fusion), comm-compute overlap (`overlap_grad_reduce`, `moe_shared_expert_overlap`), and mixed-precision policies (`mixed_precision` / `mp_policy`).
-3. **Compare `old_log_probs` and `ref_log_probs` (CP-3)**: Check per-token log-probabilities from both Actor and Reference on the fixed sequence, inspecting both `log_ppl_diff` (rollout vs. train) and `max_abs_diff` between the two training runs. Divergence here isolates forward layers or vocab-parallel cross-entropy (`vocab_parallel_cross_entropy`).
-4. **Compare Advantage, `response_mask`, and `pg_loss` (CP-4)**: Verify prompts and left/right padding are strictly `0` in `response_mask` with exact next-token alignment (position $t$ predicting $t+1$); verify GRPO group mean/std normalization (epsilon guard $\epsilon$ and `unbiased=False`) and loss aggregation granularity (token-mean vs. sequence-mean). If relative `pg_loss` error exceeds $1\%$, run forward layer hooks.
-5. **Compare backward gradients, reductions, and optimizer updates (CP-5)**: If `pg_loss` aligns while `grad_norm` or next-step weights diverge, the fault sits in backward kernels, DP gradient synchronization (e.g., missing `finalize_model_grads_func` on non-PP paths), or optimizer state precision (FP32 AdamW master weights, moments, and gradient clipping).
+First, audit the reward scorer. Run identical `(solution_str, ground_truth)` pairs through both Reference and Target scorers. Math rule scorers diverge on regex parsing or symbolic equivalence library versions. Code sandboxes diverge on timeout thresholds, CPU contention, or interpreter versions. LLM-as-a-Judge scorers diverge on serving endpoints or high sampling temperature. If two reward curves show a persistent offset (for example, $> 0.05$) and disagree on fixed inputs, fix the scorer before investigating model code.
 
-Once narrowed to a single phase (inference forward, Actor forward, or Actor backward) at step $t^*$, enter Layer 4 of the funnel: **enable compact statistics recording strictly inside step $t^*$ and bisect the compute graph to find the first diverging operator**.
+Second, ablate training optimization flags. Align or temporarily disable fused kernels (FlashAttention, Fused RMSNorm, MoE Permute Fusion), comm-compute overlap (`overlap_grad_reduce`, `moe_shared_expert_overlap`), and mixed-precision policies (`mixed_precision` / `mp_policy`).
 
-Follow the pattern from `activation_tracer.py` in upstream `pytorch/torchtitan`:
+Third, compare `old_log_probs` and `ref_log_probs` (CP-3). Inspect per-token log-probabilities from Actor and Reference on the fixed sequence, checking both `log_ppl_diff` (rollout vs. train) and `max_abs_diff` between the two training runs. Divergence here isolates forward layers or vocab-parallel cross-entropy (`vocab_parallel_cross_entropy`).
 
-- **Record compact stats and norm hashes instead of dumping full tensors**: Log `module_fqn`, `phase` (`forward` / `backward`), shape, `dtype`, `mean`, `std`, `l2_norm`, `max_abs`, `has_nonfinite`, and `norm_hash` for each module/op (`torch.utils._debug_mode.DebugMode` transparently cuts through `DTensor`, FSDP2, activation checkpointing, and `torch.compile`).
-- **Scan in execution order for the first divergence**: Walk both single-step logs in topological execution order to find the **earliest operator whose inputs match tightly while its output error suddenly jumps**. Only then export that single layer's input, weights, and output to build a 20-line standalone unit test reproducing the kernel bug.
+Fourth, compare advantage, `response_mask`, and `pg_loss` (CP-4). Verify that prompts and left/right padding are strictly `0` in `response_mask` with exact next-token alignment (position $t$ predicting $t+1$). Also check GRPO group mean and standard deviation normalization (epsilon guard $\epsilon$ and `unbiased=False`) and loss aggregation granularity (token-mean vs. sequence-mean). If relative `pg_loss` error exceeds $1\%$, attach forward layer hooks.
+
+Fifth, compare backward gradients, reductions, and optimizer updates (CP-5). Suppose `pg_loss` aligns while `grad_norm` or next-step weights diverge. Check backward kernels, DP gradient sync (such as missing `finalize_model_grads_func` on non-PP paths), and optimizer precision (FP32 AdamW master weights, moments, and gradient clipping).
+
+Once isolated to one phase (inference forward, Actor forward, or Actor backward) at step $t^*$, enter Layer 4. **Record compact statistics strictly inside step $t^*$, then bisect the compute graph to find the first diverging operator**.
+
+Follow the approach used by `activation_tracer.py` in upstream `pytorch/torchtitan`. Record compact stats and norm hashes instead of dumping full tensors. For each module or op, log `module_fqn`, `phase` (`forward` / `backward`), shape, `dtype`, `mean`, `std`, `l2_norm`, `max_abs`, `has_nonfinite`, and `norm_hash`. Using `torch.utils._debug_mode.DebugMode` intercepts ops directly through `DTensor`, FSDP2, activation checkpointing, and `torch.compile` without modifying model code.
+
+Compare both single-step logs in topological execution order to find the **earliest operator whose inputs match closely while its output error jumps**. Only then export that single layer's input, weights, and output to build a 20-line unit test reproducing the kernel bug.
 
 ## 4. Open-Source Tools and Reusable Debugging Templates
 
-The three lightweight templates below use only standard PyTorch and open-source APIs—zero proprietary dependencies—and drop directly into `verl` or custom RL trainers.
+The three lightweight templates below use only standard PyTorch and open-source APIs, with zero proprietary dependencies, and integrate directly into `verl` or custom RL trainers.
 
 ### 4.1 Worker-Side Determinism Setup Template
 
-In Ray-based distributed trainers, call this helper inside each worker's initialization path (e.g., FSDP/Megatron worker `__init__`) alongside environment variables restricting non-deterministic backends:
+In Ray-based distributed trainers, call this helper inside each worker's `__init__` path (FSDP or Megatron). Pair it with environment variables that disable non-deterministic backends:
 
 ```python title="verl_determinism_setup.py"
 import os
@@ -228,11 +252,11 @@ def enable_deterministic_worker(seed: int = 42, warn_only: bool = True) -> None:
 ```
 
 > [!TIP] Using `warn_only=True` during initial debugging
-> Certain sparse indexing ops (such as `scatter_add_` or some MoE routing kernels) immediately raise `RuntimeError` under strict determinism. Start with `warn_only=True` so PyTorch logs the full inventory of non-deterministic ops without aborting the run, then decide which ones need deterministic replacements.
+> Certain sparse indexing ops (such as `scatter_add_` or some MoE routing kernels) raise `RuntimeError` immediately under strict determinism. Start with `warn_only=True` so PyTorch logs the full list of non-deterministic ops without aborting the run, then decide which ones need deterministic replacements.
 
 ### 4.2 Per-Parameter Resharding Weight Verification Template (CP-1)
 
-Right after syncing training weights into the rollout engine, diff fingerprints and max absolute errors across matching parameter names to expose missing mappings, transpose bugs, or unoverwritten `dummy` tensors immediately:
+Right after syncing weights into the rollout engine, compare fingerprints and max absolute errors by parameter name. This immediately exposes missing mappings, transpose bugs, or unoverwritten `dummy` tensors:
 
 ```python title="verify_resharding_weights.py"
 import hashlib
@@ -300,7 +324,7 @@ def diff_synced_weights(
 
 ### 4.3 Single-Step Forward/Backward Hook First-Divergence Recorder (CP-5 / L4)
 
-Enable this context manager strictly around step $t^*$ to collect compact statistics on every submodule's forward outputs and backward input gradients, then scan in execution order to find the first point exceeding tolerance:
+Enable this context manager only around step $t^*$ to record compact forward and backward stats per submodule. Then scan the trace in execution order for the first divergence:
 
 ```python title="single_step_diff_hook.py"
 from dataclasses import dataclass
@@ -422,24 +446,38 @@ def find_first_divergence(
     return None
 ```
 
-To drill down to individual ATen operators (such as distinguishing `mm`, `sdpa`, `silu`, and `rmsnorm` inside the same module), swap module hooks for PyTorch's native `torch.utils._debug_mode.DebugMode` (as in TorchTitan's `activation_tracer.py`) to intercept every op and log input/output hashes inside step $t^*$.
+To inspect individual ATen operators (such as `mm`, `sdpa`, `silu`, and `rmsnorm` inside one module), replace module hooks with PyTorch's `torch.utils._debug_mode.DebugMode`. As in TorchTitan's `activation_tracer.py`, this intercepts every op and logs input and output hashes inside step $t^*$.
 
-## 5. Common Pitfalls and Further Reading
+## 5. Common Debugging Mistakes and Further Reading
 
-In production debugging, these five mistakes burn the most GPU hours:
+In production debugging, five mistakes waste the most GPU hours.
 
-1. **Enabling heavy hooks or full tensor dumps from step 0**: Dumping every layer from the start saturates disk I/O, slows steps by tens of times, and alters memory layouts enough to mask async races. Always locate $t^*$ with always-on scalar metrics first, replay only step $t^*$ with compact statistics, and dump full tensors only for the single suspect layer.
-2. **Staring at late-stage reward instead of tracing back to $t^*$**: RL is strongly path-dependent—a $10^{-2}$ log-prob discrepancy or single-rank gradient glitch at step 5 can snowball into entropy collapse by step 100. Always trace every attribution back to the earliest statistically significant divergence step $t^*$.
-3. **Overlooking tokenizer, chat template, and `response_mask` boundaries**: Letting PAD tokens slip into `pg_loss` averaging, or an off-by-one truncation mismatch around `<|im_end|>` / `eos_token` between inference and training, quietly corrupts gradients while loss curves look normal. Before hunting kernel bugs, print a full sample's `(token_id, token_str, response_mask, old_log_prob, advantage)` token by token.
-4. **Confusing bounded off-policy train-inference drift with a kernel bug**: Whenever rollout and training use different kernels or asynchronous weights, mild bounded `log_ppl_diff` is expected. Evaluate `ppl_ratio` and `k3_kl` against algorithmic tolerance: when weights, masks, and kernels are clean yet long chain-of-thought or MoE variance still amplifies drift, apply algorithmic or routing-level fixes rather than chasing costly bitwise alignment everywhere.
-5. **Ignoring data drift from reward scorers and dynamic filtering**: With `algorithm.filter_groups.enable=True`, a single group flipping across the all-correct/all-wrong filter due to floating-point jitter triggers extra sampling rounds and shifts all subsequent batches out of alignment; intermittent code-sandbox timeouts under cluster load also masquerade as model regression. Disable dynamic filtering and freeze scorer inputs/outputs during debugging.
+#### Enabling Heavy Hooks or Full Tensor Dumps From Step 0
 
-This note focuses on narrowing RL precision regressions down to the exact fault domain and first diverging operator. Once isolated, follow the relevant deep dive on Syscrafts:
+Saving full tensors from step 0 saturates disk I/O and slows steps by tens of times. It can also alter memory layouts enough to mask async races. Locate $t^*$ with continuous scalar metrics first, replay only step $t^*$ with compact statistics, and dump full tensors only for the single suspect layer.
 
-- If CP-5 reveals `grad_norm` growing abnormally with DP size while large-tensor DP collectives vanish at the end of backward, see [Root-Cause Debugging and Proof of Grad Norm Growing with DP in Non-PP Megatron](/post/megatron-non-pp-grad-norm-dp-scaling-debug).
-- If CP-3 confirms train-inference mismatch or you need to weigh TIS / MIS / IcePop against bitwise alignment, see [From Logprob and Importance Sampling to Train-Infer Consistency: GRPO Variants and Bitwise Alignment](/post/rl-importance-ratio-grpo-variants-consistency).
-- If quantized sampling or stale async weights introduce sustained mean score drift, see [Score Centering: Eliminating Mean Score Drift Under Train-Inference Mismatch and Async RL](/post/score-centering-off-policy-rl-gradient).
-- If CP-3 on an MoE model shows small router perturbations flipping discrete Top-$k$ experts and causing gradient divergence, see [Routing Replay (R2 / R3) in MoE RL: Mathematical Root Cause, Bias Trade-Offs, and Implementation](/post/moe-rl-routing-replay-r2-r3).
+#### Watching Late-Stage Reward Instead of Tracing Back to $t^*$
+
+RL is strongly path-dependent. A $10^{-2}$ log-prob discrepancy or single-rank gradient anomaly at step 5 can compound into entropy collapse by step 100. Always trace every comparison back to the earliest statistically significant divergence step $t^*$.
+
+#### Overlooking Tokenizer, Chat Template, and `response_mask` Boundaries
+
+Gradients drift while loss curves appear normal if PAD tokens enter `pg_loss` averaging, or if inference and training differ by one position around `<|im_end|>` or `eos_token`. Before investigating kernels, print one full sample's `(token_id, token_str, response_mask, old_log_prob, advantage)` token by token.
+
+#### Treating Bounded Off-Policy Train-Inference Drift as a Kernel Bug
+
+Whenever rollout and training run different kernels or asynchronous weights, mild bounded `log_ppl_diff` is expected. Judge `ppl_ratio` and `k3_kl` against algorithmic tolerance. Suppose weights, masks, and kernels have no defects, yet long chain-of-thought or MoE variance still amplifies drift. Apply algorithmic or routing-level fixes rather than chasing costly bitwise alignment everywhere.
+
+#### Ignoring Data Drift From Reward Scorers and Dynamic Filtering
+
+With `algorithm.filter_groups.enable=True`, one group flipping across the all-correct or all-wrong filter due to floating-point jitter triggers extra sampling rounds and shifts all later batches. Intermittent code-sandbox timeouts under cluster load can also appear as model regression. Disable dynamic filtering and freeze scorer inputs and outputs during debugging.
+
+Once isolated to a specific fault domain and first diverging operator, continue with the matching deep dive on Syscrafts:
+
+- If CP-5 shows `grad_norm` growing with DP size and missing DP collectives at backward end, see [Grad Norm Growing with DP in Non-PP Megatron](/post/megatron-non-pp-grad-norm-dp-scaling-debug).
+- If CP-3 confirms train-inference mismatch or you need to compare TIS / MIS / IcePop with bitwise alignment, see [GRPO Variants and Bitwise Alignment](/post/rl-importance-ratio-grpo-variants-consistency).
+- If quantized sampling or stale async weights cause sustained mean score drift, see [Score Centering and Async RL](/post/score-centering-off-policy-rl-gradient).
+- If CP-3 on an MoE model shows small perturbations flipping Top-$k$ experts and causing divergence, see [Routing Replay (R2 / R3) in MoE RL](/post/moe-rl-routing-replay-r2-r3).
 
 ## References
 
