@@ -93,31 +93,30 @@ description: 在 SysCraft 知识库中新增、整理或入库一篇技术文档
    ```
    - 禁止多行 YAML（`|` / `>`）；禁止在双引号内写 `\"`（请用中文引号 `「」` / `“”`）。
    - `category` 必须与父目录名一致；`date` / `updated` 补零（如 `"2026-12-03"`）；未获用户明确要求时 `featured` 保持 `false`。
-   - **标题与副标题反模板检查**：遵循 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.2 节，标题禁用 `全解`、`全景`、`深度拆解`、`体系拆解`、`破解`、`遇上`、`谱系`、`一文读懂` 等营销/博客套词；避免千篇一律堆叠「冒号二段式 + `从……到……`」或 `从 X 出发，拆解……` 副标题模具，优先使用简洁平实的直陈标题。
+   - **标题、副标题与开篇反模板检查**：遵循 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.2 节，标题与副标题禁用 `全解`、`全景`、`深度拆解`、`体系拆解`、`拆解`、`剖析`、`破解`、`遇上`、`谱系`、`一文读懂`、`演进与实践` 等套词；避免千篇一律的「传统假设失效 → 本文按…展开 → 站内分工卡」三段开篇，直接以数据结构、数值反例、报错或约束条件切入。
    - 若文章核心技术方法为**作者原创提出**（区别于对业界方法的原创撰写解读），添加 `original: true` 及可选单行 `originalNote: "..."`，自动启用 `Original Method` 标签与文末 BibTeX 引用卡。
    - 若用户明确表示暂不公开，加 `draft: true`。
-2. **正文排版检查**：
-   - 正文**移除 `# H1`**，章节从 `##` 和 `###` 起步（供右侧 TOC 提取）。
+2. **正文排版与 ASD-STE100 写作纪律**：
+   - 正文**移除 `# H1`**，章节从 `##` 和 `###` 起步（供右侧 TOC 提取）；多框架/多组件深度说明可使用 `####` 子小节分段，不要压进 300–500 字的超载分号子弹。
    - 代码块标明已支持语言（`python`/`cpp`/`cuda`/`bash`/`typescript`/`json`/`yaml`/`text`），按需附加 `title="filename"`。
    - **架构与流程配图覆盖核查**：逐一复核文中涉及系统架构、执行流程、状态机或并发时序的 `##` / `###` 小节，确认均已配备 Mermaid 或共享 SVG 图解（无纯文字+代码块干讲流程的缺口）。
    - 若正文需要展示核心抽象、组件关系或调用时序，使用标准 ```` ```mermaid ````（`classDiagram` / `sequenceDiagram` / `flowchart`，首行可选 `%% caption: ...`），确认特殊符号节点已加双引号且不含原始 `<div>`/`<span>`/`<script>` 标签。
    - 若正文嵌入交互式 HTML 实验台，使用标准 ```` ```interactive title="..." height="..." ```` 围栏指向 `./assets/<topic>-lab.html`，确认体积合规、零外部强依赖且已完成脱敏。
    - 检查行内/块级 KaTeX 公式（`$...$` / `$$...$$`），避免普通正文里成对出现未转义的货币 `$`。
-   - 适当使用 `> [!NOTE]` / `> [!TIP]` / `> [!IMPORTANT]` / `> [!WARNING]` 突出关键结论，超长日志/脚本用 `<details><summary>` 折叠。
+   - 适当使用 `> [!NOTE]` / `> [!TIP]` / `> [!IMPORTANT]` / `> [!WARNING]` 突出关键结论（`NOTE` 给背景，`WARNING` 按「触发条件 → 失效结果 → 规避做法」直陈），超长日志/脚本用 `<details><summary>` 折叠。
    - 若正文涉及论文、技术报告、官方博客或开源框架，文末统一附加 `## 参考文献`（遵循 `content-authoring.md` 格式并核验编号/链接真实有效）；站内交叉链接统一使用 `/post/<slug>`，避免链接临时测试文章。
-   - **公开仓库脱敏与语调审校**：本仓库已公开，入库前排查正文、代码注释、SVG 与 HTML 中不含内部项目代号、私有域名/路径或密钥；语调平实务实，删除夸张宣传语（如「第一性原理」「彻底讲透」）。
-   - **中文专有名词自然化**：遵循 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.1 节，行业通行英文术语（如 `token`、`off-policy`、`Batch Invariance`、`Continuous Batching`、`Chunked Prefill`、`KV Cache`、`staleness` 等）保持自然英文写法，避免生硬中文直译。
+   - **ASD-STE100 与中文专有名词规范**：写初稿阶段即执行 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.1–6.3 节——正文禁分号（STE 8.1）、短直陈句（25–45 字，一句一事）、显式主语与主动语态、反名词化、一词一义、正文（剔除参考文献）加粗冒号列表 `< 40%`，不单设空泛「演进判断」尾节；行业通行英文术语（如 `token`、`reward`、`advantage`、`baseline`、`off-policy`、`Batch Invariance`、`Continuous Batching`、`KV Cache`、`staleness`）保持自然英文写法；完成公开仓库脱敏排查。
 
 ---
 
-## Step 5：执行深度校对与去套话润色（入库必过门禁）
+## Step 5：执行深度校对与 ASD-STE100 去套话润色（入库必过门禁）
 
 中文初稿与配图完成后，**必须在进入英文翻译（`syscraft-translate-article`）与最终构建前**，完整执行 [`.agents/skills/syscraft-proofread-article/SKILL.md`](../syscraft-proofread-article/SKILL.md)（Step 1–5）：
 
 1. **一手出处与基准核验**：核对论文 arXiv 编号、最新正式题名、实验数字与测试条件、开源仓库 PR/Commit/参数及加速比基线，杜绝数字错位与张冠李戴。
 2. **逻辑、公式与工程边界审查**：复算数值算例与区间边界，检查标题/定义与正文自洽性，审视「必须/通常开启 X」类绝对论断的前置前提，避免与站内已有文章结论打架。
 3. **图文同步与互引检查**：正文修订观点或口径后同步更新共享 `./assets/*.svg`、Mermaid 与交互式 HTML；将悬空「图 N」引用改为明确章节号（如「见 3.2 节配图」），排查 Mermaid 特殊字符与裸 `<`。
-4. **`humanizer-zh` 与反二代模板腔润色**：遵循 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.2 节与 `syscraft-proofread-article` Step 5，清理标题/副标题 AI 模板词、隐喻过载、起跑铺垫、高密度加粗冒号清单腔（目标 `< 40%`）、段尾拔高金句与共享 SVG 宣传标签，保持平实、直奔因果的工程笔调并完成脱敏终审。
+4. **ASD-STE100 结构重构与反 AI 模板腔润色**：遵循 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.1–6.3 节与 `syscraft-proofread-article` Step 5，拆清分号与超载子弹、压低正文加粗冒号列表（`< 40%`）、清除隐喻/伪口语/研报腔与空泛结语、同步清理共享 SVG 宣传标签，并完成脱敏终审。
 
 > 完成后如需补齐配对英文版，再调用 [`.agents/skills/syscraft-translate-article/SKILL.md`](../syscraft-translate-article/SKILL.md) 生成 `content/<pillar>/<slug>.en.md`（避免先译后改造成双语返工）。
 

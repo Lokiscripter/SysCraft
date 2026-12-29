@@ -80,26 +80,32 @@ description: 对 SysCraft 中 content/ 下的技术文章（中文源、配对 .
 
 ---
 
-## Step 5：去套话与工程文风润色（`humanizer-zh` + 反二代模板腔）
+## Step 5：ASD-STE100 结构重构与去 AI 味润色
 
-在所有技术事实定稿后，通读中文全文、英文译文及共享配图执行去套话润色（参照 `humanizer-zh` 原则与 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.1–6.2 节），目标是写出平实、克制、信息密度高、像一线系统工程师写给同行的技术笔记：
+在所有技术事实定稿后，通读中文全文、英文译文及共享配图，严格对照 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.1–6.3 节执行结构化重构与去套话润色。目标是写出平实、克制、信息密度高且低阅读阻力的工程文档，而非靠简单删词压出的电报体或行业研报腔：
 
-1. **Frontmatter 与小节标题反模板审查（中英双语）**：
-   - 核查中文 `title` / `subtitle` / `summary` 与 H2/H3：剔除 `全解`、`全景`、`深度拆解`、`体系拆解`、`破解`、`遇上`、`谱系`、`一文读懂`、`彻底讲透`、`终极` 等套词，避免机械套用 `从……出发，拆解……`、`本文系统梳理/拆解……` 以及全篇同质化的冒号二段式与 `从……到……`；适当采用简洁的无冒号直陈标题，保持单行 YAML 合法（无 `|` / `>` / `\"`）。
-   - 核查英文 `title` / `subtitle` / `summary`：剔除 `Panorama`、`Dissecting`、`Explained`、`When X Meets Y`、`Memory Ledger`、`Co-Design`、`Grounded in ... this guide`、`unpacks`。
-2. **清理宏观拔高、起跑铺垫与初级口水词**：
-   - 清理诸如「迅速演进为……基础设施标配」「提升为核心基础设施设计目标」「清晰勾勒了……演进轨迹」「全面工程化」「贯通全链路」「讨论 X 之前，我们需要先区分……」「这里隐藏着一个容易被忽略的底层实现难题」「围绕『A、B、C』，……沉淀出了……」等热身废话与时代叙事，直接进入定义、因果与图表。
-   - 清理无信息增量的过渡词与假对比（`值得注意的是`、`换言之`、`本质上`、`核心在于`、`这正是`、`归根结底`、`总而言之`、`不是 A，而是 B` 抬高式对比），删除情绪化感叹号（`！`），压缩冗余的「进行 + 动词」及多层「的」字定语堆叠。
-3. **扫描二代隐喻过载与戏剧化词汇（中英双语）**：
-   - 统计并清理正文、表格与标题中高频复读的军事/金融/戏剧化隐喻与口水词：`账本`、`防线`、`红线`、`陷阱`、`暗礁`、`组合拳`、`撑爆`、`买单`、`灾难`、`底噪`、`白白/平白`、`抢先`、`重灾区`、`一刀切`、`彻底`（避免滥用）、`极具代表性`、`无缝`、`优雅`、`生产级`、`第一性原理`、`天花板`、`赋能`、`抓手`。
-   - 同步清理英文正文中的高密度 AI 副词与咨询腔词汇：`cleanly`、`crucial`、`literally`、`fundamentally`、`simply`、`quietly`、`transparently`、`canonical`、`guardrails`、`three-tier`、`always-on foundation`、`subtle engineering catch` 以及过度重复的 `classic` / `ledger`。
-4. **压降机械清单腔与清除段尾金句**：
-   - 核算正文中「`**加粗短语**：长解释`」列表占全部列表项的比例（目标控制在 `< 40%`）。将连续执行流程、公式推导与对比叙述改写为自然连贯的工程段落，仅在参数白名单、排障检查表等真正并列枚举处保留列表。
-   - 删除小节末尾强行升华或复述前文的加粗总结句，不强行制造对称三连排比。
+1. **Frontmatter、开篇与小节标题反模板审查（中英双语）**：
+   - 核查中文 `title` / `subtitle` / `summary` 与 H2/H3：剔除 `全解`、`全景`、`深度拆解`、`体系拆解`、`拆解`、`剖析`、`破解`、`遇上`、`谱系`、`一文读懂`、`彻底讲透`、`终极`、`演进与实践` 等套词，避免机械套用 `从……出发，拆解……`、`本文系统梳理/拆解……` 以及全篇同质化的冒号二段式；适当采用简洁直陈标题，保持单行 YAML 合法（无 `|` / `>` / `\"`）。
+   - 核查英文 `title` / `subtitle` / `summary`：剔除 `Panorama`、`Dissecting`、`Explained`、`Demystifying`、`When X Meets Y`、`Memory Ledger`、`Co-Design`、`Grounded in ... this guide`、`unpacks`、`breaks down`、`walks through`。
+   - **检查开篇多样性**：避免机械复刻「传统假设失效 → 本文按 A→B→C 展开 → `> [!NOTE] 与站内关联文章的分工`」三段套壳；直接用数据结构、具体报错、最小算例或约束条件引入问题。
+2. **ASD-STE100（Issue 9）句法与信息密度重构（核心必做）**：
+   - **正文禁用分号（STE 8.1）**：除代码块与公式外，将所有用 `；` / `;` 串联多个事实、源码路径或三连排比的句子拆为独立的句号短句，或转入表格分列。
+   - **控制句长与一句一事（STE 4.1 / §5 / §6）**：英文操作步骤句 **≤ 20 词**、原理描述句 **≤ 25 词**；中文机制句目标 **25–45 字**，每句只交代一层因果或状态变化；减少括号夹注（目标 `< 10` 处/千字），过长括号说明拆成独立句。
+   - **主动语态 + 动词替代名词化（STE 3.6 / 3.7）**：明确执行主体（网关、调度器、训练器、内核），把无主语的「在 X 下会出现 Y / 演进收敛到 Z」与 `进行 + 动词`、`实现…的优化/解耦`、`perform an analysis of` 改写为主谓宾直陈句。
+   - **拆分长名词串与禁止同义词轮换（STE 1.3 / 1.11 / 2.1）**：英文避免 4+ 词连续名词堆叠，中文拆解多层「的」字长定语；同一技术实体全文固定唯一名称（如严格区分 `session`、`training row`、`leaf`），不随意换词。
+   - **改句不换词与 Modality 保真（STE 9.1 / 9.3）**：重写失衡句式，不用模糊短语动词（`spin up`/`walk through`/`dive into`）或假口语替代重构；**绝不**为了缩短句子而删掉前提条件、硬件版本或不确定性限定（`may` 不可升级为绝对断言）。
+3. **压降清单腔、保量拆解超载子弹与删除空泛结语**：
+   - 核算**正文（剔除 `## 参考文献` / `## References`）**中「`**加粗短语**：长解释`」占全部列表项的比例，控制在 **`< 40%`**。将连续执行流程、公式推导与对比叙述改回自然段落。
+   - **保量拆解超载综述子弹**：凡单条列表项塞入 300–500 字、多个 PR 号与多个分号（如多框架源码细节），保留全部技术事实与工程边界，拆改为 `####` 小节 + 短自然段逐句说清（PR/Commit 编号统一归入文末参考文献，正文仅在必须区分历史版本时点名）。
+   - **删除无新事实的空泛结语**：删除小节末尾的加粗拔高总结句，删除复述前文或预测行业趋势的尾节（如「三条演进判断」「展望」「Architectural Takeaways」），文末仅保留可执行的工程检查项、阈值与开关决策边界。
+4. **清理宏观研报腔、隐喻过载与伪口语（中英双语）**：
+   - 清理起跑过渡与假对比（`值得注意的是`、`换言之`、`本质上`、`核心在于`、`这正是`、`归根结底`、`总而言之`、`需要明确的是`、`不是 A，而是 B` 抬高式对比），删除感叹号（`！`）。
+   - 清理军事/金融/戏剧化隐喻、伪口语动词与研报旁白：`账本`、`防线`、`红线`、`陷阱`、`暗礁`、`组合拳`、`撑爆`、`买单`、`灾难`、`底噪`、`白白/平白`、`抢先`、`重灾区`、`一刀切`、`彻底`、`极具代表性`、`无缝`、`优雅`、`生产级`、`硬伤`、`标配`、`拉歪`、`击穿`、`撞墙`、`工程墙`、`收口`、`打底`、`飞轮`、`跷跷板`、`脏活`、`陪跑`、`吃掉`、`兜底`、`托底`、`催生`、`把「A」和「B」拆开`、`2026 年主流……收敛到`、`演进分三代`、`行业已统一`、`正成为主流`、`第一性原理`、`天花板`、`赋能`、`抓手`。
+   - 同步清理英文 AI 副词、连接废词与咨询腔：`cleanly`、`crucial`、`crucially`、`literally`、`fundamentally`、`simply`、`quietly`、`silently`、`transparently`、`naturally`、`canonical`、`guardrails`、`three-tier`、`always-on foundation`、`subtle ... catch`、`table stakes`、`takeaways`、`pitfalls`、`landscape`、`paradigm`、`backbone`、`ledger`、`spectrum`、`underscores`、`highlights`、`consequently`、`moreover`、`furthermore`、`closing the ... gap`、`next milestone`。
 5. **共享 SVG / Mermaid 文案同步去套话**：
-   - 抽检本文全部 `./assets/*.svg` 与 Mermaid 块的 `<text>` / 标签与图注，清除 `REDLINE`、`PRODUCTION GUARDRAILS`、`ALWAYS-ON FOUNDATION`、`CO-DESIGN`、`ROI`、`SPECTRUM`、`LEDGER` 等咨询或宣传标签，确保图内文字与正文同样克制且不溢框。
+   - 抽检本文全部 `./assets/*.svg` 与 Mermaid 块的 `<text>` / 标签与图注，清除 `REDLINE`、`GUARDRAIL`、`PRODUCTION GUARDRAILS`、`ALWAYS-ON`、`CO-DESIGN`、`ROI`、`SPECTRUM`、`LEDGER`、`PARADIGM`、`TAKEAWAYS` 以及中文 `范式`、`陷阱`、`账本`、`防线`、`红线`、`暗礁`、`兜底`、`标配`、`收口` 等宣传或隐喻标签，确保图内文字与正文同样克制且不溢框。
 6. **中文专有名词自然化与保留边界**：
-   - 对照 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.1 节排查并替换生硬直译词（如 `词元` / `令牌`、`离策略` / `同策略`、`核采样`、`连续批处理`、`分块预填充`、`分页 KV 缓存` / `键值缓存`、`批不变性` / `批大小`、`反分词` / `重分词`、`随机失活`、`陈旧度`、`对数几率`、`均值分数漂移`、`RNG 种子` 等），消除替换后的括号复读，并保持 `keywords` 与 `scripts/i18n-glossary.json` 对齐。
+   - 对照 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.1 节排查并替换生硬直译词（如 `词元` / `令牌`、`离策略` / `同策略`、`核采样`、`连续批处理`、`分块预填充`、`分页 KV 缓存` / `键值缓存`、`批不变性` / `批大小`、`反分词` / `重分词`、`随机失活`、`陈旧度`、`对数几率`、`均值分数漂移`、`RNG 种子`、`提示词`、`组内优势`、`终局奖励`、`算回报` 等），消除替换后的括号复读，并保持 `keywords` 与 `scripts/i18n-glossary.json` 对齐。
    - **明确保留边界**：不因去痕迹机械删掉承载真实信息的限定、归因、专业术语（如 `深度方向` 表示 depth-wise）或纠正真实误解的否定对比（如说明 `activation_memory_budget = 0.5` 不是占用 50% GPU 总显存）。
 7. **公开仓库脱敏终审**：
    - 确认正文、代码注释、SVG 与交互式 HTML 中不含内部项目代号、私有仓库路径、内网地址、密钥或未公开实验数据。
@@ -109,12 +115,13 @@ description: 对 SysCraft 中 content/ 下的技术文章（中文源、配对 .
 ## Step 6：双语同步、静态门禁与视觉验收
 
 1. **英文配对版处理**：
-   - **存量双语文章校对**：同步更新同目录 `content/<pillar>/<slug>.en.md`，保持 `##`/`###` 标题数与顺序、共享 `./assets/` 图片路径、代码块与 Mermaid 块数量 1:1 对齐，更新 `sourceUpdated` 与中文源 `updated` 一致；英文正文同样去除空泛 AI 腔（如 `"evolved into a first-class feature"`, `"trace how rapidly"`, `"completely demystified"`），保持简洁地道的工程英文，零残留中文。
+   - **存量双语文章校对**：同步更新同目录 `content/<pillar>/<slug>.en.md`，保持 `##`/`###` 标题数与顺序、共享 `./assets/` 图片路径、代码块与 Mermaid 块数量 1:1 对齐，更新 `sourceUpdated` 与中文源 `updated` 一致；英文正文严格执行 ASD-STE100 结构纪律（描述句 ≤ 25 词、禁分号、主动语态、零咨询腔 AI 副词），零残留中文。
    - **新文章首次入库**：先完成本技能 Step 1–5 定稿中文源与共享配图，再按 [`syscraft-translate-article`](../syscraft-translate-article/SKILL.md) 一次性生成配对 `.en.md`。
-2. **执行构建与双语门禁**：
+2. **执行构建、内容体检与双语门禁**：
    ```bash
    npm run i18n:status -- --strict && npm run lint && npm run build
    ```
+   - 同步运行 [`syscraft-content-audit`](../syscraft-content-audit/SKILL.md) Step 1B 的自动巡检，确认本次修订的中英文文章与配图做到零 `[STYLE-HINT]` 命中。
    - 若新文章尚未补齐英文版但需先验证中文稿，可先执行 `npm run i18n:status -- --allow-missing && npm run lint && npm run build`，补齐 `.en.md` 后再通过 `--strict`。
    - 核对首屏预算：`dist/assets/index-*.js` 保持 `gzip < 130 KB`、`dist/assets/index-*.css` 保持 `gzip < 10 KB`。
    - 核对 `git status -s`：严禁修改 `package-lock.json`，严禁提交 POSIX 符号链接或复制 `.en.svg`。
@@ -123,5 +130,5 @@ description: 对 SysCraft 中 content/ 下的技术文章（中文源、配对 .
 4. **向用户简明汇报校对结论**：
    - 工程观点与边界修正（含同步更新的 SVG / Mermaid / HTML）
    - 校对发现并修复的事实、数据、逻辑、公式或引用问题清单
-   - `humanizer-zh` 去套话润色摘要
+   - ASD-STE100 重构与去 AI 味量化对比（加粗冒号占比、分号数、英文 `> 25 词` 占比、残留术语与配图标签清理）
    - `i18n:status`、`lint`、`build` 及视觉抽检结果

@@ -63,14 +63,19 @@ sourceUpdated: "2026-12-03"
 
 ## Step 3：工程级技术翻译与结构 1:1 对齐规范
 
-### 3.1 翻译质量与语调准绳
+### 3.1 翻译质量、ASD-STE100 英语纪律与去 AI 腔准绳
 
-英文译文必须同时满足以下标准，与 Syscrafts 克制、务实的中文工程风格一致：
+英文译文必须同时满足工程准确度与 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.2–6.3 节的 **ASD-STE100（Issue 9）STE-Flavored 约束**：
 
-1. **准确（Accurate）**：严格遵循 AI 系统与底层架构专业术语，优先采用 [`scripts/i18n-glossary.json`](../../../scripts/i18n-glossary.json) 中的规范译法，不曲解公式含义、硬件指标、并行切分维度与因果逻辑。
-2. **专业工程化（Technical & Engineering-Oriented）**：面向 AI 系统工程师与研究者，使用领域论文、框架源码与生产工程文档中的标准表达，不降格为泛化科普口吻。
-3. **通俗易懂且地道流畅（Clear & Idiomatic）**：避免逐字硬译的中式英语（translationese），也**不要**堆砌生僻晦涩词汇或夸张营销腔（如 avoid `"first-principles breakthrough"`, `"ultimate guide"`, `"completely demystified"`, `"game-changing"`）。
-4. **逻辑连贯（Logically Coherent）**：完整保留原文的问题拆解脉络、系统权衡与实验/公式推导因果，段落衔接自然清晰。
+1. **准确且一词一义（Accurate & One Term per Concept, STE 1.3/1.11）**：严格遵循 [`scripts/i18n-glossary.json`](../../../scripts/i18n-glossary.json) 术语映射；同一实体全文固定使用一个英文术语（例如严格区分 `session`、`training row`、`leaf`、`rollout`，不为求变化轮换同义词），不曲解公式、边界条件或不确定性限定（保留 `may`、`under condition X` 等 Modality）。
+2. **短句、主动语态与禁用分号（STE 3.6 / 3.7 / 4.1 / 8.1）**：
+   - 操作步骤句 **≤ 20 词**，原理描述句 **≤ 25 词**；单句只表达一个状态变化或一层因果。
+   - 正文（代码与公式外）**禁用分号 `;`**，将分号并列句拆成句号独立句。
+   - 优先主动语态与显式主语（`The gateway matches...`），用直接动词替代名物化（`analyze` 而非 `perform an analysis of`），避免 4 词及以上连续名词堆叠（STE 2.1）。
+3. **零 AI 副词、零短语动词水词与零咨询腔（STE 9.3 & §6.2）**：
+   - Frontmatter 禁用 `Panorama`、`Dissecting`、`Explained`、`Demystifying`、`When X Meets Y`、`Memory Ledger`、`Co-Design`、`Grounded in ... this guide`、`unpacks`、`breaks down`、`walks through`。
+   - 正文禁用 `cleanly`、`crucial`、`crucially`、`literally`、`fundamentally`、`simply`、`quietly`、`silently`、`transparently`、`naturally`、`seamlessly`、`elegantly`、`table stakes`、`takeaways`、`pitfalls`、`landscape`、`paradigm`、`backbone`、`guardrails`、`ledger`、`spectrum`、`underscores`、`highlights`、`consequently`、`moreover`、`furthermore`、`closing the ... gap`、`next milestone` 以及模糊短语动词（`spin up`、`dive into`、`walk through`、`kick off`）。
+4. **逻辑连贯与自然段优先**：完整保留中文源的因果与权衡，不把中文自然段退化回加粗冒号清单；`####` 小节与中文源保持一致对应。
 
 ### 3.2 结构、公式、代码与资产严格对齐规则
 

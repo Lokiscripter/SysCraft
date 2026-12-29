@@ -37,7 +37,12 @@ npm run i18n:status -- --strict
 - 正文是否误含 `# H1` 标题或空 `alt` 图片 `![]()`
 - 正文内 ```` ```mermaid ```` 代码块语法、图表关键字与原始 HTML 标签检查
 - **架构与流程配图覆盖率提示（仅作信息汇总，不误伤存量历史文章）**：扫描 `##` / `###` 小节标题含架构、流程、数据流、状态机、时序、拓扑、生命周期、重叠调度等关键词却未包含任何图片、Mermaid 或交互式演示的小节，输出覆盖统计供新增/修订文章重点核查（强制覆盖判定结合 Step 2 第 1 项人工/Agent 逐节复核完成）
-- **文风与反 AI 模板腔提示（`[STYLE-HINT]`，非阻断信息汇总）**：扫描中英文 `title` / `subtitle` 是否命中常见 AI 模板词（`全解`、`全景`、`深度拆解`、`体系拆解`、`破解`、`遇上`、`谱系`、`一文读懂`、`彻底讲透`、`终极`、`Panorama`、`Dissecting`、`Explained`、`When ... Meets`），扫描英文 `summary` 是否命中 `Grounded in ... this guide`，并提示正文中列表项 `>= 10` 条且「`**加粗短语**：解释`」占比 `> 50%` 的高密度清单腔文章；该项不阻断存量文章构建，新增或大改文章应做到零 `[STYLE-HINT]` 命中。
+- **文风、ASD-STE100 与反 AI 模板腔提示（`[STYLE-HINT]`，非阻断信息汇总）**：
+  - 扫描中英文 `title` / `subtitle` / `summary` 是否命中 AI 模板词（`全解`、`全景`、`深度拆解`、`体系拆解`、`拆解`、`剖析`、`破解`、`遇上`、`谱系`、`一文读懂`、`彻底讲透`、`终极`、`演进与实践`、`Panorama`、`Dissecting`、`Explained`、`Demystifying`、`When ... Meets`、`Grounded in ... this guide`、`unpacks`、`breaks down`、`walks through`）；
+  - 剔除 `## 参考文献` / `## References` 后核算正文列表项，提示 `>= 8` 条且「`**加粗短语**：解释`」占比 `> 40%` 的清单腔文章，以及含 `>= 2` 个分号或超长的超载综述子弹；
+  - 扫描 **ASD-STE100（Issue 9）结构指标**：正文分号密度（STE 8.1：中文 `；` 超过 `2` 个/千字或英文 `;` 超过 `2` 处）、英文句子 `> 25` 词占比（STE 4.1/§6：超过 `30%` 提示）、中英文隐喻/研报腔与 AI 副词频次，以及中文正文 §6.1 直译术语残留；
+  - 扫描全部共享 `assets/*.svg` 内 `<text>` 节点的宣传/隐喻标签（`REDLINE`、`GUARDRAIL`、`ALWAYS-ON`、`CO-DESIGN`、`ROI`、`SPECTRUM`、`LEDGER`、`PARADIGM`、`TAKEAWAY`、`范式`、`陷阱`、`账本`、`防线`、`红线`、`暗礁`、`兜底`、`标配`、`收口`）。
+  - 该项不阻断存量文章构建，新增或大改文章应做到零 `[STYLE-HINT]` 命中。
 
 ```bash
 node --input-type=module -e '
@@ -63,8 +68,12 @@ const issues = [];
 const visualReviewHints = [];
 const styleHints = [];
 const FLOW_ARCH_HEADING_RE = /(架构|流程|数据流|执行路径|状态机|时序|拓扑|生命周期|重叠调度|流水线|architecture|pipeline|workflow|lifecycle|state machine|timeline|topology|overlap)/i;
-const TITLE_CLICHE_RE = /(全解|全景|深度拆解|体系拆解|破解|遇上|谱系|一文读懂|彻底讲透|终极|\bPanorama\b|\bDissecting\b|\bExplained\b|\bWhen\s+[^:]{1,40}\s+Meets\b)/i;
-const SUMMARY_CLICHE_RE = /Grounded in[\s\S]*\bthis guide\b/i;
+const TITLE_CLICHE_RE = /(全解|全景|深度拆解|体系拆解|拆解|剖析|破解|遇上|谱系|一文读懂|彻底讲透|终极|演进与实践|\bPanorama\b|\bDissecting\b|\bExplained\b|\bDemystifying\b|\bWhen\s+[^:]{1,40}\s+Meets\b|\bMemory Ledger\b|\bCo-Design\b)/i;
+const SUMMARY_CLICHE_RE = /(Grounded in[\s\S]*\bthis guide\b|\bunpacks\b|\bbreaks down\b|\bwalks through\b|本文系统梳理|本文深度拆解)/i;
+const ZH_CLICHE_RE = /(值得注意的是|换言之|本质上|核心在于|归根结底|总而言之|账本|防线|红线|陷阱|暗礁|组合拳|撑爆|买单|灾难|底噪|白白|平白|一刀切|无缝|优雅|生产级|硬伤|标配|拉歪|击穿|撞墙|工程墙|收口|打底|飞轮|跷跷板|脏活|陪跑|吃掉|兜底|托底|催生|演进分三代|三条演进判断|行业已统一|正成为主流)/g;
+const ZH_TERM61_RE = /(词元|令牌|反分词|重分词|离策略|同策略|在策略|核采样|连续批处理|分块预填充|分页\s*KV\s*缓存|键值缓存|批不变性|批大小|批次大小|随机失活|陈旧度|对数几率|均值分数漂移|RNG\s*种子|提示词|组内优势|正样本优势|负样本优势|终局奖励|算回报|细粒度基线)/g;
+const EN_CLICHE_RE = /\b(cleanly|crucial|crucially|literally|fundamentally|simply|quietly|silently|transparently|naturally|seamlessly|elegantly|canonical|guardrails?|three-tier|always-on|table\s+stakes|takeaways?|pitfalls?|landscape|paradigm|backbone|ledger|spectrum|underscores?|highlights?|consequently|moreover|furthermore|closing\s+the\s+\w+\s+gap|next\s+milestone)\b/gi;
+const SVG_CLICHE_RE = /(REDLINE|GUARDRAIL|ALWAYS-ON|CO-DESIGN|ROI|SPECTRUM|LEDGER|PARADIGM|TAKEAWAY|范式|陷阱|账本|防线|红线|暗礁|兜底|标配|收口)/i;
 const slugs = new Map();
 const zhCanonical = new Map();
 const kwCanonicalZh = new Map();
@@ -240,6 +249,12 @@ for (const pillar of PILLARS) {
       } else if (/\.svg$/i.test(f)) {
         if (kb > 500) issues.push(`[ASSET-SIZE] ${full}: ${kb.toFixed(0)} KB（超过 500 KB 上限）`);
         else if (kb > 100) issues.push(`[SVG-WARN] ${full}: ${kb.toFixed(0)} KB（SVG 建议控制在 80 KB 以内，清理多余元数据）`);
+        const svgRaw = fs.readFileSync(full, "utf8");
+        const svgTexts = [...svgRaw.matchAll(/<text[^>]*>([\s\S]*?)<\/text>/g)].map((m) => m[1].replace(/<[^>]+>/g, " ")).join(" ");
+        const svgHit = svgTexts.match(SVG_CLICHE_RE);
+        if (svgHit) {
+          styleHints.push(`[STYLE-HINT][SVG] ${full.replace(/\\/g, "/")}: 图内标签命中宣传/隐喻词 "${svgHit[0]}"`);
+        }
       } else {
         if (kb > 500) issues.push(`[ASSET-SIZE] ${full}: ${kb.toFixed(0)} KB（超过 500 KB 上限）`);
         else if (kb > 300) issues.push(`[ASSET-WARN] ${full}: ${kb.toFixed(0)} KB（建议压到 200 KB 以内）`);
@@ -359,6 +374,7 @@ for (const pillar of PILLARS) {
   };
 
   const checkStyleHints = (file, fields, bodyNoCode) => {
+    const isEn = file.endsWith(".en.md");
     const title = (fields.title || "").replace(/^["\x27]|["\x27]$/g, "");
     const subtitle = (fields.subtitle || "").replace(/^["\x27]|["\x27]$/g, "");
     const summary = (fields.summary || "").replace(/^["\x27]|["\x27]$/g, "");
@@ -370,15 +386,74 @@ for (const pillar of PILLARS) {
     if (subHit) {
       styleHints.push(`[STYLE-HINT] ${file}: subtitle 命中 AI 模板词 "${subHit[0]}"`);
     }
-    if (SUMMARY_CLICHE_RE.test(summary)) {
-      styleHints.push(`[STYLE-HINT] ${file}: summary 命中 "Grounded in ... this guide" 套话模板`);
+    const sumHit = summary.match(SUMMARY_CLICHE_RE);
+    if (sumHit) {
+      styleHints.push(`[STYLE-HINT] ${file}: summary 命中模板套话 "${sumHit[0]}"`);
     }
-    const listLines = bodyNoCode.split("\n").filter((l) => /^\s*(?:[-*]|\d+\.)\s+/.test(l));
-    if (listLines.length >= 10) {
+    const refIdx = bodyNoCode.search(/^##\s+(?:参考文献|References)(?:\s|$)/m);
+    const mainBody = refIdx === -1 ? bodyNoCode : bodyNoCode.slice(0, refIdx);
+    const proseOnly = mainBody
+      .replace(/\$\$[\s\S]*?\$\$/g, " ")
+      .replace(/\$[^$\n]+\$/g, " ")
+      .replace(/`[^`\n]+`/g, " CODE ")
+      .split("\n")
+      .filter((l) => !/^\s*(?:\||#{2,6}\s|!\[|<img|---)/.test(l))
+      .join("\n");
+
+    const listLines = mainBody.split("\n").filter((l) => /^\s*(?:[-*]|\d+\.)\s+/.test(l));
+    if (listLines.length >= 8) {
       const boldColon = listLines.filter((l) => /^\s*(?:[-*]|\d+\.)\s+\*\*[^*]+\*\*[：:]/.test(l)).length;
       const ratio = boldColon / listLines.length;
-      if (ratio > 0.5) {
-        styleHints.push(`[STYLE-HINT] ${file}: 加粗冒号列表占比 ${(ratio * 100).toFixed(1)}% (${boldColon}/${listLines.length})，建议将叙述型流程改回自然段落`);
+      if (ratio > 0.4) {
+        styleHints.push(`[STYLE-HINT] ${file}: 正文加粗冒号列表占比 ${(ratio * 100).toFixed(1)}% (${boldColon}/${listLines.length})，超过 40% 目标`);
+      }
+    }
+    const bulletLimit = isEn ? 380 : 260;
+    const stuffedBullets = listLines.filter((l) => {
+      const noMath = l.replace(/\$[^$\n]+\$/g, " M ");
+      return (noMath.match(/[;；]/g) || []).length >= 2 || noMath.length > bulletLimit;
+    }).length;
+    if (stuffedBullets >= 2) {
+      styleHints.push(`[STYLE-HINT][STE100] ${file}: 存在 ${stuffedBullets} 条超载综述子弹（多发分号或超长），建议拆为子节短句`);
+    }
+
+    if (!isEn) {
+      const zhChars = (proseOnly.match(/[\u4e00-\u9fff]/g) || []).length;
+      const zhK = Math.max(zhChars / 1000, 0.5);
+      const zhSemis = (proseOnly.match(/；/g) || []).length;
+      if (zhSemis / zhK > 2.0) {
+        styleHints.push(`[STYLE-HINT][STE-8.1] ${file}: 正文中文分号 ${zhSemis} 处 (${(zhSemis / zhK).toFixed(1)}/千字)，建议按 STE 8.1 拆成独立短句`);
+      }
+      const zhCliches = proseOnly.match(ZH_CLICHE_RE) || [];
+      if (zhCliches.length >= 3) {
+        styleHints.push(`[STYLE-HINT] ${file}: 正文命中 ${zhCliches.length} 处隐喻/研报/口水词 (如 ${[...new Set(zhCliches)].slice(0, 4).join("/")})`);
+      }
+      const term61 = mainBody.match(ZH_TERM61_RE) || [];
+      if (term61.length >= 1) {
+        styleHints.push(`[STYLE-HINT][TERM-6.1] ${file}: 正文残留 ${term61.length} 处生硬直译词 (${[...new Set(term61)].slice(0, 4).join("/")})`);
+      }
+    } else {
+      const enSemis = (proseOnly.match(/;/g) || []).length;
+      if (enSemis > 2) {
+        styleHints.push(`[STYLE-HINT][STE-8.1] ${file}: 英文正文含 ${enSemis} 处分号，建议按 STE 8.1 拆句`);
+      }
+      const enSents = proseOnly
+        .split("\n")
+        .map((l) => l.trim().replace(/^(?:[-*]|\d+\.)\s+/, ""))
+        .filter((l) => l && !l.startsWith(">"))
+        .flatMap((l) => l.split(/(?<=[.!?])\s+/))
+        .map((s) => (s.match(/[A-Za-z0-9_\x27-]+/g) || []).length)
+        .filter((wc) => wc >= 5);
+      if (enSents.length >= 10) {
+        const over25 = enSents.filter((wc) => wc > 25).length;
+        const pct = (over25 / enSents.length) * 100;
+        if (pct > 30) {
+          styleHints.push(`[STYLE-HINT][STE-6] ${file}: 英文超 25 词句子占比 ${pct.toFixed(1)}% (${over25}/${enSents.length})，建议按 STE100 拆短`);
+        }
+      }
+      const enCliches = proseOnly.match(EN_CLICHE_RE) || [];
+      if (enCliches.length >= 3) {
+        styleHints.push(`[STYLE-HINT] ${file}: 英文正文命中 ${enCliches.length} 处 AI 副词/咨询腔 (如 ${[...new Set(enCliches.map((w) => w.toLowerCase()))].slice(0, 4).join("/")})`);
       }
     }
   };
@@ -618,12 +693,12 @@ if (styleHints.length > 0) {
 2. **首关键词质量**：`keywords[0]`（中/英）是否最能代表文章主题（决定列表页主标签观感），且中文新增关键词已同步录入 `scripts/i18n-glossary.json`。
 3. **Slug 稳定性**：确认未随意修改已发布文章的文件名（否则会破坏 `/post/<slug>`、`/en/post/<slug>` 永久链接、Giscus 评论绑定与 D1 阅读量计数）。
 4. **共享配图与 SVG 可读性**：确认 `.en.md` 与 `.md` 共享完全相同的 `./assets/<file>` 未复制 SVG；若新增 SVG 图，确认根元素有显式浅色背景填充、显式 `viewBox` + `width`/`height`，并优先采用简洁英文标签。
-5. **英文翻译品质**：确认 `.en.md` 表达准确、工程化、流畅地道、逻辑连贯，无生硬直译或夸张宣传腔，且 `## 参考文献` 已规范译为 `## References`、站内链接保持 `/post/<slug>`。
+5. **英文翻译与 STE100 品质**：确认 `.en.md` 遵循 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.2–6.3 节（描述句 ≤ 25 词、禁分号、主动语态、无 AI 咨询腔与生硬直译），且 `## 参考文献` 已规范译为 `## References`、站内链接保持 `/post/<slug>`。
 6. **Mermaid 亮/暗双模式与双语渲染**：若正文包含 ```` ```mermaid ```` 图表，在本地预览（`npm run dev` / `npm run preview`）或无头浏览器中检查中/英文与亮/暗模式，确认无 Mermaid 报错 SVG、标签清晰可读且无文字裁切。
 7. **交互式 HTML 实验台核验**：若正文包含 ```` ```interactive ```` 演示，在本地预览或无头浏览器中测试亮/暗模式、中/英文一键切换（`syscraft-lang` 实时同步、无残留中文）与「展开全屏」弹窗，确认自动高度缩放无双滚动条、正文窄栏（~`700px`）与全屏模式（`94vw`）布局均无重叠裁切、控制台零报错。
 8. **公开仓库脱敏与语调检查**：确认全篇中英文 Markdown、代码注释、SVG 与 HTML 不含内部项目代号、私有路径或敏感凭据，且无「第一性原理」「彻底讲透」等浮夸措辞。
-9. **中文专有名词自然化复核**：对照 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.1 节抽检新增或修改的中文文章，确认未残留生硬机翻词（如 `词元`、`离策略`、`批不变性`、`分块预填充`、`陈旧度` 等）或替换后的冗余括号复读。
-10. **反 AI 模板腔与清单密度复核**：核对 Step 1B 输出的 `[STYLE-HINT]` 提示，确保本次新增或大改的中英文文章在标题/副标题模板词、加粗冒号列表密度及共享 SVG 文案上均符合 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.2 节，做到新增/修订篇目零 `[STYLE-HINT]` 命中。
+9. **中文专有名词自然化复核**：对照 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.1 节抽检新增或修改的中文文章，确认未残留生硬机翻词（如 `词元`、`离策略`、`批不变性`、`分块预填充`、`陈旧度`、`提示词`、`组内优势`、`终局奖励` 等）或替换后的冗余括号复读。
+10. **反 AI 模板腔与 ASD-STE100 复核**：核对 Step 1B 输出的 `[STYLE-HINT]` 提示，确保本次新增或大改的中英文文章在标题/副标题、正文加粗冒号列表密度（剔除参考文献 `< 40%`）、分号禁用（STE 8.1）、英文句长（≤ 25 词）、超载子弹拆句及共享 SVG `<text>` 文案上均符合 [`.agents/rules/content-authoring.md`](../../rules/content-authoring.md) 第 6.2–6.3 节，做到新增/修订篇目零 `[STYLE-HINT]` 命中。
 
 ---
 
