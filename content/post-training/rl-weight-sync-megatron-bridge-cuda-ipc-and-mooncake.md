@@ -1,11 +1,11 @@
 ---
-title: "RL 训推权重同步机制：Megatron-Bridge、CUDA IPC 与 Mooncake 传输链路"
-subtitle: "并行分片在线转换、五类转换加速优化、同卡显存句柄共享与跨机 RDMA 弹性更新"
+title: "RL 训推权重同步机制：Megatron-Bridge、CUDA IPC、Mooncake 与同步期在线量化"
+subtitle: "并行分片在线转换、六类搬运方案优缺点与实测速度对比，以及主流 RL 框架同步期量化实现"
 date: "2026-12-30"
 updated: "2026-12-30"
 category: "post-training"
 keywords: ["权重同步", "Megatron-Bridge", "CUDA IPC", "Mooncake", "NCCL"]
-summary: "70B Dense 到 671B MoE 模型在每轮 RL 策略更新后，都需要将数百 GB 至 TB 级参数从多维并行训练拓扑同步到推理集群。转换层借助 mbridge 与 Megatron-Bridge 完成并行重组、布局拆分与在线量化，搬运层则分别依托共卡 CUDA IPC、跨机 NCCL 广播与 Mooncake RDMA 实现高吞吐更新。"
+summary: "70B Dense 到 1T MoE 模型在每轮 RL 策略更新后，都需要将数百 GB 至 TB 级参数从多维并行训练拓扑同步到推理集群。文章对比共卡 CUDA IPC、NCCL 广播、分片直连 P2P、Mooncake 与 checkpoint-engine 的优缺点和实测速度，并核查主流开源框架在同步期执行 FP8、MXFP8 与 NVFP4 在线量化的架构路径。"
 featured: false
 ---
 
@@ -23,7 +23,13 @@ $$
 V_{\text{sync}} = N_{\text{param}} \times b_{\text{dtype}}
 $$
 
-在单源节点发送模型下，若发送端有效网络出口带宽为 $B_{\text{eff}}$，跨机同步耗时的理论下界为 $T_{\text{sync}} \ge V_{\text{sync}} / B_{\text{eff}}$。下表按理论带宽 $85\%$ 有效利用率估算常见模型在不同网络配置下的耗时下界，暂不计入格式转换与反序列化开销：
+一次端到端同步的总耗时由格式转换 $T_{\text{conv}}$、实际网络或显存搬运 $V_{\text{eff}} / B_{\text{eff}}$ 以及控制面与显存切换开销 $T_{\text{ctrl/mem}}$ 构成。启用流式双缓冲重叠后，总耗时近似满足：
+
+$$
+T_{\text{total}} \approx \max\!\left(T_{\text{conv}},\; \frac{V_{\text{eff}}}{B_{\text{eff}}}\right) + T_{\text{ctrl/mem}}
+$$
+
+其中 $V_{\text{eff}}$ 为实际发送字节量（受在线量化、分片过滤与稀疏增量影响），$B_{\text{eff}}$ 为链路有效带宽，$T_{\text{ctrl/mem}}$ 包含元数据交换、CUDA VMM 休眠唤醒、KV Cache 清空以及推理端量化重排耗时。下表按理论带宽 $85\%$ 有效利用率估算单源发送的纯网络耗时下界（$V_{\text{eff}} = V_{\text{sync}}$，暂不计入转换与控制开销）：
 
 | 模型规模与传输精度 | 单次同步字节量 $V_{\text{sync}}$ | 单口 100 Gb/s NIC（$\approx 10.6\text{ GB/s}$） | 单口 400 Gb/s NIC（$\approx 42.5\text{ GB/s}$） | 8×400 Gb/s 多轨聚合（$\approx 340\text{ GB/s}$） |
 | :--- | :---: | :---: | :---: | :---: |
@@ -136,7 +142,7 @@ def split_megatron_gqa_qkv(
 
 针对 RL 权重同步，`Megatron-Bridge` 用 `AutoBridge.get_conversion_tasks(model)` 将映射规划与实际张量搬运解耦，并在 `export_hf_weights()` 中提供 `cpu` 与 `current_pp_stage_only` 参数。开启 `current_pp_stage_only=True` 后，每个 PP stage 只导出本地持有的网络层，避免所有 rank 重复汇聚全模型。
 
-第二步发生在 2026 年 12 月。独立仓库 `NVIDIA-NeMo/Megatron-Bridge` 转为只读归档，全部桥接代码并入统一主仓 `NVIDIA/Megatron-LM` 下的 `megatron/bridge/` 目录。这次合并消除了 `Megatron-Core` 与桥接库之间的跨仓版本错配，让训练引擎、权重桥接与 RL 接口在同一发布周期内同步维护。
+第二步发生在 2026 年 12 月。独立仓库 `NVIDIA-NeMo/Megatron-Bridge` 转为只读归档，全部桥接代码并入统一主仓 `NVIDIA/Megatron-LM` 下的 `megatron/bridge/` 目录（转换核心位于 `megatron/bridge/conversion/`）。这次合并消除了 `Megatron-Core` 与桥接库之间的跨仓版本错配，让训练引擎、权重桥接与 RL 接口在同一发布周期内同步维护。
 
 下表总结主流开源 RL 框架在 2026 年底对桥接层的接入状态：
 
@@ -192,16 +198,11 @@ MoE 模型的独立张量个数远超稠密模型。一个 61 层、每层 256 �
 
 在 `verl` 官方 `sharded_p2p` 基准中（B300 节点、400 Gb/s RoCE、GPUDirect RDMA、NIXL 1.4.1、vLLM 0.24.0、512 MB 桶），同步 Qwen3-235B-A22B（Megatron `TP4/PP2/CP2/EP8` → vLLM `TP16/EP16`）时，`nccl` 广播耗时 `21.7 s`，`nixl` 环形传输耗时 `21.1 s`，`sharded_p2p` 降至 `6.35 s`。在 16×H20 集群上，当训推 EP 对齐（`EP16 → TP8/DP2/EP16`）时，235B BF16 同步进一步压至 `2.42 s`，有效模型吞吐达到 `194.3 GB/s`。
 
-### 3.4 发送前在线量化（Quantize-Before-Sync）
+### 3.4 发送前在线量化与稀疏增量压缩
 
-强化学习训练侧通常维持 BF16 权重与 FP32 主权重以保障更新精度。推理侧为了提升解码吞吐并腾出更多 KV Cache 空间，常采用 FP8（E4M3 块量化或 MXFP8）甚至 NVFP4/INT4 执行 rollout。低精度格式与微缩放布局详见 [TorchTitan 低精度训练：FP8、MXFP8 与 NVFP4](/post/torchtitan-low-precision-fp8-mxfp8-nvfp4)。
+当训练侧维持 BF16/FP32 参数而推理侧运行 FP8、MXFP8、NVFP4 或 INT4 时，将量化前移到转换层装桶阶段可把网络字节量直接压缩 $2\times$ 到 $4\times$，并省去推理侧多副本重复量化计算。这一机制涉及发送端与接收端放置权衡、scale 布局对齐、vLLM/SGLang 核函数重排以及训推 KL 偏移，第 6 节将对原理与各主流框架源码实现展开详细核查。
 
-如果先同步 BF16 权重再让每个推理副本各自量化，网络字节量会多花 $2\times$ 到 $4\times$，且所有推理副本都在重复执行量化核函数。发送前在线量化把量化算子前移到转换层装桶阶段。训练侧拆分出目标布局后，直接在 GPU 完成低精度转换，并将量化权重与对应 scale 打包写入同一个传输桶。
-
-上游仓库已形成多套工程实现。`Megatron-Bridge` 在 `fp8_export.py` 中定义了 `FP8ExportLayout`，严格区分普通 FP8 的 `float32` 块级 scale 与 MXFP8 的紧凑非 swizzle `uint8` scale。`Miles` 在 `HfWeightIteratorBridge` 中挂载了 `quantizer_fp8.py`、`quantizer_mxfp8.py`、`quantizer_nvfp4.py` 与 `quantizer_compressed_tensors.py`（对称 INT4 打包为 INT32），并按源参数名将权重与 scale 绑定为原子发送单元。`NeMo-RL` 在开启 `nvfp4_pertoken_rollout` 或 ModelOpt `real_quant` 时，通过 vLLM 原生 `reload_weights` 接口接收打包张量与 scale。
-
-> [!WARNING]
-> 触发条件：在未核验数值偏移的情况下开启 BF16 训练搭配 FP8/FP4 rollout 量化同步。失效结果：推理侧 `rollout_log_probs` 与训练侧重算概率之间的 KL 散度显著放大，可能引发策略梯度方差激增或训练发散。规避做法：上线前抽检训推概率偏移，并配合 [RL 中的训推一致性](/post/what-is-train-inference-consistency-in-rl) 所述的 Importance Sampling 修正与路由重放策略控制误差。
+除精度压缩外，另一条正交压缩思路是**无损稀疏增量同步**（如 `verl` 的 `delta_sharded` 与 `NeMo-RL` 的 `vllm_zmq_sparse` / `vllm_s3_sparse`）。在 RL 低学习率（如 $10^{-6}$）单步更新中，BF16 权重存在大量比特级未变动元素。`verl` 的 `delta_sharded` 让每个训练 rank 在本地将本卡分片与锁页内存快照做逐字节异或比对，仅把发生变化的 `(int32 位置索引, 新值)` 收集并流式广播。在 `verl` 从 0.5B 到 235B 的实测中，无损稀疏增量相比全量广播取得了 `1.3×` 至 `21×` 的加速，且在重建后与全量同步保持逐比特一致。
 
 ### 3.5 映射计划预编译与零拷贝张量视图
 
@@ -320,7 +321,7 @@ CUDA 驱动规范限制传统 `cudaIpcGetMemHandle` 仅适用于常规 `cudaMall
 
 共卡更新必须严格执行 `pause_generation → flush_cache → update_weights → continue_generation` 顺序。在途解码核函数绝不能与原地权重覆写并发执行。上一轮策略 $v_k$ 写入 RadixAttention 或 PagedAttention 前缀缓存的 KV Cache 必须清空，防止新策略 $v_{k+1}$ 误用旧策略算出的键值状态。
 
-## 5. 分离式搬运层：NCCL 广播、Mooncake RDMA 与弹性同步
+## 5. 分离式搬运层与六类权重同步方案综合对比
 
 当模型规模超过 200B 或集群扩至数百上千张 GPU 时，训练与推理各自的最优并行拓扑和算力配比分化明显。训练侧常采用 `TP4/PP4/EP16`，推理侧常采用大批量 `TP8/EP16` 或 PD 分离。系统因此转向训推分离（Disaggregated）架构，让训练池与推理池物理隔离，通过 InfiniBand 或 RoCEv2 网络跨机同步权重。
 
@@ -401,18 +402,51 @@ Mooncake Transfer Engine 维护的是按需点对点 RDMA 会话，不存在全�
 
 从 16 卡扩展至 256 卡（16 倍推理副本），DeepSeek-V3.1（FP8）与 1T 参数 Kimi-K2（FP8）的同步耗时几乎保持常数，分别稳定在 `11.3 s` 与 `16.0 s` 左右。Mooncake P2P 模式耗时仅比全集群 Broadcast 多不到 1 秒。在 Kimi-K2 生产千卡集群中，该引擎将 1T 模型全量刷新控制在约 `20 s`。
 
-### 5.4 四类跨机传输方案横向权衡：NCCL、Mooncake、NIXL 与 Ray Direct Transport
+### 5.4 各类权重同步方案的优缺点、失效边界与实测速度对比
 
-除 NCCL 广播与 Mooncake 之外，跨机搬运层在 2025 至 2026 年还发展出 **NVIDIA NIXL** 与 **Ray Direct Transport（RDT）** 两条路线。下表对比四类方案的核心差异：
+综合共卡与分离式全部路径，当前 RL 权重同步形成了七类工程方案。每种方案的吞吐上限、显存增量与容错弹性各有明确边界。
 
-| 传输方案 | 底层通信原语 | 典型数据流模式 | 弹性扩缩容与容错 | 硬件与生态支持 | 代表集成框架 |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| NCCL Broadcast / Reshard | NCCL 双边集合通信（Ring/Tree Broadcast、All-to-All Reshard） | 训练源（单点或按 PP/切片）→ 全体推理副本 | 弱（节点增减需重建通信器，单点故障易致全局 hang） | NVIDIA GPU（昇腾对应 HCCL） | `Slime`、`NeMo-RL`（`nccl_reshard`）、`verl`、`AReaL`、`OpenRLHF` |
-| Mooncake RDMA / `checkpoint-engine` | 单边 GPUDirect RDMA（`READ`/`WRITE`）+ Broadcast 双模 | 稳态走 Broadcast + IPC，扩容与恢复走多轨 P2P RDMA 拉取 | 强（P2P 会话隔离，支持无中断弹性扩容） | CUDA / ROCm / 昇腾 NPU，`PyTorch 2.16` 原生接入 | `checkpoint-engine`、`verl`、`Miles`、`ROLL`、`TorchTitan RL` |
-| NVIDIA NIXL | 多后端统一传输层（UCX / UCCL / Mooncake 插件，支持 `MAX_RMA_RAILS=8`） | 单边 P2P `WRITE`/`READ`，支持 D2D、H2D、H2H 与分片直写 | 强（按同步轮次动态更新对端句柄，无全局静态通信组） | NVIDIA / AMD GPU（昇腾对应 HIXL 适配层） | `NeMo-RL`（`NIXLCheckpointEngine`）、`verl`（`nixl` 与 `sharded_p2p`）、`vLLM` |
-| Ray Direct Transport（RDT） | Ray Actor 间零拷贝直连（绕过 CPU Object Store，底层走 NCCL/NIXL） | Pull-Based 按需拉取：推理侧借 `FakeRDTTensor` 录制切片计划精准拉取 | 中高（基于 Ray Actor 引用与直连通道动态绑定） | 深度集成 Ray 调度器与 vLLM `sharded_rdt_engine` | `vLLM`（Kimi-K2 BF16 在 48×8×H100 上同步约 `7.5 s`）、`SkyRL` |
+**共卡 CUDA IPC（配合 VMM 显存腾挪）** 跳过主机内存和网卡，利用片内 $3.35$–$8\text{ TB/s}$ HBM 带宽拷贝，对中小集群卡效最高。它的缺点同样明确：训练与推理必须时间片串行切换，无法实现物理并发异步。单卡同时面对训练态与唤醒权重槽位的显存峰值，还必须规避 `cudaIpcGetMemHandle` 与 VMM 分配器的不兼容限制。
 
-工程演进的共同方向是从全量推送（Push-All Broadcast）转向按切片点对点直写或按需拉取（Direct Sharded P2P）。无论是 `verl` 基于 NIXL/HIXL 的 `sharded_p2p`，还是 `vLLM` 基于 RDT 的 `sharded_rdt_engine`，加速来源均由两部分叠加：一是让全部训练 rank 并行发送以打破 rank 0 单点 NIC 限制，二是按目标推理 rank 的 TP/EP 所有权精确过滤以消除跨卡冗余字节。
+**单源或按 PP 分组的 NCCL Broadcast** 实现最简洁，在固定拓扑的中小分离集群上能复用树状集合通信带宽，无需额外维护 RDMA 服务。但它卡在源节点出口网卡带宽，广播全量模型会让高 TP/EP 推理卡丢弃大量冗余切片。静态通信组也缺少弹性，任一推理节点掉线都会导致通信器失效并打断全部健康副本。
+
+**分片直连 P2P 与 NCCL Resharding**（如 `verl` `sharded_p2p`、`delta_sharded` 与 `NeMo-RL` `nccl_reshard`）通过让全部训练 rank 并行发送且按目标 TP/EP 切片过滤，在实测中取得最高有效吞吐并显著压低稳态峰值显存（在 `verl` 64 卡测试中稳态 HBM 相比 `naive` IPC 降低 `0.83–8.60 GB`）。代价是首步干跑规划冷启动开销较大（`Megatron` 路径 Step 1 需 `74–352 s` 编译缓存，Step 2 起骤降至数秒），且 `NeMo-RL` `nccl_reshard` 目前要求 Megatron 后端、推理端 `ETP=1` 且不支持 `VPP > 1`。
+
+**`checkpoint-engine` Broadcast 模式** 在大规模全量刷新下吞吐极高，256 卡下耗时几乎与 16 卡持平，且能自动按剩余显存回退串行防 OOM。但它要求锁页主机内存暂存分片，且大集群同步仍需建立跨 PS 的集合通信组。**Mooncake P2P 模式** 则把控制面与数据面解耦为单边 RDMA 会话，获得极强的故障隔离与零中断弹性扩容能力。在全量集群刷新时，P2P 模式吞吐略低于流水线 Broadcast（256×H20 上约慢 `0.5–0.7 s`），且高度依赖正确的本地 HCA 亲和配置与大页内存注册。
+
+**NVIDIA NIXL 与 Ray Direct Transport（RDT）** 代表可插拔跨机单边传输栈。NIXL 统一封装 UCX、UCCL 与 Mooncake 插件（支持 `MAX_RMA_RAILS=8`），每步动态更新对端句柄且无静态通信组约束，但若只跑环形全量传输（不叠加分片过滤），耗时仍与 NCCL 相近。RDT 绕过 Ray CPU Object Store 并在 vLLM `sharded_rdt_engine` 中实现了按需拉取，在 48×8×H100 上将 Kimi-K2 BF16 同步压到约 `7.5 s`，缺点是强绑定 Ray 调度器与 vLLM 接口。
+
+**共享存储或对象存储回退路径**（如 `Slime` `update_weight_from_disk`、`AReaL` 磁盘路径、`NeMo-RL` `vllm_s3_sparse`）不依赖 RDMA 互联，天然支持跨机房异构恢复与离线复盘，但全量读写受限于存储 IOPS，百 B 级模型常需数分钟，仅适合无 RDMA 环境或配合稀疏增量压缩作为保底通道。
+
+下表按统一维度对比各方案的核心优缺点与失效边界：
+
+| 同步方案 | 核心优点 | 核心缺点与失效边界 | 显存增量开销 | 弹性扩缩容与容错 |
+| :--- | :--- | :--- | :--- | :--- |
+| 共卡 CUDA IPC（+ VMM） | 免网络与 CPU 跳板，利用 HBM 带宽，卡效高 | 仅限同机分时复用，无法物理分离异步，且须避开 VMM IPC 限制 | `1–2 × bucket` + 唤醒权重槽位 | 弱（与训练进程同生共死） |
+| 单源 / per-PP NCCL Broadcast | 实现简单，固定拓扑树状广播成熟，零额外服务 | 单源 NIC 瓶颈，TP/EP 接收冗余字节，节点故障引发全局重建或 hang | `1–2 × bucket` + NCCL 缓冲 | 弱（静态通信器强绑定） |
+| 分片直连 P2P / `nccl_reshard` | 全训练 rank 并行发送，零冗余切片，稳态速度与显存最优 | Step 1 干跑规划冷启动耗时长，`nccl_reshard` 限制 `ETP=1` 且不支持 VPP | 低（免全量 AllGather，仅双缓冲切片） | P2P 强（动态 peer），`nccl_reshard` 弱 |
+| `checkpoint-engine` Broadcast | 三阶段流水线可扩展至千卡，耗时近似常数，显存不足可自动降级 | 需要锁页主机内存暂存，全量更新依赖 PS 集合通信组 | 显存自适应（`2–8 GB` 桶，支持串行回退） | 中（稳态需同步组，配合 P2P 补齐） |
+| Mooncake P2P RDMA | 单边 RDMA 免远端 CPU 干预，多 HCA 聚合，扩容恢复零中断 | 全量同步吞吐略低于流水线 Broadcast，须精细配置 HCA 亲和与 MR | 极低（源端可驻留主机内存 MR） | 强（会话独立，单点故障零扩散） |
+| NIXL / Ray Direct Transport | NIXL 多后端统一且多轨，RDT 配合 `FakeRDTTensor` 精准拉取速度极快 | NIXL 需 UCX/RDMA 调优，RDT 强耦合 Ray 与 vLLM 生态 | `2 × bucket`（NIXL 默认 `5%` 显存/桶） | 强（无全局静态通信器） |
+| 共享存储 / 对象存储（含稀疏 S3） | 零 RDMA 依赖，跨网络解耦，天然可持久化复盘 | 全量吞吐低（分钟级），高存储 IOPS 压力，通常仅作保底或配合稀疏增量 | 极低（可经主机流式落盘） | 极强（完全异步解耦） |
+
+不同公开基准的硬件平台、模型规模与权重精度差异很大，绝不能脱离前提直接横比秒数。下表严格标注模型大小、精度、硬件互联与并行拓扑，汇总各一手上游仓库的公开实测速度：
+
+| 同步方案与来源 | 模型与传输精度 | 硬件与互联规格 | 训推并行配置 | 实测同步耗时 | 有效模型吞吐 |
+| :--- | :--- | :--- | :--- | :---: | :---: |
+| `verl` `naive` IPC / `vllm_ipc` | Qwen3-235B-A22B（BF16，470.2 GB） | 2×8 H20-96GB，NVLink + 8×200G RoCEv2 | VeOmni `SP2/EP8` → vLLM `TP8/DP2/EP16` | `10.02 s` / `9.03 s` | `46.9` / `52.1 GB/s` |
+| `verl` `sharded_p2p`（共卡对齐 EP） | Qwen3-235B-A22B（BF16，470.2 GB） | 2×8 H20-96GB，NVLink + 8×200G RoCEv2，NIXL 1.5.2 | VeOmni `EP16` → vLLM `TP8/DP2/EP16` | **`2.42 s`**（send `1.68 s`） | **`194.3 GB/s`** |
+| `verl` `nccl` / `nixl`（环形） | Qwen3-235B-A22B（BF16，470.2 GB） | B300 节点，400 Gb/s RoCE，NIXL 1.4.1，512 MB 桶 | Megatron `TP4/PP2/CP2/EP8` → vLLM `TP16/EP16` | `21.7 s` / `21.1 s` | `21.7` / `22.3 GB/s` |
+| `verl` `sharded_p2p`（分离直写） | Qwen3-235B-A22B（BF16，470.2 GB） | B300 节点，400 Gb/s RoCE，NIXL 1.4.1，512 MB 桶 | Megatron `TP4/PP2/CP2/EP8` → vLLM `TP16/EP16` | **`6.35 s`** | **`74.0 GB/s`** |
+| `verl` `sharded_p2p`（超大规模） | DeepSeek-V4.1-Flash（552B BF16，1,104.1 GB） | 64 卡昇腾 950DT（4×16），HIXL，总发送 `2.02 TiB` | VeOmni `CP2/EP16` → `TP1/DP64/EP64` | **`24.66–25.05 s`** | **`86.7–88.0 GB/s`**（总载荷） |
+| `checkpoint-engine` Broadcast / P2P | Qwen3-235B-A22B（BF16，470.2 GB） | 8×H800，TP8（约 `2.67 GiB` 桶） | 单机 PS → vLLM `TP8` | `6.22 s` / `7.10 s` | `75.6` / `66.2 GB/s` |
+| `checkpoint-engine` Broadcast / P2P | DeepSeek-V3.1（671B FP8，$\approx 671\text{ GB}$） | 256×H20（16×TP16，`8.00 GiB` 桶） | 分布式 PS → 16 副本 vLLM `TP16` | `11.33 s` / `11.81 s` | `59.2` / `56.8 GB/s` |
+| `checkpoint-engine` Broadcast / P2P | Kimi-K2（1T FP8，$\approx 1{,}000\text{ GB}$） | 256×H20（16×TP16，`8.00 GiB` 桶） | 分布式 PS → 16 副本 vLLM `TP16` | `16.04 s` / `16.75 s` | `62.3` / `59.7 GB/s` |
+| `vLLM` `sharded_rdt_engine`（RDT） | Kimi-K2（1T BF16，$\approx 2{,}000\text{ GB}$） | 48×8 H100（32 训练节点 → 16 推理节点） | 分布式 Trainer → 16 节点 vLLM | **`~7.5 s`** | **`~267 GB/s`** |
+
+注：表中“有效模型吞吐”统一按单份模型字节量除以实测耗时计算（DeepSeek-V4.1-Flash 一行按 `verl` 报告的 `2.02 TiB` 聚合扇出载荷口径）。同硬件对照最能反映机制差距：在相同 B300 400G RoCE 环境下，分片直连 `sharded_p2p` 将 235B 同步从 `21.7 s` 压到 `6.35 s`（`3.4×`）。在相同 256×H20 环境下，Mooncake P2P 仅比 Broadcast 慢不到 `0.8 s`，同时换来零停顿弹性扩容能力。
+
+![主流 RL 权重同步方案实测耗时与有效吞吐对照（按模型规模与硬件互联分组标注）](./assets/rl-weight-sync-07-sync-methods-speed-matrix.svg)
 
 ### 5.5 异步 RL 下的在途权重推进与版本协调
 
@@ -424,41 +458,114 @@ Mooncake Transfer Engine 维护的是按需点对点 RDMA 会话，不存在全�
 
 第三种是版本标签驱动的异步滚动更新（Version-Tagged Rolling Pull）。依托 Mooncake P2P 或 NIXL 的节点隔离能力，推理副本分批滚动拉取新权重，全集群无需同时停顿。每个样本记录生成各片段时使用的 `weight_version`（例如 `Slime` 在 `Sample` 中维护 `weight_versions` 列表）。训练器据此计算 staleness，决定触发 Importance Sampling 修正还是丢弃超龄样本。
 
-## 6. 主流开源 RL 框架权重同步实现对照
+## 6. 权重同步过程中的在线量化（In-Sync Quantization）
 
-基于六个主流开源 RL 框架 2026 年主干源码，下表对照它们在转换层、搬运层与关键优化上的工程选型：
+在大型 RL 生产集群中，训练侧普遍维持 BF16 权重与 FP32 主权重以保证优化器收敛稳定，而推理侧则希望在 FP8（E4M3 `128×128` block-wise、per-tensor 或 per-channel）、MXFP8（32 元素微缩放）、NVFP4（16 元素 FP8 局部 scale 加全局 scale）或 W8A8/INT4 下执行解码，既能压缩权重显存腾出更多 KV Cache 槽位，又能提高长思维链生成吞吐。如何在权重同步链路中插入量化算子，直接决定传输字节量、显存峰值与训推数值一致性。
 
-| 框架 | 转换层选型 | 共卡搬运路径 | 分离式搬运路径 | 典型特色与优化 |
+### 6.1 同步期量化的三种架构路径与系统权衡
+
+按量化发生的位置与训练精度的不同，开源生态形成了三种架构路径。
+
+#### 路径一：发送端量化（Quantize-Before-Sync）
+
+训练侧在 Bridge 转换并拆出目标布局后，直接在 GPU 上完成量化，将量化权重与配套 scale（如 DeepSeek `128×128` 块级 `weight_scale_inv`、MXFP8 `uint8` E8M0 scale 或 NVFP4 打包权重与双层 scale）按同一参数原子装桶发送。
+
+发送端量化的直接收益是把跨机传输字节量压缩 $2\times$ 到 $4\times$（1T MoE 从约 $2\text{ TB}$ 降至约 $1\text{ TB}$），同时整个集群只需在训练侧量化一次，避免 $R$ 个推理副本各自重复算一遍，也消除了推理侧加载 BF16 临时张量的显存尖峰。代价是占用训练端 GPU 算力，且发送端代码必须严格对齐推理引擎的量化粒度、取整规则与 scale 内存排布（例如 Blackwell DeepGEMM 要求的 `ue8m0` 变换布局）。
+
+#### 路径二：接收端量化（Quantize-On-Load）
+
+训练侧依然按纯 BF16 流式导出并传输权重，推理引擎在 `load_weights` 或原生 `reload_weights` 钩子内收到 BF16 张量后，当场在推理卡上执行在线量化并写入量化参数槽位。
+
+接收端量化的优点是训练端与推理端完全解耦。训练侧和传输协议无需感知推理侧采用的是 FP8、MXFP8 还是 NVFP4，也不必维护推理核函数的 scale 布局细节。缺点是跨机网络依然要承担全量 BF16 字节开销（比发送端量化多传 $2\times$ 数据），每个推理副本都要重复执行量化，且接收端在加载瞬间必须同时容纳 BF16 输入桶与目标量化权重，峰值显存压力更大。
+
+#### 路径三：低精度原生训练直通（FP8/MXFP8 Native Training → FP8 Rollout）
+
+当训练侧本身开启了 FP8 或 MXFP8 训练（低精度训练格式与微缩放细节见 [TorchTitan 低精度训练：FP8、MXFP8 与 NVFP4](/post/torchtitan-low-precision-fp8-mxfp8-nvfp4)）时，最理想的状态是把训练态低精度权重直接送给推理侧，免去重复量化。
+
+但在真实框架中，低精度训练并不总能零转换直通，核心障碍来自两类不匹配：
+
+1. 持久化权重仍在 BF16。例如 `verl` 的 MXFP8 方案（`fp8_recipe: "mxfp8"`）与 `NeMo-RL` 的 `nvfp4_pertoken` 默认均关闭 `fp8_param` 与 `fp4_param`。前向与反向只在 GEMM 输入端动态转成低精度，持久存储的参数本体仍是 BF16，因此同步期仍需从 BF16 重新量化。
+2. 量化粒度与 Scale 布局错位。即便训练侧开启 `fp8_param=true`，训练侧常用的 delayed scaling、per-tensor 缩放或 GEMM swizzled scale 往往无法被推理侧 DeepGEMM（要求 `128×128` block-wise 或紧凑非 swizzle `ue8m0`）、Marlin 或 FlashInfer 直接消费。只有当训练侧 Transformer Engine 存储的块粒度与推理侧一致（如 `Megatron-Bridge` 的 `FP8ExportLayout` 校验通过）时才能直出，否则仍须先还原为逻辑 BF16 再按推理格式重新量化。
+
+![权重同步期在线量化的三种架构路径对比：发送端量化、接收端量化与原生低精度训练直通](./assets/rl-weight-sync-06-in-sync-quantization-paths.svg)
+
+### 6.2 推理引擎接收端机制（vLLM 与 SGLang）与一致性边界
+
+无论发送端量化还是接收端量化，推理引擎在原地热更新量化权重时都面临一个容易忽略的底层限制：推理启动时的 `process_weights_after_loading()` 会改写权重的物理形状与排布。
+
+在冷启动加载阶段，vLLM 与 SGLang 的量化层（FP8、MXFP8、NVFP4、Marlin、CUTLASS、DeepGEMM、FlashInfer MoE）会把 checkpoint 格式的权重重排为核函数专用格式，包括 INT4/FP4 `int32` 打包、矩阵转置、`weight_scale_inv` 交错排布，以及绑定核函数常量（如 `gemm1_alpha`、`gemm1_beta`）。如果 RL 同步期间直接把新权重硬写进已重排的张量，或替换 `Parameter` 对象改变了显存虚拟指针，轻则产生乱码输出，重则破坏已捕获的 CUDA Graph。
+
+针对这一问题，两大推理引擎在 2025 至 2026 年都建立了明确的量化重载生命周期：
+
+#### vLLM 的 `reload_weights` 生命周期与原地指针保活
+
+在 `vLLM` 中，量化权重热更新必须运行在重载会话内（对应 `start_reload` / `finish_reload` 或层粒度的 `initialize_layerwise_reload` / `finalize_layerwise_reload`）。开始时先将层参数恢复为可接收 checkpoint 格式的状态，流式拷贝成对的新 `(weight, weight_scale_inv)`，全部桶写完后再原地重跑 `process_weights_after_loading()` 重建 Marlin、DeepGEMM 或 FlashInfer 核函数布局。同时，为了不破坏 CUDA Graph 绑定的虚拟指针，底层更新必须使用原地 `copy_`（如 `checkpoint-engine` 的 `patches/vllm_fp8.patch` 引入 `_wrap_parameter_or_copy` 并保留 `weight_loader` 属性，vLLM 新版通过 `replace_parameter(prefer_copy=True)` 实现 Reload-Safe Weights）。
+
+#### SGLang 的权重更新会话与延迟核函数重排
+
+在 `SGLang` 中，`update_weights_from_tensor` 与 `update_weights_from_distributed` 在 `begin_weight_update` / `end_weight_update` 会话内接收成对的量化权重与 `weight_scale_inv`（在 `FlattenedTensorBucket` 中以连续 `uint8` 打包，支持多 dtype 混装）。针对 Hopper 与 Blackwell 的 DeepGEMM，发送端（如 `Slime`/`Miles`/`AReaL`）会提前把 scale 转换为 `ue8m0` 排布，而最终的核函数重排与 Marlin/MXFP8 布局转换延迟到 `end_weight_update` 触发 `process_weights_after_loading` 一次性完成。
+
+#### 必须保留高精度的敏感层
+
+几乎所有主流框架在同步期量化时都会将数值敏感层与维度不对齐层排除在外，保留为 BF16 或 FP32。标准排除集合包括词表嵌入 `embed_tokens`、输出头 `lm_head`、MoE 路由门控 `router` / `gate`、所有归一化层、多模态视觉塔、MTP 投机头、维度不能被 `128×128` 整除的投影层，以及按需指定的首尾保护层（例如 `NeMo-RL` 与 `Miles` 的 `num_first_layers_in_bf16` / `num_last_layers_in_bf16`）。
+
+#### 同步期量化对训推一致性的影响
+
+量化同步会直接改变推理侧的采样分布。`verl` 团队在 `FP8-RL` 技术报告（`arXiv:2601.18150`）与 `docs/low_precision/fp8.md` 中给出了清晰实测：在 Qwen3-30B-A3B（H20，100 步 DAPO）上，训推 KL 散度（`rollout_corr/k3_kl`）严格呈现 `FP8 rollout-only > FP8 E2E > BF16 E2E` 的排序。FP8 E2E 相比 BF16 约使末期 KL 翻倍（`0.00065 → 0.00131`），若再叠加未校准的 FP8 KV Cache（`scales=1.0`），KL 会再翻倍至 `0.00290`（同时把 rollout 生成耗时再压低 `13%`）。在不开启 token 级 TIS（如 `C=2`）时，FP8 rollout-only 会出现明显精度回落，开启 TIS 或重要性采样修正后才能与 BF16 收敛曲线对齐。相关数学机制与偏差预算详见 [RL 中的训推一致性](/post/what-is-train-inference-consistency-in-rl)。
+
+### 6.3 主流开源框架同步期量化能力核查对照
+
+下表汇总八个主流上游仓库在 2026 年主干代码中核实到的同步期量化真实能力、放置位置与关键限制：
+
+| 框架 / 组件 | 量化放置位置 | 支持格式与粒度 | 核心源码模块与配置项 | 已知限制与工程边界 |
 | :--- | :--- | :--- | :--- | :--- |
-| `verl` | `Megatron-Bridge`（兼容 `mbridge`）、FSDP2 DTensor | `naive`（CUDA IPC / 本地重排）、`sharded_p2p` | 统一 `CheckpointEngine`：`nccl`、`hccl`、`nixl`、`mooncake`、`kimi_ckpt_engine`、`sharded_p2p`、`delta_sharded` | 后端抽象最全，`sharded_p2p` 支持所有权感知直写与 `rank_local_bake` 计划缓存，兼容稀疏增量同步 |
-| `Slime` / `Miles` | `Megatron-Bridge`（`HfWeightIteratorBridge`）+ 模型直转 + `mbridge` 插件 | `UpdateWeightFromTensor`（Gloo `gather_object` + `FlattenedTensorBucket` + CUDA IPC → SGLang） | `UpdateWeightFromDistributed`（per-PP NCCL + `rollout_engine_lock`）与 `Miles` `MooncakeTransport`（RDMA P2P） | 发送前在线量化链路齐全（FP8、MXFP8、NVFP4、INT4），`TensorBackuper` 常驻缓冲与 `TorchMemorySaver` 联动 |
-| `NeMo-RL` | 原生 `Megatron-Bridge` + Automodel | ZMQ + CUDA IPC（vLLM/TRT-LLM）、Ray CUDA IPC（SGLang）、MCore wake-reshard | NCCL 广播、`nccl_reshard`、`NIXLCheckpointEngine`（多轨 UCX）、稀疏增量（`vllm_zmq_sparse` / `vllm_s3_sparse`） | 单一配置项 `refit_transport` 统一路由，`nccl_reshard` 与 `reload_weights` 原生支持 NVFP4 与 real-quant 刷新 |
-| `AReaL` | `megatron-bridge`（推荐）与 `mbridge`（兼容默认）、FSDP | 本地权重驻留管理（`weight_residency`）与同机桥接 | `WeightUpdateController` + HTTP Gateway + XCCL/NCCL 广播与磁盘路径 | 独立权重更新控制网关，支持 SGLang/vLLM 多引擎代理与原生 MTP 投机解码头同步 |
-| `ROLL` | `mcore_adapter`（`ModelConverter`）、FSDP2 `model_update` | `ModelUpdateGroup` + `MultiprocessingSerializer`（CUDA IPC） | 多组 NCCL 广播 + Mooncake Store 异步中继（`RollArt` 架构） | 面向多任务 Agentic 异构集群，支持多目标集群分组更新与按步频 `frequency` 节流同步 |
-| `OpenRLHF` | DeepSpeed ZeRO-3 / FSDP 参数汇聚 | vLLM 原生 `weight_transfer_config: {"backend": "ipc"}` | vLLM 原生 `weight_transfer_config: {"backend": "nccl"}` | 轻量化接入 vLLM 标准 `start_weight_update` / `update_weights` / `finish_weight_update` 与 `reset_prefix_cache` |
+| **`NVIDIA/Megatron-LM`**（`megatron/bridge/`） | 原生导出直通 / 转换层 | TE `blockwise` FP8（`fp32` scale）、`mxfp8`（`(1, 32)` 非 swizzle `uint8` scale） | `conversion/fp8_export.py`（`FP8ExportLayout`、`detect_fp8_export_layout`）、`quant_bridge.py` | 交错 GLU 量化导出不支持 Megatron FSDP，需先导逻辑 BF16 再量化 |
+| **`Slime` & `Miles`** | 发送端量化 | `Slime` 支持 FP8 `128×128`（含 `ue8m0`）与 INT4，`Miles` 新增 MXFP8 与 NVFP4 | `quantizer_fp8.py`、`quantizer_mxfp8.py`、`quantizer_nvfp4.py`、`quantizer_compressed_tensors.py` | `Miles` NVFP4 导出不支持开启 `fp4_param_gather`，需用 `extra_high_precision_layers_megatron` 保护敏感层 |
+| **`verl`** | 发送端量化（+ FP8/MXFP8 E2E） | `FP8_BLOCK`（`128×128`）、`MXFP8`（32 元素）、可选 FP8 KV Cache | `verl/workers/qat/compressed_tensors.py`、`rollout.quantization.linear/moe`、vLLM `start_reload`/`finish_reload` | 压缩张量路径限 Megatron + vLLM/SGLang（SGLang 仅 Hopper 验证，不含 TRT-LLM/FSDP），MXFP8 主权重仍为 BF16 |
+| **`NeMo-RL`** | 双路径（FP8/NVFP4 走接收端，ModelOpt `real_quant` 走发送端） | DeepSeek sub-channel FP8、MXFP8、`nvfp4_pertoken`、ModelOpt 规范格式 | `init_fp8`、`nvfp4_pertoken_rollout`、`real_quant: true`、vLLM `initialize_layerwise_reload` | `nvfp4_pertoken` 传 BF16 在接收端量化路由专家，`real_quant` 需 policy-first 启动且不支持 `nccl_reshard` |
+| **`AReaL`** | 发送端量化 | FP8 `128×128`（Triton / Blackwell `ue8m0`）、per-tensor FP8 | `areal/engine/megatron_utils/fp8/quantize.py`（改自 `slime`）、`archon/fp8.py` | 需与推理侧 `weight_scale_inv` / `weight_scale` 命名及 `scale_dtype` 严格匹配 |
+| **`ROLL`** | 接收端量化 | Dense 支持 per-tensor 或 `128×128` per-block FP8，MoE 强制 `128×128` | `roll/utils/fp8.py`（`per_block_fp8_quant`）、`roll/third_party/vllm/fp8.py`、`hf_overrides.quantization_config` | 挂钩 `_fp8_linear_weight_loader` 在加载期量化 BF16 并跳过后处理，但仍消耗 BF16 网络带宽 |
+| **`OpenRLHF`** | 无内置同步期量化 | 主干代码默认传输 BF16 | `weight_transfer_config`（`ipc`/`nccl`） | 主干未包含 FP8/INT8 同步量化模块，依赖外部 vLLM 加载配置 |
+| **`checkpoint-engine`** | 搬运预量化 FP8 + scale | FP8 权重与 `weight_scale_inv` 同桶打包（`8 GB` 桶） | `ParameterServer`、`patches/vllm_fp8.patch`（`_wrap_parameter_or_copy`，对应 vLLM PR #24488） | 将 1T Kimi-K2 与 671B DeepSeek-V3.1 载荷减半，旧版 vLLM 需打补丁防止 FP8 重载破坏 CUDA Graph 指针 |
 
-对照可见，转换层正在向 `Megatron-Bridge`（已并入 `Megatron-LM`）与 PyTorch FSDP2 DTensor 集中，减少各框架重复维护模型映射表的成本。搬运层则通过统一插件接口（如 `verl` 与 `NeMo-RL` 的 `CheckpointEngine`、vLLM 的 `WeightTransferEngine`）分化为三条路径：共卡用扁平大桶 CUDA IPC，固定规模分离集群用 NCCL 广播或 `nccl_reshard`，大规模弹性与千亿 MoE 集群用 Mooncake RDMA、NIXL 或 RDT 的所有权感知 P2P 传输。
+逐框架拆解可以看到三条清晰的工程分野。第一阵营（`Slime`/`Miles`、`verl`、`AReaL` 与 `NeMo-RL` ModelOpt `real_quant`）坚持**发送端量化**，优先把跨机与跨卡传输字节量砍掉 $2\times$ 到 $4\times$，并由转换层精确输出 `weight_scale_inv` 与 `ue8m0` 布局。第二阵营（`ROLL` 与 `NeMo-RL` 的标准 FP8 / `nvfp4_pertoken`）选择**接收端量化**，以多传一倍 BF16 带宽换取训练导出器与推理核函数的低耦合。第三阵营（`checkpoint-engine`）作为纯数据面中间件，直接按字节透明搬运成对的 FP8 权重与 scale 桶，把万亿模型的跨集群同步时间压缩到 16–20 秒量级。
 
-## 7. 工程选型边界与排障检查清单
+## 7. 主流开源 RL 框架权重同步实现对照
 
-### 7.1 架构与传输选型边界
+综合转换层、搬运层与同步期量化三个维度，下表汇总六个主流开源 RL 框架 2026 年主干的完整技术栈：
 
-设计 RL 权重同步方案时，应按模型参数量、集群规模与量化需求选择转换与搬运组合：
+| 框架 | 转换层选型 | 共卡搬运路径 | 分离式搬运路径 | 同步期量化与典型特色 |
+| :--- | :--- | :--- | :--- | :--- |
+| `verl` | `Megatron-Bridge`（兼容 `mbridge`）、FSDP2 DTensor | `naive`（CUDA IPC / 本地重排）、`sharded_p2p` | 统一 `CheckpointEngine`：`nccl`、`hccl`、`nixl`、`mooncake`、`kimi_ckpt_engine`、`sharded_p2p`、`delta_sharded` | 发送端 `FP8_BLOCK`/`MXFP8` 量化、`sharded_p2p` 所有权直写与 `rank_local_bake` 缓存、无损稀疏增量同步 |
+| `Slime` / `Miles` | `Megatron-Bridge`（`HfWeightIteratorBridge`）+ 模型直转 + `mbridge` 插件 | `UpdateWeightFromTensor`（Gloo `gather_object` + `FlattenedTensorBucket` + CUDA IPC → SGLang） | `UpdateWeightFromDistributed`（per-PP NCCL + `rollout_engine_lock`）与 `Miles` `MooncakeTransport`（RDMA P2P） | 发送端量化覆盖最广（FP8 `ue8m0`、MXFP8、NVFP4、INT4），`TensorBackuper` 常驻缓冲与 `TorchMemorySaver` 联动 |
+| `NeMo-RL` | 原生 `Megatron-Bridge` + Automodel | ZMQ + CUDA IPC（vLLM/TRT-LLM）、Ray CUDA IPC（SGLang）、MCore wake-reshard | NCCL 广播、`nccl_reshard`、`NIXLCheckpointEngine`（多轨 UCX）、稀疏增量（`vllm_zmq_sparse` / `vllm_s3_sparse`） | `refit_transport` 统一路由，支持接收端 FP8/MXFP8/`nvfp4_pertoken` 与发送端 ModelOpt `real_quant` |
+| `AReaL` | `megatron-bridge`（推荐）与 `mbridge`（兼容默认）、FSDP | 本地权重驻留管理（`weight_residency`）与同机桥接 | `WeightUpdateController` + HTTP Gateway + XCCL/NCCL 广播与磁盘路径 | 发送端 FP8 `128×128`（含 `ue8m0`）量化，独立控制网关，支持原生 MTP 投机头同步 |
+| `ROLL` | `mcore_adapter`（`ModelConverter`）、FSDP2 `model_update` | `ModelUpdateGroup` + `MultiprocessingSerializer`（CUDA IPC） | 多组 NCCL 广播 + Mooncake Store 异步中继（`RollArt` 架构） | 接收端 FP8 在线量化，面向多任务 Agentic 异构集群，支持多目标分组与按步频 `frequency` 节流 |
+| `OpenRLHF` | DeepSpeed ZeRO-3 / FSDP 参数汇聚 | vLLM 原生 `weight_transfer_config: {"backend": "ipc"}` | vLLM 原生 `weight_transfer_config: {"backend": "nccl"}` | 轻量化对接 vLLM 标准权重更新协议，主干默认 BF16 同步 |
 
-| 场景条件 | 推荐转换层配置 | 推荐搬运层配置 | 关键调优参数 |
-| :--- | :--- | :--- | :--- |
-| $\le 70\text{B}$、8–64 卡、追求高卡效与强 on-policy | `Megatron-Bridge`（`current_pp_stage_only=True`）或 FSDP2 分桶 | 共卡 `FlattenedTensorBucket` + CUDA IPC + `sleep(level=2)` 两阶段唤醒 | 桶大小 `256–512 MB`，关闭暂存桶上下文的 `expandable_segments` |
-| $70\text{B}$–$235\text{B}$、固定分离集群、IB/RoCE 完备 | `Megatron-Bridge` + GPU 融合重排 + 预编译映射计划 | 多 PP 源 NCCL 广播、`nccl_reshard` 或 `checkpoint-engine` Broadcast | 控制 `update_weights_bucket_memory_ratio` 在 `0.05` 左右，多源并发加锁防乱序 |
-| $> 235\text{B}$ MoE、数百至数千卡、需弹性扩容或容错 | `Megatron-Bridge` + 发送前 FP8/NVFP4 量化 + 干跑切片探针 | `checkpoint-engine`（Broadcast + Mooncake P2P）或 `sharded_p2p`（NIXL/Mooncake/RDT） | 显式绑定本地 RDMA HCA（`MOONCAKE_DEVICE` / `NCCL_IB_HCA`），开启多轨 `MAX_RMA_RAILS` |
+## 8. 工程选型边界与排障检查清单
 
-### 7.2 上线前核验与故障排查清单
+### 8.1 按规模、形态与互联的工程选型矩阵
+
+设计 RL 权重同步与在线量化方案时，应按模型参数量、部署形态、互联带宽与推理精度目标共同决策：
+
+| 模型规模与部署场景 | 互联与硬件条件 | 推荐转换与量化配置 | 推荐搬运层配置 | 关键调优参数 |
+| :--- | :--- | :--- | :--- | :--- |
+| 7B–70B Dense，共卡同步 / 强 on-policy | 单机或 8–64 卡 NVLink | `Megatron-Bridge`（`current_pp_stage_only=True`）或 FSDP2，显存紧张时开 FP8 发送端量化 | 共卡 `FlattenedTensorBucket` + CUDA IPC + `sleep(level=2)` 两阶段唤醒 | 桶长 `256–512 MB`，关闭暂存桶上下文 `expandable_segments` |
+| 70B–235B MoE，固定分离集群 | 100G–400G IB / RoCEv2 | `Megatron-Bridge` + GPU 融合重排 + 预编译映射计划 + 发送端 `FP8_BLOCK` / `MXFP8` | `sharded_p2p`（NIXL/Mooncake）、`nccl_reshard` 或 `checkpoint-engine` Broadcast | `update_weights_bucket_memory_ratio=0.05`，开启 token 级 TIS 稳住量化 KL |
+| 235B–1T MoE，百卡至千卡弹性异步集群 | 多轨 200G/400G RoCE / IB | `Megatron-Bridge` + 发送端 FP8/NVFP4 量化 + 干跑切片探针（缓存 plan key） | `checkpoint-engine`（稳态 Broadcast + 扩容 Mooncake P2P）或 `sharded_p2p` / RDT | 绑定本地 HCA（`MOONCAKE_DEVICE` / `NCCL_IB_HCA`），开启 `MAX_RMA_RAILS` |
+| 异构跨池 / 无高速 RDMA 带宽受限集群 | 常规以太网或共享对象存储 | 稀疏增量编码（`delta_sharded` / XOR 压缩）+ 必要时接收端量化 | `vllm_zmq_sparse` / `vllm_s3_sparse` 或磁盘增量同步 | 按步频节流同步，配合离线与在线 staleness 上界控制 |
+
+### 8.2 上线前核验与故障排查清单
 
 1. 检查共卡显存预算。确认训练峰值显存加上 $2 \times B_{\text{bucket}}$ 小于单卡可用 HBM，并验证推理引擎按 `weights → sync → kv_cache` 两阶段顺序唤醒。若同步期触发 OOM，优先下调 `--update-weight-buffer-size` 或 `PS_MAX_BUCKET_SIZE_GB`，不要先砍训练 batch size。
 2. 检查 CUDA IPC 与 VMM 边界。若共卡同步报 `cudaErrorInvalidValue` 或 `illegal memory access`，先确认发送端暂存桶未分配在 `CuMemAllocator`、`TorchMemorySaver` 或 `expandable_segments:True` 空间内。再核对跨进程是否通过物理 GPU UUID 改写了本地设备号，并确认发送端等待消费端同步 ACK 后才复用缓冲。
 3. 抽检 MoE 与融合投影数值。接入新模型后，在 Step 0 对比训练导出权重与原始 HF checkpoint 的 `max_abs_diff`。重点核验 SwiGLU 门控与上投影顺序、GQA QKV 解交织维度、词表 padding 截断以及本地专家到全局专家的映射，详细定位流程见 [RL 训练精度排查方法论](/post/rl-training-precision-debugging-methodology)。
-4. 排查 NCCL 死锁与 RDMA 网卡亲和。分离式 NCCL 同步 hang 住时，检查是否缺少全局互斥锁导致多个 PP 组或异步步骤乱序调用 `dist.broadcast`，同时核对各推理引擎的 `rank_offset` 与 `world_size` 是否连续无重叠。启用 Mooncake 或 NIXL 跑 RDMA 时，确认已绑定与 GPU 同 PCIe Switch 的本地 HCA。
-5. 分开统计 Step-1 冷启动与稳态耗时。Step 1 包含通信组初始化、RDMA Memory Region 注册与 `rank_local_bake` 切片计划编译，耗时会显著高于稳态。若 Step 2+ 仍偏慢，重点检查计划缓存是否生效、是否每步频繁调用 `empty_cache()` 或遗漏发送前在线量化。
-6. 核验 KV Cache 刷新与版本一致性。确认每次权重覆写前均触发 `flush_cache` 或 `reset_prefix_cache`，并确认异步滚动更新下的每条轨迹准确携带对应 `weight_version`，防止旧策略前缀缓存混入新策略采样。
+4. 核验同步期量化布局与敏感层排除。开启 FP8、MXFP8 或 NVFP4 同步时，核对发送端 `weight_scale_inv` 粒度（`128×128` 或 `32` 元素 `ue8m0`）与推理核函数一致，并保留 `embed_tokens`、`lm_head`、MoE router 与归一化层为 BF16。同时确认 vLLM 走 `start_reload`/`finish_reload`、SGLang 在 `end_weight_update` 重跑后处理，避免 CUDA Graph 指针失效。
+5. 监控量化同步后的训推 KL 偏移。在切换至 FP8/FP4 rollout 的前 10 个训练步，重点对比 `rollout_corr/k3_kl` 与 BF16 基线。如果开启了 FP8 KV Cache，需检查注意力 scale 是否保留了 dummy 初始化的随机脏值，并配合 TIS 或重要性采样修正控制方差。
+6. 排查 NCCL 死锁与 RDMA 网卡亲和。分离式 NCCL 同步 hang 住时，检查是否缺少全局互斥锁导致多个 PP 组或异步步骤乱序调用 `dist.broadcast`，同时核对各推理引擎的 `rank_offset` 与 `world_size` 是否连续无重叠。启用 Mooncake 或 NIXL 跑 RDMA 时，确认已绑定与 GPU 同 PCIe Switch 的本地 HCA。
+7. 分开统计 Step-1 冷启动与稳态耗时。Step 1 包含通信组初始化、RDMA Memory Region 注册与 `rank_local_bake` 切片计划编译，耗时会显著高于稳态。若 Step 2+ 仍偏慢，重点检查计划缓存是否生效、是否每步频繁调用 `empty_cache()` 或未开启发送端量化。
+8. 核验 KV Cache 刷新与版本一致性。确认每次权重覆写前均触发 `flush_cache` 或 `reset_prefix_cache`，并确认异步滚动更新下的每条轨迹准确携带对应 `weight_version`，防止旧策略前缀缓存混入新策略采样。
 
 ## 参考文献
 
@@ -466,10 +573,11 @@ Mooncake Transfer Engine 维护的是按需点对点 RDMA 会话，不存在全�
 2. ISEEKYAN. **[MBridge: Bridge Megatron-Core to Hugging Face / Reinforcement Learning](https://github.com/ISEEKYAN/mbridge)**. GitHub Repository, 2025. — 社区早期在线无盘权重桥接原型，其核心架构被 `Megatron-Bridge` 采纳并演进。
 3. Ruoyu Qin, Zheming Li, Weiran He, Jialei Cui, Feng Ren, Mingxing Zhang, Yongwei Wu, Weimin Zheng, Xinran Xu. **[Mooncake: Trading More Storage for Less Computation — A KVCache-centric Architecture for Serving LLM Chatbot](https://arxiv.org/abs/2407.00079)**. USENIX FAST 2025 (Best Paper Award). — 提出 Mooncake 分离式架构与基于单边 RDMA 的高性能传输引擎，对应开源仓库 `kvcache-ai/Mooncake`。
 4. Kimi Team. **[Kimi K2: Open Agentic Intelligence](https://arxiv.org/abs/2507.20534)**. arXiv:2507.20534, 2025. — 介绍万亿参数 MoE 模型 Kimi-K2 的 RL 训练基础设施与三阶段流水线权重广播机制，对应开源中间件 `MoonshotAI/checkpoint-engine`。
-5. Moonshot AI. **[Checkpoint Engine: Lightweight Middleware for In-Place LLM Weight Updates](https://github.com/MoonshotAI/checkpoint-engine)**. GitHub Repository, 2025–2026. — 实现 `ParameterServer` 双模（Broadcast + Mooncake P2P）权重更新、CUDA IPC 共享与多模型多集群实测基准。
-6. verl Contributors. **[verl Checkpoint Engine & Direct Sharded P2P Weight Synchronization](https://github.com/verl-project/verl/blob/main/verl/checkpoint_engine/README.md)**. GitHub Repository, 2025–2026. — 定义统一 `CheckpointEngine` 抽象，涵盖 `naive`、NCCL/HCCL、NIXL、Mooncake、`kimi_ckpt_engine` 与 `sharded_p2p` 实现及 235B/552B 实测基准。
-7. THUDM & RadixArk. **[slime](https://github.com/THUDM/slime) & [Miles](https://github.com/radixark/miles)**. GitHub Repositories, 2025–2026. — 实现共卡 Gloo + `FlattenedTensorBucket` + CUDA IPC、分离式 per-PP NCCL、`MooncakeTransport` 以及发送前在线 FP8/MXFP8/NVFP4 量化同步。
-8. NVIDIA NeMo-RL Contributors. **[NeMo-RL Weight Refit & Checkpoint Engines Design](https://github.com/NVIDIA-NeMo/RL/blob/main/docs/guides/refit.md)**. GitHub Repository, 2025–2026. — 详述 `refit_transport` 路由（CUDA IPC、NCCL、`nccl_reshard`、`NIXLCheckpointEngine`、稀疏增量）与 vLLM `reload_weights` 集成。
-9. Wei Gao, Yuheng Zhao, Tianyuan Wu, Shaopan Xiong, et al. **[RollArt: Disaggregated Multi-Task Agentic RL Training at Scale](https://arxiv.org/abs/2512.22560)**. arXiv:2512.22560, 2025. — 对应开源仓库 `alibaba/ROLL`，探讨异构分离式 Agentic RL 架构及基于 Mooncake 的异步权重与状态流转。
-10. AReaL & OpenRLHF Contributors. **[AReaL](https://github.com/areal-project/AReaL) & [OpenRLHF](https://github.com/OpenRLHF/OpenRLHF)**. GitHub Repositories, 2025–2026. — 分别提供 `megatron-bridge` 后端与独立权重更新网关，以及基于 vLLM 原生 `weight_transfer_config`（IPC/NCCL）的轻量化同步实现。
-11. vLLM & SGLang Contributors. **[vLLM Weight Transfer & CuMemAllocator](https://github.com/vllm-project/vllm)** & **[SGLang Weight Sync & FlattenedTensorBucket](https://github.com/sgl-project/sglang)**. GitHub Repositories, 2025–2026. — 实现基于 CUDA VMM 的推理引擎休眠唤醒、扁平大桶打包、`StatelessProcessGroup` 与 Ray Direct Transport 分片拉取引擎。
+5. Moonshot AI. **[Checkpoint Engine: Lightweight Middleware for In-Place LLM Weight Updates](https://github.com/MoonshotAI/checkpoint-engine)**. GitHub Repository, 2025–2026. — 实现 `ParameterServer` 双模（Broadcast + Mooncake P2P）权重更新、CUDA IPC 共享、FP8 权重重载补丁（`patches/vllm_fp8.patch`）与多模型多集群实测基准。
+6. verl Contributors. **[verl Checkpoint Engine, Sharded P2P, Delta Sync & Low-Precision FP8/MXFP8 Docs](https://github.com/verl-project/verl/blob/main/verl/checkpoint_engine/README.md)**. GitHub Repository, 2025–2026. — 定义统一 `CheckpointEngine` 抽象与 `sharded_p2p`、`delta_sharded` 实现，并提供 `FP8_BLOCK` / `MXFP8` 在线量化同步方案及 235B/552B 实测基准。
+7. Zhaopeng Qiu, Shuang Yu, Jingqi Zhang, Shuai Zhang, Xue Huang, Jingyi Yang, Junjie Lai. **[FP8-RL: A Practical and Stable Low-Precision Stack for LLM Reinforcement Learning](https://arxiv.org/abs/2601.18150)**. arXiv:2601.18150, 2026. — 系统评测 BF16、FP8 Rollout-Only、FP8 E2E 与 FP8 KV Cache 在强化学习中的 KL 偏移、吞吐加速与 TIS 稳定性边界。
+8. THUDM & RadixArk. **[slime](https://github.com/THUDM/slime) & [Miles](https://github.com/radixark/miles)**. GitHub Repositories, 2025–2026. — 实现共卡 Gloo + `FlattenedTensorBucket` + CUDA IPC、分离式 per-PP NCCL、`MooncakeTransport` 以及发送端在线 FP8（`ue8m0`）、MXFP8、NVFP4 与 INT4 量化同步。
+9. NVIDIA NeMo-RL Contributors. **[NeMo-RL Weight Refit, NCCL Reshard, ModelOpt Real-Quant & Per-Token NVFP4 Rollout](https://github.com/NVIDIA-NeMo/RL/blob/main/docs/guides/refit.md)**. GitHub Repository, 2025–2026. — 详述 `refit_transport` 路由（CUDA IPC、NCCL、`nccl_reshard`、`NIXLCheckpointEngine`、稀疏增量）及接收端 FP8/NVFP4 与发送端 ModelOpt `real_quant` 重载机制。
+10. Wei Gao, Yuheng Zhao, Tianyuan Wu, Shaopan Xiong, et al. **[RollArt: Disaggregated Multi-Task Agentic RL Training at Scale](https://arxiv.org/abs/2512.22560)**. arXiv:2512.22560, 2025. — 对应开源仓库 `alibaba/ROLL`，探讨异构分离式 Agentic RL 架构、基于 Mooncake 的异步权重流转与接收端 FP8 在线量化配置。
+11. AReaL & OpenRLHF Contributors. **[AReaL](https://github.com/areal-project/AReaL) & [OpenRLHF](https://github.com/OpenRLHF/OpenRLHF)**. GitHub Repositories, 2025–2026. — 分别提供 `megatron-bridge` 后端、发送端 FP8 `128×128` 量化与独立权重更新网关，以及基于 vLLM 原生 `weight_transfer_config`（IPC/NCCL）的轻量化同步实现。
+12. vLLM & SGLang Contributors. **[vLLM Weight Transfer, Reload-Safe Weights & CuMemAllocator](https://github.com/vllm-project/vllm)** & **[SGLang Weight Sync & FlattenedTensorBucket](https://github.com/sgl-project/sglang)**. GitHub Repositories, 2025–2026. — 实现基于 CUDA VMM 的推理引擎休眠唤醒、扁平大桶打包、`process_weights_after_loading` 量化热重载与 Ray Direct Transport 分片拉取引擎。
