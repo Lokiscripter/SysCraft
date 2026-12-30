@@ -139,6 +139,10 @@
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* Disable transitions cleanly instead of forcing `transition-duration: 0.01ms`
+       onto `*` (whose default `transition-property` is `all`), which otherwise starts
+       0.01ms geometry transitions on SVG <foreignObject> and causes Mermaid v11
+       flowchart `getBBox()` layout measurements to read the 2000px initial size. */
+    transition: none !important;
   }
 }
