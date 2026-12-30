@@ -5,11 +5,11 @@ date: "2026-12-30"
 updated: "2026-12-30"
 category: "post-training"
 keywords: ["权重同步", "Megatron-Bridge", "CUDA IPC", "Mooncake", "NCCL"]
-summary: "70B Dense 到 1T MoE 模型在每轮 RL 策略更新后，都需要将数百 GB 至 TB 级参数从多维并行训练拓扑同步到推理集群。文章对比共卡 CUDA IPC、NCCL 广播、分片直连 P2P、Mooncake 与 checkpoint-engine 的优缺点和实测速度，并核查主流开源框架在同步期执行 FP8、MXFP8 与 NVFP4 在线量化的架构路径。"
+summary: "当 RL 后训练进入 2.74T MiniMax-M4 与 2.8T Kimi K3.1 Pro 等多万亿参数 MoE 级别，每轮策略更新都要跨不对称拓扑同步数 TB 权重与数十万张量。文章结合 6 张张量分发与协议时序 Mermaid 图，对比共卡 CUDA IPC、NCCL 广播、分片直连 P2P、Mooncake 与 checkpoint-engine 的优缺点和实测速度，并核查同步期 FP8、MXFP8、MXFP4 与 NVFP4 在线量化实现。"
 featured: false
 ---
 
-一个 70B Dense 模型在 BF16 精度下占用约 $140\text{ GB}$ 参数空间。一个 671B MoE 模型（如 DeepSeek-V3/V3.1）在 BF16 下达到约 $1.34\text{ TB}$。万亿参数的 Kimi-K2 在 FP8 精度下也接近 $1\text{ TB}$。在强化学习后训练（PPO、GRPO、DAPO）的每个迭代步中，actor 完成梯度更新后，系统都必须把新版本参数同步到全部 rollout 推理引擎，才能生成对齐新策略的下一批轨迹。
+随着前沿后训练步入多万亿参数混合专家（MoE）时代，权重同步正成为决定 RL 迭代吞吐的首要瓶颈。2026 年公开的旗舰模型 **MiniMax-M4**（2.74T 总参数 / 66B 激活 / 384 路由专家）与 **Kimi K3.1 Pro**（2.8T 总参数 / 104B 激活 / 93 层 896 路由专家）在 BF16 精度下占用 $5.48\text{ TB}$ 至 $5.60\text{ TB}$ 参数空间，压缩到原生 FP4 或 MXFP4 后仍达 $1.49\text{–}1.55\text{ TB}$。相比早期的 70B Dense（BF16 仅 $140\text{ GB}$），以及 671B DeepSeek-V3.1（BF16 约 $1.34\text{ TB}$）和 1T Kimi-K2（FP8 约 $1\text{ TB}$），3T 级前沿 MoE 将单次同步字节量推高一个数量级，同时把独立专家张量数量拉到数万至二十余万级。在 PPO、GRPO、DAPO 或 CISPO 的每个迭代步中，actor 完成梯度更新后，系统必须把新版本参数高效送达全部 rollout 推理引擎，才能继续生成对齐新策略的轨迹。
 
 Rollout 到 Trainer 方向搬运的是 token 轨迹与多模态样本，该方向的数据打包、Ray 传输与 TransferQueue 优化见 [RL 数据打包、Ray 传输与多模态流水线](/post/rl-data-packing-ray-transport-and-multimodal-pipeline)。Trainer 到 Rollout 方向的权重同步位于反向链路。它的单次搬运量达到数百 GB 至 TB 级，而且两端并行切分策略与张量内存排布高度不对称。
 
@@ -33,13 +33,19 @@ $$
 
 | 模型规模与传输精度 | 单次同步字节量 $V_{\text{sync}}$ | 单口 100 Gb/s NIC（$\approx 10.6\text{ GB/s}$） | 单口 400 Gb/s NIC（$\approx 42.5\text{ GB/s}$） | 8×400 Gb/s 多轨聚合（$\approx 340\text{ GB/s}$） |
 | :--- | :---: | :---: | :---: | :---: |
-| 7B Dense（BF16） | $\approx 14\text{ GB}$ | $1.32\text{ s}$ | $0.33\text{ s}$ | $0.04\text{ s}$ |
-| 70B Dense（BF16） | $\approx 140\text{ GB}$ | $13.2\text{ s}$ | $3.29\text{ s}$ | $0.41\text{ s}$ |
-| 235B MoE（BF16） | $\approx 470\text{ GB}$ | $44.3\text{ s}$ | $11.1\text{ s}$ | $1.38\text{ s}$ |
-| 671B MoE（BF16） | $\approx 1{,}342\text{ GB}$ | $126.6\text{ s}$ | $31.6\text{ s}$ | $3.95\text{ s}$ |
-| 1T MoE（FP8） | $\approx 1{,}000\text{ GB}$ | $94.3\text{ s}$ | $23.5\text{ s}$ | $2.94\text{ s}$ |
+| 70B Dense（BF16，早期基线） | $\approx 140\text{ GB}$ | $13.2\text{ s}$ | $3.29\text{ s}$ | $0.41\text{ s}$ |
+| 235B MoE（BF16，如 Qwen3-235B） | $\approx 470\text{ GB}$ | $44.3\text{ s}$ | $11.1\text{ s}$ | $1.38\text{ s}$ |
+| 671B MoE（BF16，如 DeepSeek-V3.1） | $\approx 1{,}342\text{ GB}$ | $126.6\text{ s}$ | $31.6\text{ s}$ | $3.95\text{ s}$ |
+| 1T MoE（FP8，如 Kimi-K2） | $\approx 1{,}000\text{ GB}$ | $94.3\text{ s}$ | $23.5\text{ s}$ | $2.94\text{ s}$ |
+| 1.6T MoE（BF16，DeepSeek-V4-Pro） | $\approx 3{,}200\text{ GB}$ | $301.9\text{ s}$ | $75.3\text{ s}$ | $9.41\text{ s}$ |
+| 2.74T MoE（BF16，MiniMax-M4） | $\approx 5{,}480\text{ GB}$ | $517.0\text{ s}$ | $128.9\text{ s}$ | $16.1\text{ s}$ |
+| 2.74T MoE（FP4/FP8 QAT，MiniMax-M4） | $\approx 1{,}550\text{ GB}$ | $146.2\text{ s}$ | $36.5\text{ s}$ | $4.56\text{ s}$ |
+| 2.8T MoE（BF16，Kimi K3.1 Pro） | $\approx 5{,}600\text{ GB}$ | $528.3\text{ s}$ | $131.8\text{ s}$ | $16.5\text{ s}$ |
+| 2.8T MoE（MXFP4，Kimi K3.1 Pro） | $\approx 1{,}490\text{ GB}$ | $140.6\text{ s}$ | $35.1\text{ s}$ | $4.38\text{ s}$ |
 
-从数量级可以看到，如果千亿级 MoE 集群沿用单源 rank 0 串行推送或先落盘再加载，一次权重更新就会拖慢整个 RL 训练步数分钟。
+注：上表按各模型公开参数量与数据格式估算理论传输下界。其中 `MiniMax-M4` 混合 FP4/FP8 QAT 计入 384 路由专家 1D 块缩放 FP4、注意力与共享专家 FP8 及 scale 开销约 $1.55\text{ TB}$。`Kimi K3.1 Pro` 原生 MXFP4 按每 32 元素附 1 字节 E8M0 scale 折合 $0.531\text{ B/param}$ 约 $1.49\text{ TB}$。第 5.4 节再对照真实集群实测耗时。
+
+从量级变化可以看出 3T 级前沿模型为何更容易卡在权重分发上。在 70B Dense 上，单口 400G NIC 只需 $3.29\text{ s}$。到了 2.74T `MiniMax-M4` 与 2.8T `Kimi K3.1 Pro` 级别，全量 BF16 经单口 400G NIC 串行推送需要超过两分钟（$128.9\text{–}131.8\text{ s}$），即便打满单节点 8×400G 多轨聚合也仍要 $16\text{ s}$ 以上。只有同时叠加**多源分片并发直连**与**同步期 FP4/MXFP4 在线量化**（将载荷压缩 $3.5\times\text{–}3.8\times$），才能把 3T 级模型拉回秒级刷新窗口。
 
 带宽之外，另一重工程障碍来自训推并行拓扑与张量语义的不对称。训练引擎（Megatron-Core 或 FSDP2）需要容纳梯度、FP32 优化器状态与长序列激活，常启用 5D 或 6D 混合并行。这些维度包括数据并行 DP、张量并行 TP、流水线并行 PP、虚拟流水线并行 VPP、上下文并行 CP，以及专家并行 EP 与 ETP。推理引擎（vLLM、SGLang、TensorRT-LLM）追求低延迟自回归解码与大 KV Cache 空间，通常只启用较小的 TP、DP 与 EP，很少引入训练侧的 PP 或 VPP 切分。
 
@@ -93,9 +99,24 @@ $$
 
 不同模型子类维护各自的命名映射表与参数状态规则。这些规则标明每个张量的切分维度 `partition_dim` 以及转换模式，覆盖普通 TP 切分、QKV 融合重排、SwiGLU 门控拆分、MoE 专家合并与多模态视觉塔映射。
 
-在线转换有两处极易触发静默精度错误。第一处是局部层号到全局层号的映射。启用 PP 与 VPP 后，单个 rank 持有的 `decoder.layers[idx]` 只是局部编号。在线导出必须读取每个层对象的 `layer.layer_number - 1` 还原全局索引，离线转换则按 `vpp_stage * pp_size + pp_stage` 累加前置 stage 层数。
+在线转换有两处极易触发静默精度错误。第一处是局部层号到全局层号的映射。启用 PP 与 VPP 后，单卡持有的 `decoder.layers[idx]` 只是局部编号。在线导出须读取 `layer.layer_number - 1` 还原全局索引，离线转换则按 `vpp_stage * pp_size + pp_stage` 累加前置 stage 层数。
 
-第二处是融合权重在 TP 合并时的切分顺序。以 SwiGLU 的 `linear_fc1` 为例，Megatron-Core 在每个 TP rank 上把本分片的 `gate` 与 `up` 拼在同一张量内。若先沿 `dim=0` 把全部 TP 分片直接 `torch.cat` 再对半拆分，不同 rank 的 gate 与 up 会错位混排。正确做法是先对每个 TP 分片各自 `chunk(2)` 拆出局部 gate 与局部 up，再分别跨 TP rank 拼接。GQA 场景下的 `linear_qkv` 同理，它在每个 TP 分片内按 query group 交错存放 $[Q_g, K_g, V_g]$，必须先按 `(num_query_groups, q_per_kv + 2, head_dim, hidden_size)` 重塑再切片还原：
+第二处是融合权重在 TP 合并时的切分顺序。Megatron-Core 在每个 TP rank 的 `linear_fc1` 内拼接局部 `gate` 与 `up`。若先跨 TP 执行 `torch.cat` 再对半拆分，不同 rank 的行会错位混排。正确顺序是先对每个分片 `chunk(2)` 再跨 TP 拼接。GQA 的 `linear_qkv` 在分片内按 query group 交错存放 $[Q_g, K_g, V_g]$，须先重塑为 `(num_query_groups, q_per_kv + 2, head_dim, hidden_size)` 再切片。词表嵌入 `word_embeddings.weight` 与输出头 `output_layer.weight` 则须按 `hf_config.vocab_size` 截断尾部 TP 补零。
+
+```mermaid
+%% caption: Megatron 3D/5D 并行分片经局部聚合、GPU 融合拆解到连续 uint8 装桶的张量变换流程
+flowchart TD
+    S0["训练侧本地分片 (PP / VPP / TP / EP)<br/>current_pp_stage_only=True 仅导出本 stage 层"] --> S1["层号重映射<br/>decoder.layers[idx] → layer.layer_number - 1"]
+    S1 --> B1["GQA linear_qkv (QKVMapping)<br/>TP 局部 AllGather → view(G, q_per_kv+2, d, H)<br/>GPU 解交织为 q_proj / k_proj / v_proj"]
+    S1 --> B2["SwiGLU linear_fc1 / MoE FusedGatedExpertMapping<br/>各 TP 分片先 chunk(2) 拆 gate 与 up 再跨 TP 拼接<br/>EP 本地专家解包并映射全局 expert_id"]
+    S1 --> B3["词表与常规投影 (DirectMapping)<br/>word_embeddings / output_layer 截断至 vocab_size<br/>兼容张量直接返回零拷贝 view / narrow"]
+    B1 --> B4["连续大桶打包 (FlattenedTensorBucket)<br/>tensor.flatten().view(uint8) 写入连续 GPU 缓冲<br/>附带 (name, shape, dtype, start, end) 偏移表"]
+    B2 --> B4
+    B3 --> B4
+    B4 --> B5["移交搬运层 (CUDA IPC / Sharded P2P / NCCL / Mooncake)"]
+```
+
+下面的代码对应上述 GQA 与 SwiGLU 的核心拆解步骤：
 
 ```python title="megatron_tp_merge_and_split.py"
 import torch
@@ -126,8 +147,6 @@ def split_megatron_gqa_qkv(
     v_proj = reshaped[:, q_per_kv + 1 :, :, :].reshape(-1, hidden_size)
     return q_proj, k_proj, v_proj
 ```
-
-此外，词表嵌入 `word_embeddings.weight` 与输出头 `output_layer.weight` 在 Megatron 中常为满足 TP 整除在末尾补零。导出时必须按 `hf_config.vocab_size` 截断尾部填充，否则推理引擎加载会直接报形状错误。
 
 ### 2.2 从社区原型到 NVIDIA Megatron-Bridge 与 Unified Megatron-LM
 
@@ -170,13 +189,13 @@ $$
 T_{\text{pipe}} = t_{\text{conv}} + t_{\text{xfer}} + (K - 1) \cdot \max(t_{\text{conv}}, t_{\text{xfer}})
 $$
 
-以 470 GB 模型按 512 MB 分桶为例，总桶数 $K \approx 918$。只要 $t_{\text{conv}}$ 与 $t_{\text{xfer}}$ 量级接近，双缓冲流水线就能把转换等待基本隐藏在通信时间窗内。
+以 470 GB 模型（235B BF16）按 512 MB 分桶为例，总桶数 $K \approx 918$。若升至 2.8T `Kimi K3.1 Pro` 的 BF16 权重（$\approx 5.60\text{ TB}$）按 1 GB 分桶，总桶数高达 $K \approx 5{,}600$，压成 MXFP4（$\approx 1.49\text{ TB}$）后仍需约 $1{,}490$ 桶。只要 $t_{\text{conv}}$ 与 $t_{\text{xfer}}$ 量级接近，双缓冲流水线就能把转换等待基本隐藏在通信时间窗内，并把峰值暂存显存牢牢钉在 $2 \cdot B_{\text{bucket}}$。
 
 ![权重转换层的五类加速优化与双缓冲流式重叠时间线](./assets/rl-weight-sync-02-conversion-pipeline.svg)
 
 ### 3.2 扁平化连续大桶打包（Flattened Contiguous Bucket Packing）
 
-MoE 模型的独立张量个数远超稠密模型。一个 61 层、每层 256 个路由专家、每专家含 3 个投影矩阵的模型，仅专家权重就超过 $45{,}000$ 个张量。逐张量发起 CUDA IPC 导出、Ray/ZMQ RPC 或 NCCL 广播时，每次调用的框架调度开销（约 $50$–$200\,\mu\text{s}$）与 Python 元数据序列化成本会累加到数十秒。细碎小消息也无法打满 NVLink 与 RDMA 带宽。
+超大规模 MoE 模型的独立张量数量远超稠密模型。一个 61 层、每层 256 路由专家、每专家 3 投影的 671B 模型已超过 $45{,}000$ 个专家张量。到了 2026 年的 3T 级旗舰上，张量碎片化进一步放大：**`MiniMax-M4`**（68 层、每层 384 路由专家）的路由专家矩阵超过 $70{,}000$ 个，而 **`Kimi K3.1 Pro`**（93 层含 92 层 MoE、每层 896 路由专家、每专家 3 个 SiTU-GLU 矩阵）仅路由专家权重就达到 $92 \times 896 \times 3 = 247{,}296$ 个独立张量，计入 MXFP4 scale 后接近 50 万个张量。若逐张量发起 CUDA IPC 导出、Ray/ZMQ RPC 或 NCCL 广播，按每次 $50$–$200\,\mu\text{s}$ 发射开销估算，24.7 万个张量仅框架调度就要消耗 $12$–$49\text{ s}$，且细碎小消息无法打满 NVLink 与 RDMA 带宽。
 
 扁平化大桶把同批次内的上百上千个张量打包成单一连续 `uint8` 字节缓冲，再附带一份紧凑偏移表。SGLang 的 `FlattenedTensorBucket` 与 vLLM 的 `PackedIpcConsumer`/`packed_ipc_producer` 均采用这一机制。发送端将各张量经 `tensor.flatten().view(torch.uint8)` 依次写入连续显存，并记录 `(name, shape, dtype, start_idx, end_idx, numel)`。整桶只需一次句柄导出或一次大块传输，接收端拿到指针后按字节偏移零拷贝切回原形状视图。
 
@@ -186,15 +205,29 @@ MoE 模型的独立张量个数远超稠密模型。一个 61 层、每层 256 �
 
 早期离线脚本常把张量拷回 CPU 再用循环切分专家权重，这会带来两次 PCIe 往返和单核 CPU 瓶颈。现代在线桥接将 QKV 解交织、SwiGLU 拆分与 GroupedGEMM 解包全部留在 GPU 执行，并用异步集合通信（如 `Slime` 的 `all_gather_params_async`）批量重叠小张量聚合。
 
-更深层的瓶颈来自冗余聚合与冗余广播。在传统 `AllGather + Broadcast` 模式下，每个训练 TP/EP 组先重建完整矩阵，再把完整模型广播给所有推理 rank。一个 `TP=16, EP=16` 的推理 worker 实际只需 $1/16$ 的专家权重与 $1/16$ 的 TP 切片，却被迫接收 $100\%$ 网络流量并就地丢弃其余部分。
+更深层的瓶颈来自冗余聚合与冗余广播。在传统 `AllGather + Broadcast` 模式下，每个训练 TP/EP 组先重建完整矩阵，再把完整模型广播给所有推理 rank。以 896 专家的 `Kimi K3.1 Pro` 或 384 专家的 `MiniMax-M4` 为例，当推理侧运行 `EP=64` 时，单张推理卡每层实际只持有 $1/64$ 的专家（14 个或 6 个专家），却在全量广播下被迫接收 $100\%$ 流量并就地丢弃 $98.4\%$ 的专家权重（`TP=16, EP=16` 下也会丢弃 $93.75\%$）。
 
-为消除这类冗余流量，2025 至 2026 年的多个框架转向了所有权感知的直接重切分（Direct Sharded Resharding）。这一路线包含三个关键环节。
+为消除这类冗余流量，多个框架转向了所有权感知的直接重切分（Direct Sharded Resharding）。该路线包含三个环节：
 
-第一是按 PP Stage 局部导出。`Megatron-Bridge` 的 `current_pp_stage_only=True` 与 `Slime` 的 per-PP 通信组（`slime-pp_{pp_rank}`）不再跨 PP 汇聚全模型，每个 PP stage 直接作为所辖层的独立发送源。
+1. 按 PP Stage 局部导出。`Megatron-Bridge` 的 `current_pp_stage_only=True` 与 `Slime` 的 per-PP 通信组（`slime-pp_{pp_rank}`）让每个 PP stage 仅作为所辖层的发送源，不跨 stage 汇聚全模型。
+2. 所有权上报与干跑探测。首次同步前，各推理 worker 上报 `RolloutLayout`（TP/PP/EP rank、层范围与本地专家）。vLLM 的 `sharded_rdt_engine` 与 `verl` 的 `sharded_p2p` 用无显存伪张量（如 `FakeRDTTensor`）干跑 `model.load_weights()`，拦截 `narrow()` 与 `copy_()` 记录目标切片坐标。
+3. 点对点精准直写。训练 rank 按缓存路由表仅打包本地分片与目标推理 rank 的交集区间，经多 NIC 单边 RDMA（NIXL/HIXL/Mooncake）或定向 `nccl_reshard` 并发写入目标缓冲。
 
-第二是推理侧所有权上报与干跑探测。首次同步前，每个推理 worker 上报自身的 `RolloutLayout`，声明 TP/PP/EP rank、层范围与本地常驻专家列表。对于按 TP 切分的权重，vLLM 的 `sharded_rdt_engine` 与 `verl` 的 `sharded_p2p` 在初始化时构造无底层显存的伪张量（如 `FakeRDTTensor`），干跑一次 `model.load_weights()`。引擎拦截所有 `narrow()` 与最终 `copy_()` 调用，记录每个推理 rank 真正保留的源切片坐标。
-
-第三是点对点精准投递。训练侧每个 rank 依据缓存的切片路由表，仅把本地分片中与目标推理 rank 交叠的字节区间打包，通过单边 P2P RDMA（NIXL/HIXL/Mooncake）或定向 `nccl_reshard` 写入目标缓冲，跳过全局 `AllGather` 与全量广播。
+```mermaid
+%% caption: 分片直连张量分发（以 3T 级超多专家 MoE 的 sharded_p2p / sharded_rdt_engine 为例）的干跑路由与多 NIC 直写流程
+flowchart TD
+    subgraph S1["Step 1: 冷启动干跑规划 (控制面 345-567 MB)"]
+        T1["各训练 Rank 上报本地分片坐标<br/>(PP 层范围, TP 切片, 384/896 专家 EP 归属)"] --> M1["交集路由匹配器<br/>对齐训练 (TP, EP) 与推理 (TP', EP')"]
+        R1["各推理 Rank 上报 RolloutLayout<br/>用 FakeRDTTensor 干跑 model.load_weights()<br/>拦截 narrow() / copy_() 捕获精确切片"] --> M1
+        M1 --> P1["编译并缓存静态路由表与 plan_key<br/>(src_rank, byte_slice) → (dst_rank, slot)"]
+    end
+    subgraph S2["Step 2+: 稳态并发张量分发 (控制面降至 1.18 MB)"]
+        K1["仅交换极短 plan_key 与同步版本号"] --> T2["全部训练 Rank 并行切片装桶<br/>跳过全局 AllGather 与 Rank 0 汇聚"]
+        T2 --> N1["多 NIC 单边 RDMA 并发直写<br/>(NIXL / HIXL / Mooncake)"]
+        N1 --> R2["各推理 Rank 仅收本卡专家与 TP 切片<br/>避免 EP64 下 98.4% 冗余广播丢弃"]
+    end
+    P1 --> K1
+```
 
 在 `verl` 官方 `sharded_p2p` 基准中（B300 节点、400 Gb/s RoCE、GPUDirect RDMA、NIXL 1.4.1、vLLM 0.24.0、512 MB 桶），同步 Qwen3-235B-A22B（Megatron `TP4/PP2/CP2/EP8` → vLLM `TP16/EP16`）时，`nccl` 广播耗时 `21.7 s`，`nixl` 环形传输耗时 `21.1 s`，`sharded_p2p` 降至 `6.35 s`。在 16×H20 集群上，当训推 EP 对齐（`EP16 → TP8/DP2/EP16`）时，235B BF16 同步进一步压至 `2.42 s`，有效模型吞吐达到 `194.3 GB/s`。
 
@@ -202,7 +235,7 @@ MoE 模型的独立张量个数远超稠密模型。一个 61 层、每层 256 �
 
 当训练侧维持 BF16/FP32 参数而推理侧运行 FP8、MXFP8、NVFP4 或 INT4 时，将量化前移到转换层装桶阶段可把网络字节量直接压缩 $2\times$ 到 $4\times$，并省去推理侧多副本重复量化计算。这一机制涉及发送端与接收端放置权衡、scale 布局对齐、vLLM/SGLang 核函数重排以及训推 KL 偏移，第 6 节将对原理与各主流框架源码实现展开详细核查。
 
-除精度压缩外，另一条正交压缩思路是**无损稀疏增量同步**（如 `verl` 的 `delta_sharded` 与 `NeMo-RL` 的 `vllm_zmq_sparse` / `vllm_s3_sparse`）。在 RL 低学习率（如 $10^{-6}$）单步更新中，BF16 权重存在大量比特级未变动元素。`verl` 的 `delta_sharded` 让每个训练 rank 在本地将本卡分片与锁页内存快照做逐字节异或比对，仅把发生变化的 `(int32 位置索引, 新值)` 收集并流式广播。在 `verl` 从 0.5B 到 235B 的实测中，无损稀疏增量相比全量广播取得了 `1.3×` 至 `21×` 的加速，且在重建后与全量同步保持逐比特一致。
+除精度压缩外，另一条正交压缩思路是**无损稀疏增量同步**（如 `verl` 的 `delta_sharded`、`NeMo-RL` 的 `vllm_zmq_sparse` / `vllm_s3_sparse`，以及 `MiniMax-M4` 的 Forge V2.0 **Checkpoint Service**）。在 RL 低学习率（如 $10^{-6}$）单步更新中，BF16 权重存在大量比特级未变动元素。`verl` 的 `delta_sharded` 让每个训练 rank 在本地将本卡分片与锁页内存快照做逐字节异或比对，仅收集并流式广播变化的 `(int32 位置索引, 新值)`，在 0.5B 到 235B 实测中相对全量广播取得 `1.3×` 至 `21×` 加速且逐比特一致。在 2.74T `MiniMax-M4` 的多教师 MOPD 生产场景中（`arXiv:2612.11484`，详见 [MiniMax-M4 后训练与 RL 设计](/post/minimax-m4-rl-mopd-forge)），40 多个领域专家同源微调自同一 SFT 权重，Forge V2.0 预计算并压缩的权重 Delta 仅占完整 3T checkpoint 的 `1%–10%`，实例经 RDMA 拉取后片上解压叠加，把 3T 专家切换从共享文件系统的 `100 s` 以上压到 `10 s` 以内。
 
 ### 3.5 映射计划预编译与零拷贝张量视图
 
@@ -220,13 +253,40 @@ MoE 模型的独立张量个数远超稠密模型。一个 61 层、每层 256 �
 
 共卡模式下，训练侧的 Megatron/FSDP worker 与推理侧的 vLLM/SGLang worker 绑定在同一物理 GPU 上，但运行在两个独立的操作系统进程中。由于 CUDA 虚拟地址空间按进程隔离，训练进程不能直接把 `tensor.data_ptr()` 交给推理进程访问。
 
-跨进程共享同一块 HBM 依赖 CUDA IPC 句柄传递机制，整条路径包含五个步骤：
+跨进程共享同一块 HBM 依赖 CUDA IPC 句柄传递，整条路径包含五个步骤：
 
-1. 训练侧转换层输出目标语义张量，经 `FlattenedTensorBucket` 或 packed buffer 拷贝至连续 GPU `uint8` 暂存桶。
-2. 发送端调用 `torch.multiprocessing.reductions.reduce_tensor()`（封装 `cudaIpcGetMemHandle`）或 `MultiprocessingSerializer`，生成约 64 字节的 IPC 句柄，并附带物理 GPU UUID（`torch.cuda.get_device_properties(idx).uuid`）。
-3. 控制面转发轻量句柄与偏移元数据，不发送任何权重字节流。在 `Slime`/`Miles` 中，同引擎对应的训练 rank 经本地 `Gloo` 通信组执行 `dist.gather_object()` 汇总句柄，再经 Ray RPC 调用 SGLang 的 `update_weights_from_tensor()`。在 `vLLM`、`NeMo-RL` 与 `checkpoint-engine` 中，发送端直接通过本地 ZeroMQ socket 传给推理 worker。
-4. 推理 worker 按物理 GPU UUID 匹配句柄，把句柄内的逻辑 `device_id` 改写为本进程可见设备号，再调用 `rebuild_cuda_tensor()`（封装 `cudaIpcOpenMemHandle`）将发送端 HBM 映射到自身虚拟地址空间。
-5. 推理引擎按偏移元数据从共享缓冲中切出各张量视图，执行 `load_weights()` 原地拷贝进模型参数槽位，完成后关闭视图并返回确认信号。
+1. 训练侧转换层把目标张量经 `FlattenedTensorBucket` 或 packed buffer 打包为连续 GPU `uint8` 暂存桶。
+2. 发送端调用 `torch.multiprocessing.reductions.reduce_tensor()`（封装 `cudaIpcGetMemHandle`）或 `MultiprocessingSerializer`，导出约 64 字节句柄并附带物理 GPU UUID（`torch.cuda.get_device_properties(idx).uuid`）。
+3. 控制面仅转发轻量句柄与偏移元数据，不传权重字节流。`Slime`/`Miles` 经本地 `Gloo` 的 `dist.gather_object()` 汇总后由 Ray RPC 调用 SGLang 的 `update_weights_from_tensor()`。`vLLM`、`NeMo-RL` 与 `checkpoint-engine` 经本地 ZeroMQ socket 直发。
+4. 推理 worker 按物理 GPU UUID 匹配句柄，改写本地 `device_id`，再调用 `rebuild_cuda_tensor()`（封装 `cudaIpcOpenMemHandle`）映射发送端 HBM。
+5. 推理引擎按偏移切出张量视图，执行 `load_weights()` 原地拷贝进参数槽位，关闭视图后回传 ACK 释放发送桶。
+
+结合下一节的 CUDA VMM 两阶段唤醒，共卡权重同步的跨进程协议与显存生命周期时序如下：
+
+```mermaid
+%% caption: 共卡模式下 CUDA IPC 跨进程句柄传递与两段式 VMM 唤醒完整时序
+sequenceDiagram
+    participant T as Trainer 进程
+    participant C as 控制面 (Gloo / ZMQ / Ray)
+    participant R as Rollout 引擎 (vLLM / SGLang)
+    participant M as GPU HBM / CUDA VMM
+
+    R->>M: sleep(level=2) 卸载权重与 KV 物理页 (保留虚拟地址)
+    Note over T,M: Trainer 复用腾出的 HBM 完成本轮梯度更新
+    C->>R: wake_up(tags=["weights"])
+    R->>M: cuMemCreate + cuMemMap 映射权重虚拟地址 (KV 保持未映射)
+
+    loop 逐个 uint8 暂存桶 (常规分配器, expandable_segments=False)
+        T->>M: 转换装桶并同步装桶 CUDA Stream
+        T->>C: reduce_tensor() 导出 64B IPC 句柄 + GPU UUID + 偏移表
+        C->>R: 转发轻量句柄与偏移元数据 (零权重字节经 CPU/PCIe)
+        R->>M: 按 UUID 改写 device_id → cudaIpcOpenMemHandle 原地 copy_
+        R-->>T: 关闭 IPC 视图并返回 ACK (允许复用或释放发送桶)
+    end
+
+    C->>R: wake_up(tags=["kv_cache"])
+    R->>M: 重映射 KV 物理页并直接复用已捕获 CUDA Graph
+```
 
 下面的精简代码展示扁平装桶打包与跨进程 IPC 设备号重映射的核心逻辑（对应 `SGLang`、`Slime` 与 `checkpoint-engine` 实现）：
 
@@ -387,6 +447,29 @@ Mooncake Transfer Engine 维护的是按需点对点 RDMA 会话，不存在全�
 
 为避免多个新节点集中打爆同一台源节点的网卡，`_assign_receiver_ranks()` 按源端与目标端的 RDMA HCA 拓扑构建矩阵轮转表，把分桶均衡分配到不同收发网卡对上，最大化聚合带宽。
 
+```mermaid
+%% caption: checkpoint-engine 稳态三阶段流水线广播与 Mooncake P2P 弹性扩容拉取时序
+sequenceDiagram
+    participant PS0 as 源端 PS (锁页 Host RAM)
+    participant Ctrl as 控制面 (ZMQ / Metadata)
+    participant Peer as 存量 PS + Rollout (GPU / P2PStore)
+    participant New as 新扩容 Rollout (P2P Joiner)
+
+    alt Broadcast 模式 (ranks=None, 稳态全集群刷新)
+        Ctrl->>Peer: GatherMetas + _detect_bucket_size() (上限 8 GB, 不足回退串行)
+        loop 逐桶 k 流水重叠 (Bucket k+1 H2D 并行于 Bucket k Broadcast/Reload)
+            PS0->>PS0: Stage 1 H2D: Host RAM 异步拷入 GPU h2d_buffer
+            PS0->>Peer: Stage 2 Broadcast: NCCL/HCCL 写入共享 CUDA IPC 缓冲
+            Ctrl->>Peer: Stage 3 Reload: ZMQ 通知同卡 vLLM/SGLang 拷贝本地 TP/EP 切片
+        end
+    else Mooncake P2P 模式 (ranks=[new], 弹性扩容或故障恢复)
+        New->>Ctrl: P2PHANDSHAKE 注册 TransferEngine 与本地 HCA 设备
+        Ctrl->>New: _assign_receiver_ranks() 下发多 HCA 轮转表与 P2PStore 地址
+        New->>Peer: batch_transfer_sync_read() 单边 RDMA READ 直读存量 Host RAM
+        Note over Peer,New: 存量 Rollout GPU 零停顿继续解码, 新节点加载完成后并入集群
+    end
+```
+
 ![checkpoint-engine 双模同步架构：稳态三阶段 Broadcast 流水线与弹性 Mooncake P2P 拉取](./assets/rl-weight-sync-05-mooncake-checkpoint-engine.svg)
 
 下表汇总 `MoonshotAI/checkpoint-engine` 官方基准实测数据（推理侧为 vLLM，括号内为动态协商的实测桶大小）：
@@ -406,17 +489,17 @@ Mooncake Transfer Engine 维护的是按需点对点 RDMA 会话，不存在全�
 
 综合共卡与分离式全部路径，当前 RL 权重同步形成了七类工程方案。每种方案的吞吐上限、显存增量与容错弹性各有明确边界。
 
-**共卡 CUDA IPC（配合 VMM 显存腾挪）** 跳过主机内存和网卡，利用片内 $3.35$–$8\text{ TB/s}$ HBM 带宽拷贝，对中小集群卡效最高。它的缺点同样明确：训练与推理必须时间片串行切换，无法实现物理并发异步。单卡同时面对训练态与唤醒权重槽位的显存峰值，还必须规避 `cudaIpcGetMemHandle` 与 VMM 分配器的不兼容限制。
+**共卡 CUDA IPC（配合 VMM 显存腾挪）** 跳过主机内存和网卡，利用片内 $3.35$–$8\text{ TB/s}$ HBM 带宽拷贝，中小集群卡效最高。但训练与推理必须时间片串行切换，无法物理分离异步，且须避开 `cudaIpcGetMemHandle` 与 VMM 分配器的兼容限制。
 
-**单源或按 PP 分组的 NCCL Broadcast** 实现最简洁，在固定拓扑的中小分离集群上能复用树状集合通信带宽，无需额外维护 RDMA 服务。但它卡在源节点出口网卡带宽，广播全量模型会让高 TP/EP 推理卡丢弃大量冗余切片。静态通信组也缺少弹性，任一推理节点掉线都会导致通信器失效并打断全部健康副本。
+**单源或按 PP 分组的 NCCL Broadcast** 实现简洁，固定拓扑下能复用树状集合通信带宽且无需额外 RDMA 服务。它的上限卡在源节点出口网卡，高 TP/EP 推理卡会丢弃冗余切片，且单节点掉线就会导致静态通信器失效。
 
-**分片直连 P2P 与 NCCL Resharding**（如 `verl` `sharded_p2p`、`delta_sharded` 与 `NeMo-RL` `nccl_reshard`）通过让全部训练 rank 并行发送且按目标 TP/EP 切片过滤，在实测中取得最高有效吞吐并显著压低稳态峰值显存（在 `verl` 64 卡测试中稳态 HBM 相比 `naive` IPC 降低 `0.83–8.60 GB`）。代价是首步干跑规划冷启动开销较大（`Megatron` 路径 Step 1 需 `74–352 s` 编译缓存，Step 2 起骤降至数秒），且 `NeMo-RL` `nccl_reshard` 目前要求 Megatron 后端、推理端 `ETP=1` 且不支持 `VPP > 1`。
+**分片直连 P2P 与 NCCL Resharding**（`verl sharded_p2p`、`delta_sharded` 与 `NeMo-RL nccl_reshard`）让全训练 rank 并行按目标切片直写，稳态吞吐最高、显存峰值最低（`verl` 64 卡实测比 `naive` IPC 省 `0.83–8.60 GB` HBM）。代价是 Step 1 干跑编译耗时较长（Megatron 路径 `74–352 s`，Step 2 起降至数秒），且 `NeMo-RL nccl_reshard` 限定 Megatron 后端、推理 `ETP=1` 且不支持 `VPP > 1`。
 
-**`checkpoint-engine` Broadcast 模式** 在大规模全量刷新下吞吐极高，256 卡下耗时几乎与 16 卡持平，且能自动按剩余显存回退串行防 OOM。但它要求锁页主机内存暂存分片，且大集群同步仍需建立跨 PS 的集合通信组。**Mooncake P2P 模式** 则把控制面与数据面解耦为单边 RDMA 会话，获得极强的故障隔离与零中断弹性扩容能力。在全量集群刷新时，P2P 模式吞吐略低于流水线 Broadcast（256×H20 上约慢 `0.5–0.7 s`），且高度依赖正确的本地 HCA 亲和配置与大页内存注册。
+**`checkpoint-engine` Broadcast** 在 16 至 256 卡下耗时近乎恒定，显存紧张时自动回退串行，但依赖锁页主机内存与 PS 集合组。**Mooncake P2P** 用单边 RDMA 会话换取故障隔离与零中断扩容，全量刷新仅比 Broadcast 慢 `0.5–0.7 s`（256×H20），前提是配置好本地 HCA 亲和与大页 MR 注册。
 
-**NVIDIA NIXL 与 Ray Direct Transport（RDT）** 代表可插拔跨机单边传输栈。NIXL 统一封装 UCX、UCCL 与 Mooncake 插件（支持 `MAX_RMA_RAILS=8`），每步动态更新对端句柄且无静态通信组约束，但若只跑环形全量传输（不叠加分片过滤），耗时仍与 NCCL 相近。RDT 绕过 Ray CPU Object Store 并在 vLLM `sharded_rdt_engine` 中实现了按需拉取，在 48×8×H100 上将 Kimi-K2 BF16 同步压到约 `7.5 s`，缺点是强绑定 Ray 调度器与 vLLM 接口。
+**NVIDIA NIXL 与 Ray Direct Transport（RDT）** 提供可插拔跨机单边传输。NIXL 统一封装 UCX、UCCL 与 Mooncake（支持 `MAX_RMA_RAILS=8`），但不叠加分片过滤时耗时与 NCCL 接近。RDT 绕过 Ray CPU Object Store，vLLM `sharded_rdt_engine` 在 48×8×H100 上以约 `7.5 s` 同步 Kimi-K2 BF16，但强耦合 Ray 与 vLLM 接口。
 
-**共享存储或对象存储回退路径**（如 `Slime` `update_weight_from_disk`、`AReaL` 磁盘路径、`NeMo-RL` `vllm_s3_sparse`）不依赖 RDMA 互联，天然支持跨机房异构恢复与离线复盘，但全量读写受限于存储 IOPS，百 B 级模型常需数分钟，仅适合无 RDMA 环境或配合稀疏增量压缩作为保底通道。
+**共享存储与对象存储回退**（`Slime update_weight_from_disk`、`AReaL` 磁盘路径、`NeMo-RL vllm_s3_sparse`）不依赖 RDMA 且天然支持跨机房恢复。受限于存储 IOPS，百 B 模型全量同步为分钟级，通常作为保底或搭配稀疏增量压缩使用。
 
 下表按统一维度对比各方案的核心优缺点与失效边界：
 
@@ -452,11 +535,34 @@ Mooncake Transfer Engine 维护的是按需点对点 RDMA 会话，不存在全�
 
 进入异步 RL 后，训练器发起权重同步时，推理集群往往仍有大量长序列请求正在解码。异步调度、staleness 流控与 Bypass Mode 修正的完整分析见 [异步 RL 系统架构对比：verl、AReaL、ROLL、NeMo-RL 与 Miles](/post/async-rl-architecture-evolution-verl-areal-roll-nemo-miles)。从搬运层与推理引擎配合的视角看，在途请求协调分为三种策略。
 
-第一种是排空等待（Drain-Before-Sync）。推理引擎停止接新 prompt，等待全部在途请求解码结束后再执行权重刷新。这种做法保证每条轨迹严格出自单一权重版本，没有任何前缀重算浪费。但在长思维链与多轮工具调用场景下，少数慢请求会拖住整轮同步。
+第一种是排空等待（Drain-Before-Sync）。推理引擎停止接新 prompt，等待全部在途请求解码结束后再刷新权重。每条轨迹严格出自单一权重版本且无前缀重算，但长思维链或多轮工具调用中的慢请求会拖住整轮同步。
 
-第二种是暂停截断与前缀续写（Pause / Abort + Flush + Resume）。控制器立即暂停或中止未完成请求，保留已生成 token 与逐 token `rollout_log_probs`，清空旧 KV Cache 并刷入新权重 $v_{k+1}$。恢复后，推理引擎对已生成前缀执行一次 Prefill 重建新权重 KV 状态再继续解码。这是 `verl colocate_async`、`Slime` 与 `AReaL` 处理长尾请求的常用方式。
+第二种是暂停截断与前缀续写（Pause / Abort + Flush + Resume）。控制器立即暂停或中止未完成请求，保留已生成 token 与逐 token `rollout_log_probs`，清空旧 KV Cache 并刷入新权重 $v_{k+1}$。恢复后，引擎对已生成前缀执行一次 Prefill 重建 KV 再继续解码。`verl colocate_async`、`Slime` 与 `AReaL` 常用该方式处理长尾请求。
 
-第三种是版本标签驱动的异步滚动更新（Version-Tagged Rolling Pull）。依托 Mooncake P2P 或 NIXL 的节点隔离能力，推理副本分批滚动拉取新权重，全集群无需同时停顿。每个样本记录生成各片段时使用的 `weight_version`（例如 `Slime` 在 `Sample` 中维护 `weight_versions` 列表）。训练器据此计算 staleness，决定触发 Importance Sampling 修正还是丢弃超龄样本。
+第三种是版本标签驱动的异步滚动更新（Version-Tagged Rolling Pull）。依托 Mooncake P2P 或 NIXL 的节点隔离能力，推理副本分批滚动拉取新权重，全集群无需停顿。样本记录每段生成对应的 `weight_version`（如 `Slime` 的 `Sample` 维护 `weight_versions` 列表），训练器据此计算 staleness 并决定触发 Importance Sampling 修正或丢弃超龄样本。
+
+```mermaid
+%% caption: 异步 RL 在途请求下的三种权重更新协调时序对比
+sequenceDiagram
+    participant Tr as Trainer
+    participant Ctl as Rollout 控制器
+    participant R1 as Rollout 副本 A (在途解码)
+    participant R2 as Rollout 副本 B (滚动节点)
+
+    alt 策略 1: Drain-Before-Sync (排空等待)
+        Ctl->>R1: 停止派发新 prompt，等待在途长尾请求解码完毕
+        R1-->>Ctl: 全部轨迹结束 (纯单版本 v_k, 存在慢请求拖尾)
+        Tr->>R1: flush_cache → 写入新权重 v_k+1
+    else 策略 2: Pause/Abort + Flush + Resume (中断续写)
+        Ctl->>R1: 立即 pause/abort，保留前缀 token 与 rollout_log_probs
+        Tr->>R1: flush_cache → 写入新权重 v_k+1 (消除长尾等待)
+        R1->>R1: Prefill 已生成前缀重建 KV → 在 v_k+1 下续写剩余 token
+    else 策略 3: Version-Tagged Rolling Pull (异步滚动拉取)
+        Note over R1: 副本 A 保持 v_k 无中断服务在线请求
+        R2->>Tr: 副本 B 经 Mooncake P2P/NIXL 独立拉取 v_k+1
+        R1-->>Tr: 上报分段 weight_versions 供计算 staleness 与 IS 修正
+    end
+```
 
 ## 6. 权重同步过程中的在线量化（In-Sync Quantization）
 
@@ -470,7 +576,7 @@ Mooncake Transfer Engine 维护的是按需点对点 RDMA 会话，不存在全�
 
 训练侧在 Bridge 转换并拆出目标布局后，直接在 GPU 上完成量化，将量化权重与配套 scale（如 DeepSeek `128×128` 块级 `weight_scale_inv`、MXFP8 `uint8` E8M0 scale 或 NVFP4 打包权重与双层 scale）按同一参数原子装桶发送。
 
-发送端量化的直接收益是把跨机传输字节量压缩 $2\times$ 到 $4\times$（1T MoE 从约 $2\text{ TB}$ 降至约 $1\text{ TB}$），同时整个集群只需在训练侧量化一次，避免 $R$ 个推理副本各自重复算一遍，也消除了推理侧加载 BF16 临时张量的显存尖峰。代价是占用训练端 GPU 算力，且发送端代码必须严格对齐推理引擎的量化粒度、取整规则与 scale 内存排布（例如 Blackwell DeepGEMM 要求的 `ue8m0` 变换布局）。
+发送端量化的直接收益是把跨机传输字节量压缩 $2\times$ 到 $4\times$（1T MoE 从约 $2\text{ TB}$ 降至约 $1\text{ TB}$，2.8T `Kimi K3.1 Pro` 从 $5.60\text{ TB}$ BF16 降至 $1.49\text{ TB}$ MXFP4，2.74T `MiniMax-M4` 从 $5.48\text{ TB}$ 降至约 $1.55\text{ TB}$ 混合 FP4/FP8）。整个集群只需在训练侧量化一次，避免 $R$ 个推理副本各自重复计算，也消除了推理侧加载 BF16 临时张量的显存尖峰。代价是占用训练端 GPU 算力，且发送端代码必须严格对齐推理引擎的量化粒度、取整规则与 scale 内存排布（例如 Blackwell DeepGEMM 要求的 `ue8m0` 变换布局）。
 
 #### 路径二：接收端量化（Quantize-On-Load）
 
@@ -484,8 +590,8 @@ Mooncake Transfer Engine 维护的是按需点对点 RDMA 会话，不存在全�
 
 但在真实框架中，低精度训练并不总能零转换直通，核心障碍来自两类不匹配：
 
-1. 持久化权重仍在 BF16。例如 `verl` 的 MXFP8 方案（`fp8_recipe: "mxfp8"`）与 `NeMo-RL` 的 `nvfp4_pertoken` 默认均关闭 `fp8_param` 与 `fp4_param`。前向与反向只在 GEMM 输入端动态转成低精度，持久存储的参数本体仍是 BF16，因此同步期仍需从 BF16 重新量化。
-2. 量化粒度与 Scale 布局错位。即便训练侧开启 `fp8_param=true`，训练侧常用的 delayed scaling、per-tensor 缩放或 GEMM swizzled scale 往往无法被推理侧 DeepGEMM（要求 `128×128` block-wise 或紧凑非 swizzle `ue8m0`）、Marlin 或 FlashInfer 直接消费。只有当训练侧 Transformer Engine 存储的块粒度与推理侧一致（如 `Megatron-Bridge` 的 `FP8ExportLayout` 校验通过）时才能直出，否则仍须先还原为逻辑 BF16 再按推理格式重新量化。
+1. 持久化权重仍在 BF16。`verl` 的 MXFP8（`fp8_recipe: "mxfp8"`）与 `NeMo-RL` 的 `nvfp4_pertoken` 默认关闭 `fp8_param` 与 `fp4_param`，参数本体仍存 BF16，同步时须重新量化。
+2. 量化粒度与 Scale 布局错位。即使开启 `fp8_param=true`，训练侧 delayed scaling、per-tensor 缩放或 GEMM swizzled scale 也常与推理 DeepGEMM（`128×128` 块级或非 swizzle `ue8m0`）、Marlin 或 FlashInfer 不匹配。只有通过 `Megatron-Bridge` `FP8ExportLayout` 校验时才能直出，否则须先还原逻辑 BF16 再重量化。
 
 ![权重同步期在线量化的三种架构路径对比：发送端量化、接收端量化与原生低精度训练直通](./assets/rl-weight-sync-06-in-sync-quantization-paths.svg)
 
@@ -495,7 +601,22 @@ Mooncake Transfer Engine 维护的是按需点对点 RDMA 会话，不存在全�
 
 在冷启动加载阶段，vLLM 与 SGLang 的量化层（FP8、MXFP8、NVFP4、Marlin、CUTLASS、DeepGEMM、FlashInfer MoE）会把 checkpoint 格式的权重重排为核函数专用格式，包括 INT4/FP4 `int32` 打包、矩阵转置、`weight_scale_inv` 交错排布，以及绑定核函数常量（如 `gemm1_alpha`、`gemm1_beta`）。如果 RL 同步期间直接把新权重硬写进已重排的张量，或替换 `Parameter` 对象改变了显存虚拟指针，轻则产生乱码输出，重则破坏已捕获的 CUDA Graph。
 
-针对这一问题，两大推理引擎在 2025 至 2026 年都建立了明确的量化重载生命周期：
+针对这一问题，两大推理引擎都建立了明确的量化重载生命周期。从发送端在线量化、敏感层分流打包到推理端指针保活重载的完整链路如下：
+
+```mermaid
+%% caption: 同步期在线量化张量与 Scale 成对分发及推理引擎指针保活重载流程
+flowchart TD
+    Q0["Trainer 目标张量流 (Bridge 拆分后 BF16)"] --> Q1{"是否属于敏感或非对齐层?"}
+    Q1 -- "是: embed_tokens / lm_head / router / norm / 首尾保护层" --> Q2["跳过量化<br/>保留 BF16 / FP32 原精度"]
+    Q1 -- "否: Linear 与 MoE 专家投影" --> Q3["发送端 GPU 在线量化 (FP4 场景按需加同步边界 SR)<br/>产出成对 (FP8/MXFP8/MXFP4/NVFP4 权重, weight_scale_inv / ue8m0)"]
+    Q2 --> Q4["混装进 FlattenedTensorBucket (连续 uint8 桶 + 偏移表)<br/>经 CUDA IPC / Sharded P2P / NCCL / Mooncake 分发"]
+    Q3 --> Q4
+    subgraph Reload["推理引擎量化热重载会话 (vLLM / SGLang)"]
+        R1["1. 开启重载会话<br/>vLLM: start_reload / initialize_layerwise_reload<br/>SGLang: begin_weight_update (恢复 checkpoint 可写布局)"] --> R2["2. 原地指针保活拷贝<br/>按偏移切出 (weight, scale) 执行原地 copy_<br/>(prefer_copy=True / _wrap_parameter_or_copy 保持 CUDA Graph VA)"]
+        R2 --> R3["3. 结束会话与延迟核函数重排<br/>finish_reload / end_weight_update<br/>触发 process_weights_after_loading() 重建 Marlin / DeepGEMM 排布"]
+    end
+    Q4 --> R1
+```
 
 #### vLLM 的 `reload_weights` 生命周期与原地指针保活
 
@@ -512,6 +633,8 @@ Mooncake Transfer Engine 维护的是按需点对点 RDMA 会话，不存在全�
 #### 同步期量化对训推一致性的影响
 
 量化同步会直接改变推理侧的采样分布。`verl` 团队在 `FP8-RL` 技术报告（`arXiv:2601.18150`）与 `docs/low_precision/fp8.md` 中给出了清晰实测：在 Qwen3-30B-A3B（H20，100 步 DAPO）上，训推 KL 散度（`rollout_corr/k3_kl`）严格呈现 `FP8 rollout-only > FP8 E2E > BF16 E2E` 的排序。FP8 E2E 相比 BF16 约使末期 KL 翻倍（`0.00065 → 0.00131`），若再叠加未校准的 FP8 KV Cache（`scales=1.0`），KL 会再翻倍至 `0.00290`（同时把 rollout 生成耗时再压低 `13%`）。在不开启 token 级 TIS（如 `C=2`）时，FP8 rollout-only 会出现明显精度回落，开启 TIS 或重要性采样修正后才能与 BF16 收敛曲线对齐。相关数学机制与偏差预算详见 [RL 中的训推一致性](/post/what-is-train-inference-consistency-in-rl)。
+
+当 3T 级模型进一步把同步精度压到 4-bit（如 `MiniMax-M4` 384 路由专家采用 1D 块缩放 FP4，或 `Kimi K3.1 Pro` 采用 MXFP4）时，系统还会遇到**亚网格更新死区（Sub-Grid Update Deadzone）**。`MiniMax-M4` 技术报告（`arXiv:2612.11484`）指出，在极小 RL 学习率下，FP32 主权重的单步增量 $|\Delta w|$ 常小于 FP4 量化网格半宽 $\frac{1}{2}\Delta_{\mathrm{FP4}}$。若从预量化权重冷启动且同步期做确定性就近舍入，更新后的参数会反复舍入回原 4-bit 码字，导致推理侧策略停滞。工程上须从高精度 SFT 主权重初始化，并按赛道在**权重同步边界**执行一次随机舍入（Stochastic Rounding），使 $\mathbb{E}[\mathrm{SR}(w+\Delta w)] = w+\Delta w$ 且该步训练前向与 Rollout 共享同一份固化低精度权重。
 
 ### 6.3 主流开源框架同步期量化能力核查对照
 
@@ -554,6 +677,7 @@ Mooncake Transfer Engine 维护的是按需点对点 RDMA 会话，不存在全�
 | 7B–70B Dense，共卡同步 / 强 on-policy | 单机或 8–64 卡 NVLink | `Megatron-Bridge`（`current_pp_stage_only=True`）或 FSDP2，显存紧张时开 FP8 发送端量化 | 共卡 `FlattenedTensorBucket` + CUDA IPC + `sleep(level=2)` 两阶段唤醒 | 桶长 `256–512 MB`，关闭暂存桶上下文 `expandable_segments` |
 | 70B–235B MoE，固定分离集群 | 100G–400G IB / RoCEv2 | `Megatron-Bridge` + GPU 融合重排 + 预编译映射计划 + 发送端 `FP8_BLOCK` / `MXFP8` | `sharded_p2p`（NIXL/Mooncake）、`nccl_reshard` 或 `checkpoint-engine` Broadcast | `update_weights_bucket_memory_ratio=0.05`，开启 token 级 TIS 稳住量化 KL |
 | 235B–1T MoE，百卡至千卡弹性异步集群 | 多轨 200G/400G RoCE / IB | `Megatron-Bridge` + 发送端 FP8/NVFP4 量化 + 干跑切片探针（缓存 plan key） | `checkpoint-engine`（稳态 Broadcast + 扩容 Mooncake P2P）或 `sharded_p2p` / RDT | 绑定本地 HCA（`MOONCAKE_DEVICE` / `NCCL_IB_HCA`），开启 `MAX_RMA_RAILS` |
+| 1.6T–3T+ 前沿 MoE（如 DeepSeek-V4-Pro、MiniMax-M4、Kimi K3.1 Pro） | 千卡至万卡多轨 400G RDMA + 分布式 DRAM 池 | 扁平大桶（消除 7 万–24 万张量发射墙）+ 原生/发送端 FP4/MXFP4（按需同步边界 SR）+ 稀疏 Delta | 多源分片直连 P2P / `checkpoint-engine` 双模 / Forge 式 Checkpoint Service（Delta 热切换） | 同时压低字节量、张量数与单源扇出，避免全量广播下 `EP64` 丢弃 `98%` 流量 |
 | 异构跨池 / 无高速 RDMA 带宽受限集群 | 常规以太网或共享对象存储 | 稀疏增量编码（`delta_sharded` / XOR 压缩）+ 必要时接收端量化 | `vllm_zmq_sparse` / `vllm_s3_sparse` 或磁盘增量同步 | 按步频节流同步，配合离线与在线 staleness 上界控制 |
 
 ### 8.2 上线前核验与故障排查清单
@@ -581,3 +705,6 @@ Mooncake Transfer Engine 维护的是按需点对点 RDMA 会话，不存在全�
 10. Wei Gao, Yuheng Zhao, Tianyuan Wu, Shaopan Xiong, et al. **[RollArt: Disaggregated Multi-Task Agentic RL Training at Scale](https://arxiv.org/abs/2512.22560)**. arXiv:2512.22560, 2025. — 对应开源仓库 `alibaba/ROLL`，探讨异构分离式 Agentic RL 架构、基于 Mooncake 的异步权重流转与接收端 FP8 在线量化配置。
 11. AReaL & OpenRLHF Contributors. **[AReaL](https://github.com/areal-project/AReaL) & [OpenRLHF](https://github.com/OpenRLHF/OpenRLHF)**. GitHub Repositories, 2025–2026. — 分别提供 `megatron-bridge` 后端、发送端 FP8 `128×128` 量化与独立权重更新网关，以及基于 vLLM 原生 `weight_transfer_config`（IPC/NCCL）的轻量化同步实现。
 12. vLLM & SGLang Contributors. **[vLLM Weight Transfer, Reload-Safe Weights & CuMemAllocator](https://github.com/vllm-project/vllm)** & **[SGLang Weight Sync & FlattenedTensorBucket](https://github.com/sgl-project/sglang)**. GitHub Repositories, 2025–2026. — 实现基于 CUDA VMM 的推理引擎休眠唤醒、扁平大桶打包、`process_weights_after_loading` 量化热重载与 Ray Direct Transport 分片拉取引擎。
+13. MiniMax. **[MiniMax-M4: Scaling Model Intelligence Under Compute Constraints](https://arxiv.org/abs/2612.11484)** & **[Forge V2.0: Cluster-Scale Agentic RL Systems and Algorithms Behind MiniMax M4](https://huggingface.co/blog/MiniMaxAI/forge-v2)**. arXiv:2612.11484 / Hugging Face Blog, 2026. — 披露 2.74T / 384 路由专家 MoE 架构、FP4/FP8 QAT、权重同步边界随机舍入消除亚网格更新死区，以及 Checkpoint Service 1%–10% Delta 热切换（3T 专家切换低于 10 秒）。
+14. Moonshot AI. **[Kimi K3: Open Frontier Intelligence](https://arxiv.org/abs/2607.24653)** & **[Kimi-K3.1-Pro Model Card](https://huggingface.co/moonshotai/Kimi-K3.1-Pro)**. arXiv:2607.24653 / Hugging Face, 2026. — 披露 2.8T / 104B 激活、93 层 896 路由专家 Stable LatentMoE 与原生 MXFP4/MXFP8 QAT 规格，作为 3T 级多专家张量打包与权重分发瓶颈算例来源。
+15. DeepSeek-AI. **[DeepSeek-V4: Towards Highly Efficient Million-Token Context Intelligence](https://arxiv.org/abs/2606.19348)**. arXiv:2606.19348, 2026. — 披露 1.6T `DeepSeek-V4-Pro` 与 284B `DeepSeek-V4-Flash` 规模参数，用于多万亿级参数权重同步理论带宽估算。

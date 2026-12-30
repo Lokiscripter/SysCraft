@@ -2,11 +2,11 @@
 title: "RL Weight Synchronization: Megatron-Bridge, CUDA IPC, Mooncake, and In-Sync Quantization"
 subtitle: "Online parallel shard conversion, trade-offs and measured speeds across six transports, and framework quantization pipelines"
 keywords: ["Weight Synchronization", "Megatron-Bridge", "CUDA IPC", "Mooncake", "NCCL"]
-summary: "After each RL policy step, 70B dense to 1T MoE models sync hundreds of GB to over 1 TB of weights across asymmetric training and inference topologies. This article compares colocated CUDA IPC, NCCL broadcast, sharded P2P, Mooncake, and checkpoint-engine speeds and examines online FP8, MXFP8, and NVFP4 quantization across open-source RL frameworks."
+summary: "At multi-trillion MoE scale such as 2.74T MiniMax-M4 and 2.8T Kimi K3.1 Pro, each RL policy step must sync multi-TB payloads and hundreds of thousands of tensors across asymmetric topologies. Using six Mermaid diagrams for tensor distribution and handshakes, this article compares CUDA IPC, NCCL broadcast, sharded P2P, Mooncake, and checkpoint-engine speeds alongside FP8, MXFP8, MXFP4, and NVFP4 in-sync quantization."
 sourceUpdated: "2026-12-30"
 ---
 
-A 70B dense model occupies about $140\text{ GB}$ in BF16 precision. A 671B MoE model such as DeepSeek-V3/V3.1 reaches about $1.34\text{ TB}$ in BF16. The 1T-parameter Kimi-K2 model still occupies roughly $1\text{ TB}$ even in FP8. After every gradient update in RL post-training (PPO, GRPO, or DAPO), the actor must synchronize updated parameters to all rollout engines before generating the next batch of trajectories.
+As frontier post-training reaches multi-trillion Mixture-of-Experts (MoE) scale, weight synchronization has become a primary throughput bottleneck in RL loops. Flagship 2026 models such as **MiniMax-M4** (2.74T total / 66B active / 384 routed experts) and **Kimi K3.1 Pro** (2.8T total / 104B active / 93 layers, 896 routed experts) occupy $5.48\text{ TB}$ to $5.60\text{ TB}$ in BF16. Even compressed to native FP4 or MXFP4, one checkpoint still spans $1.49\text{–}1.55\text{ TB}$. Compared with earlier 70B dense baselines ($140\text{ GB}$ in BF16), 671B DeepSeek-V3.1 ($\approx 1.34\text{ TB}$ BF16), and 1T Kimi-K2 ($\approx 1\text{ TB}$ FP8), 3T-class MoE models increase transfer bytes by an order of magnitude and expand individual expert tensors past two hundred thousand. After every gradient update in PPO, GRPO, DAPO, or CISPO, the actor must push fresh parameters to all rollout engines before generating new trajectories.
 
 Data movement from rollout engines to trainers carries token trajectories and multimodal inputs. Packing, Ray transport, and TransferQueue optimizations on that forward path appear in [RL Data Packing, Ray Transport, and Multimodal Pipelines](/post/rl-data-packing-ray-transport-and-multimodal-pipeline). Weight synchronization runs in the opposite direction, from trainers back to rollout engines. Each update moves hundreds of gigabytes to over a terabyte across asymmetric parallelism layouts and distinct tensor memory formats.
 
@@ -30,13 +30,19 @@ Here $V_{\text{eff}}$ is the actual wire payload after quantization, shard filte
 
 | Model Scale and Precision | Sync Volume $V_{\text{sync}}$ | Single 100 Gb/s NIC ($\approx 10.6\text{ GB/s}$) | Single 400 Gb/s NIC ($\approx 42.5\text{ GB/s}$) | 8×400 Gb/s Multi-Rail ($\approx 340\text{ GB/s}$) |
 | :--- | :---: | :---: | :---: | :---: |
-| 7B Dense (BF16) | $\approx 14\text{ GB}$ | $1.32\text{ s}$ | $0.33\text{ s}$ | $0.04\text{ s}$ |
-| 70B Dense (BF16) | $\approx 140\text{ GB}$ | $13.2\text{ s}$ | $3.29\text{ s}$ | $0.41\text{ s}$ |
-| 235B MoE (BF16) | $\approx 470\text{ GB}$ | $44.3\text{ s}$ | $11.1\text{ s}$ | $1.38\text{ s}$ |
-| 671B MoE (BF16) | $\approx 1{,}342\text{ GB}$ | $126.6\text{ s}$ | $31.6\text{ s}$ | $3.95\text{ s}$ |
-| 1T MoE (FP8) | $\approx 1{,}000\text{ GB}$ | $94.3\text{ s}$ | $23.5\text{ s}$ | $2.94\text{ s}$ |
+| 70B Dense (BF16, earlier baseline) | $\approx 140\text{ GB}$ | $13.2\text{ s}$ | $3.29\text{ s}$ | $0.41\text{ s}$ |
+| 235B MoE (BF16, e.g., Qwen3-235B) | $\approx 470\text{ GB}$ | $44.3\text{ s}$ | $11.1\text{ s}$ | $1.38\text{ s}$ |
+| 671B MoE (BF16, e.g., DeepSeek-V3.1) | $\approx 1{,}342\text{ GB}$ | $126.6\text{ s}$ | $31.6\text{ s}$ | $3.95\text{ s}$ |
+| 1T MoE (FP8, e.g., Kimi-K2) | $\approx 1{,}000\text{ GB}$ | $94.3\text{ s}$ | $23.5\text{ s}$ | $2.94\text{ s}$ |
+| 1.6T MoE (BF16, DeepSeek-V4-Pro) | $\approx 3{,}200\text{ GB}$ | $301.9\text{ s}$ | $75.3\text{ s}$ | $9.41\text{ s}$ |
+| 2.74T MoE (BF16, MiniMax-M4) | $\approx 5{,}480\text{ GB}$ | $517.0\text{ s}$ | $128.9\text{ s}$ | $16.1\text{ s}$ |
+| 2.74T MoE (FP4/FP8 QAT, MiniMax-M4) | $\approx 1{,}550\text{ GB}$ | $146.2\text{ s}$ | $36.5\text{ s}$ | $4.56\text{ s}$ |
+| 2.8T MoE (BF16, Kimi K3.1 Pro) | $\approx 5{,}600\text{ GB}$ | $528.3\text{ s}$ | $131.8\text{ s}$ | $16.5\text{ s}$ |
+| 2.8T MoE (MXFP4, Kimi K3.1 Pro) | $\approx 1{,}490\text{ GB}$ | $140.6\text{ s}$ | $35.1\text{ s}$ | $4.38\text{ s}$ |
 
-These numbers show why serial rank-0 pushes or disk checkpoint round-trips stall large MoE RL loops for minutes per step.
+Note: The figures above are theoretical transfer lower bounds derived from published parameter counts and data formats. For `MiniMax-M4` mixed FP4/FP8 QAT, the ~`1.55 TB` estimate covers 1D block-scaled FP4 across 384 routed experts plus FP8 attention, shared experts, and scales. For `Kimi K3.1 Pro` native MXFP4, one E8M0 scale byte per 32 elements yields $0.531\text{ B/param}$ ($\approx 1.49\text{ TB}$). Section 5.4 compares real measured cluster latencies.
+
+This progression shows why 3T-class models hit a sharp weight-distribution bottleneck. On a 70B dense baseline, one 400G NIC needs only $3.29\text{ s}$. On 2.74T `MiniMax-M4` and 2.8T `Kimi K3.1 Pro`, serial BF16 egress over one 400G NIC exceeds two minutes ($128.9\text{–}131.8\text{ s}$), and even one 8×400G node takes over $16\text{ s}$. Bringing 3T updates back to single-digit seconds requires combining **multi-source sharded direct transport** with **in-sync FP4/MXFP4 quantization** ($3.5\times\text{–}3.8\times$ payload reduction).
 
 Topology and layout asymmetry create a second bottleneck. Training engines such as Megatron-Core and FSDP2 store gradients, FP32 optimizer states, and long-sequence activations. They often combine 5D or 6D parallelism: DP, TP, PP, VPP, CP, EP, and ETP. Inference engines such as vLLM, SGLang, and TensorRT-LLM optimize decode latency and KV Cache capacity. They usually run smaller TP, DP, and EP groups without PP or VPP splits.
 
@@ -90,9 +96,24 @@ The base `Bridge` class provides `get_model()`, `load_weights()`, `save_weights(
 
 Model-specific subclasses declare name maps and parameter conversion states. Each rule specifies `partition_dim` and layout handling for plain TP weights, interleaved QKV projections, SwiGLU gate-up matrices, MoE experts, and multimodal vision towers.
 
-Two subtle bugs frequently cause silent accuracy degradation during online export. The first is local-to-global layer indexing. Under PP and VPP, `decoder.layers[idx]` is only a local slot index. Online export must read `layer.layer_number - 1` from each live layer, while offline conversion sums layer counts across prior `vpp_stage * pp_size + pp_stage` stages.
+Two bugs often cause silent accuracy degradation during online export. The first is local-to-global layer indexing. Under PP and VPP, `decoder.layers[idx]` is only a local slot index. Online export reads `layer.layer_number - 1` from each live layer, while offline conversion sums layer counts across prior `vpp_stage * pp_size + pp_stage` stages.
 
-The second bug involves TP merge order for fused projections. In SwiGLU `linear_fc1`, each Megatron TP rank stores its own local `gate` and `up` slices concatenated together. Concatenating all TP shards along `dim=0` before splitting scrambles gate and up rows across ranks. Each TP shard must first call `chunk(2)` to separate local gate and up tensors before concatenating across TP ranks. Similarly, GQA `linear_qkv` interleaves $[Q_g, K_g, V_g]$ per query group, requiring a reshape to `(num_query_groups, q_per_kv + 2, head_dim, hidden_size)` before slicing:
+The second bug involves TP merge order for fused projections. Each Megatron TP rank concatenates local `gate` and `up` rows inside `linear_fc1`. Concatenating across TP before splitting scrambles rows across ranks, so exporters must call `chunk(2)` per TP shard first. GQA `linear_qkv` interleaves $[Q_g, K_g, V_g]$ per query group and requires a reshape to `(num_query_groups, q_per_kv + 2, head_dim, hidden_size)` before slicing. Both `word_embeddings.weight` and `output_layer.weight` must also slice trailing TP zero-padding back to `hf_config.vocab_size`.
+
+```mermaid
+%% caption: Step-by-step tensor transformation from Megatron 3D/5D shards to inference layouts and contiguous uint8 buckets
+flowchart TD
+    S0["Trainer Local Shards (PP / VPP / TP / EP)<br/>current_pp_stage_only=True exports local stage layers only"] --> S1["Layer Index Remap<br/>decoder.layers[idx] → layer.layer_number - 1"]
+    S1 --> B1["GQA linear_qkv (QKVMapping)<br/>Local TP AllGather → view(G, q_per_kv+2, d, H)<br/>GPU de-interleave into q_proj / k_proj / v_proj"]
+    S1 --> B2["SwiGLU linear_fc1 / MoE FusedGatedExpertMapping<br/>chunk(2) each TP shard first, then cat gate_proj & up_proj<br/>Unpack EP local experts to global expert_id"]
+    S1 --> B3["Vocab & Direct Projections (DirectMapping)<br/>Slice word_embeddings / output_layer to vocab_size<br/>Zero-copy view / narrow for compatible tensors"]
+    B1 --> B4["Contiguous Bucket Packing (FlattenedTensorBucket)<br/>tensor.flatten().view(uint8) into contiguous GPU buffer<br/>Attach (name, shape, dtype, start, end) offset table"]
+    B2 --> B4
+    B3 --> B4
+    B4 --> B5["Hand Off to Transport Layer (CUDA IPC / Sharded P2P / NCCL / Mooncake)"]
+```
+
+The Python helpers below implement the core SwiGLU and GQA transformations:
 
 ```python title="megatron_tp_merge_and_split.py"
 import torch
@@ -123,8 +144,6 @@ def split_megatron_gqa_qkv(
     v_proj = reshaped[:, q_per_kv + 1 :, :, :].reshape(-1, hidden_size)
     return q_proj, k_proj, v_proj
 ```
-
-In addition, `word_embeddings.weight` and `output_layer.weight` often include trailing zero rows for TP divisibility. Exporters must slice both tensors back to `hf_config.vocab_size` before sending them to inference engines.
 
 ### 2.2 From Community Prototype to NVIDIA Megatron-Bridge and Unified Megatron-LM
 
@@ -167,13 +186,13 @@ $$
 T_{\text{pipe}} = t_{\text{conv}} + t_{\text{xfer}} + (K - 1) \cdot \max(t_{\text{conv}}, t_{\text{xfer}})
 $$
 
-For a 470 GB model split into 512 MB buckets, $K \approx 918$. When $t_{\text{conv}}$ and $t_{\text{xfer}}$ match in magnitude, double buffering hides nearly all conversion latency behind transport.
+For a 470 GB model (235B BF16) split into 512 MB buckets, $K \approx 918$. Scaling up to 2.8T `Kimi K3.1 Pro` at 1 GB buckets yields $K \approx 5{,}600$ buckets in BF16 ($\approx 5.60\text{ TB}$) or $K \approx 1{,}490$ buckets in MXFP4 ($\approx 1.49\text{ TB}$). When $t_{\text{conv}}$ and $t_{\text{xfer}}$ match in magnitude, double buffering hides nearly all conversion latency while capping transient HBM strictly at $2 \cdot B_{\text{bucket}}$.
 
 ![Five GPU conversion optimizations and double-buffered conversion-transport overlap timeline](./assets/rl-weight-sync-02-conversion-pipeline.svg)
 
 ### 3.2 Flattened Contiguous Bucket Packing
 
-MoE models contain far more individual parameter tensors than dense models. A 61-layer model with 256 routed experts and 3 linear projections per expert holds over $45{,}000$ expert tensors alone. Issuing per-tensor CUDA IPC exports, Ray/ZMQ RPCs, or NCCL broadcasts accumulates $50$–$200\,\mu\text{s}$ of launch and serialization overhead per tensor. Tiny transfers also fail to saturate NVLink or RDMA links.
+Ultra-large MoE models contain orders of magnitude more parameter tensors than dense models. A 61-layer 671B model with 256 routed experts and 3 projections per expert holds over $45{,}000$ expert tensors. On 2026 3T-class models, tensor fragmentation grows much steeper. **`MiniMax-M4`** (68 layers, 384 routed experts) exceeds $70{,}000$ expert matrices. **`Kimi K3.1 Pro`** (92 MoE layers, 896 routed experts, 3 SiTU-GLU matrices per expert) reaches $92 \times 896 \times 3 = 247{,}296$ routed expert tensors alone, nearing half a million tensors once MXFP4 scales are included. Issuing per-tensor IPC exports, Ray/ZMQ RPCs, or NCCL broadcasts at $50$–$200\,\mu\text{s}$ each spends $12$–$49\text{ s}$ on launch overhead before moving a byte, and small messages fail to saturate NVLink or RDMA.
 
 Flattened bucket packing concatenates hundreds of tensors into one contiguous `uint8` GPU buffer paired with a compact offset table. Both SGLang's `FlattenedTensorBucket` and vLLM's `PackedIpcConsumer`/`packed_ipc_producer` apply this pattern. The sender flattens each tensor via `tensor.flatten().view(torch.uint8)` into a single byte buffer and records `(name, shape, dtype, start_idx, end_idx, numel)`. One IPC export or bulk RDMA transfer moves the entire bucket, and the receiver slices zero-copy views back by byte offset.
 
@@ -183,15 +202,29 @@ Repeatedly allocating and freeing multi-hundred-megabyte buckets through PyTorch
 
 Older offline converters copied weights to host CPU memory to slice MoE matrices with Python loops. Online RL bridges keep QKV de-interleaving, SwiGLU splitting, and GroupedGEMM unpacking strictly on GPU and batch async collectives such as `all_gather_params_async`.
 
-A larger bottleneck is redundant gathering and broadcasting. Under standard `AllGather + Broadcast`, every training TP/EP group reconstructs full tensors and broadcasts $100\%$ of the model to every rollout rank. A rollout worker running `TP=16, EP=16` keeps only $1/16$ of the experts and $1/16$ of each TP slice, discarding the rest.
+A larger bottleneck is redundant gathering and broadcasting. Under standard `AllGather + Broadcast`, every training TP/EP group reconstructs full tensors and broadcasts $100\%$ of the model to every rollout rank. On 896-expert `Kimi K3.1 Pro` or 384-expert `MiniMax-M4`, a rollout worker running `EP=64` holds only $1/64$ of the experts per layer (14 or 6 experts) and immediately drops $98.4\%$ of broadcast expert traffic (`TP=16, EP=16` still drops $93.75\%$).
 
-To remove this wasted traffic, 2025–2026 frameworks adopted ownership-aware Direct Sharded Resharding through three steps.
+To remove this wasted traffic, frameworks adopted ownership-aware Direct Sharded Resharding across three steps:
 
-First, pipeline stages export locally. `Megatron-Bridge`'s `current_pp_stage_only=True` and `Slime`'s per-PP groups (`slime-pp_{pp_rank}`) let each PP stage serve its own layers without gathering the full model across stages.
+1. Local per-PP export. `Megatron-Bridge` (`current_pp_stage_only=True`) and `Slime` per-PP groups (`slime-pp_{pp_rank}`) let each PP stage serve only its own layers without cross-stage full gathers.
+2. Ownership reporting and dry-run probing. Before Step 1, rollout workers report `RolloutLayout` (TP/PP/EP ranks, layer range, resident experts). vLLM `sharded_rdt_engine` and `verl sharded_p2p` pass storage-less `FakeRDTTensor` objects through `model.load_weights()`, capturing every `narrow()` and `copy_()` slice coordinate.
+3. Point-to-point direct writes. Each trainer rank packs only byte ranges intersecting each target rollout rank and writes them concurrently via multi-rail one-sided RDMA (NIXL, HIXL, or Mooncake) or targeted `nccl_reshard`.
 
-Second, rollout workers advertise exact tensor ownership via dry-run probing. Before the first sync, each worker reports its `RolloutLayout` (TP/PP/EP ranks, layer range, and resident experts). For TP-sliced tensors, vLLM's `sharded_rdt_engine` and `verl`'s `sharded_p2p` feed storage-less dummy tensors (`FakeRDTTensor`) through `model.load_weights()`. The dry run captures every `narrow()` and `copy_()` call, recording the exact source slice each rollout rank keeps.
-
-Third, trainers write only needed slices point to point. Each trainer rank packs only the local byte ranges overlapping each worker's layout and sends them directly via one-sided P2P RDMA (NIXL, HIXL, or Mooncake) or targeted `nccl_reshard`. This skips both full `AllGather` and full-model broadcast.
+```mermaid
+%% caption: Ownership-aware sharded tensor distribution (3T-class MoE sharded_p2p / sharded_rdt_engine) from dry-run planning to multi-NIC RDMA
+flowchart TD
+    subgraph S1["Step 1: Cold-Start Dry-Run Planning (345-567 MB Control Plane)"]
+        T1["Trainer Ranks Report Local Shard Bounds<br/>(PP layers, TP slices, 384/896-expert EP IDs)"] --> M1["Intersection Route Matcher<br/>Match trainer (TP, EP) to rollout (TP', EP')"]
+        R1["Rollout Ranks Report RolloutLayout<br/>Dry-run model.load_weights(FakeRDTTensor)<br/>Intercept narrow() / copy_() slice bounds"] --> M1
+        M1 --> P1["Compile & Cache Static Route Plan + plan_key<br/>(src_rank, byte_slice) → (dst_rank, slot)"]
+    end
+    subgraph S2["Step 2+: Steady Concurrent Distribution (1.18 MB Control Plane)"]
+        K1["Exchange Compact plan_key + Sync Version"] --> T2["All Trainer Ranks Pack Intersecting Slices in Parallel<br/>Skip global AllGather and Rank-0 bottleneck"]
+        T2 --> N1["Multi-NIC One-Sided RDMA Direct Writes<br/>(NIXL / HIXL / Mooncake)"]
+        N1 --> R2["Each Rollout Rank Receives Only Owned Experts & Slices<br/>Avoids 98.4% broadcast waste at EP64"]
+    end
+    P1 --> K1
+```
 
 In `verl`'s official `sharded_p2p` benchmark (B300 nodes, 400 Gb/s RoCE, GPUDirect RDMA, NIXL 1.4.1, vLLM 0.24.0, 512 MB buckets), syncing Qwen3-235B-A22B (Megatron `TP4/PP2/CP2/EP8` → vLLM `TP16/EP16`) took `21.7 s` with `nccl` and `21.1 s` with ring `nixl`, but dropped to `6.35 s` with `sharded_p2p`. On 16×H20 with aligned EP (`EP16 → TP8/DP2/EP16`), syncing the 235B BF16 model dropped to `2.42 s`, achieving `194.3 GB/s` effective model throughput.
 
@@ -199,7 +232,7 @@ In `verl`'s official `sharded_p2p` benchmark (B300 nodes, 400 Gb/s RoCE, GPUDire
 
 When trainers keep BF16 or FP32 weights while rollout engines run FP8, MXFP8, NVFP4, or INT4, moving quantization into the conversion packing stage cuts wire bytes by $2\times$ to $4\times$ and removes duplicate inference quantization work. Section 6 analyzes quantization placement trade-offs, scale layout matching, vLLM and SGLang reload hooks, and framework implementations in full detail.
 
-Lossless sparse delta sync offers an orthogonal payload reduction (`verl` `delta_sharded` and `NeMo-RL` `vllm_zmq_sparse` / `vllm_s3_sparse`). Under low RL learning rates such as $10^{-6}$, many BF16 weights remain bit-identical across one step. `verl` `delta_sharded` compares each rank's local shard against a pinned-CPU snapshot using exact integer inequality, then gathers and streams only changed `(int32 index, value)` pairs. Across 0.5B to 235B models in `verl` benchmarks, lossless sparse deltas beat full broadcast by `1.3×` to `21×` with bit-exact reconstruction.
+Lossless sparse delta sync offers an orthogonal payload reduction (`verl` `delta_sharded`, `NeMo-RL` `vllm_zmq_sparse` / `vllm_s3_sparse`, and `MiniMax-M4` Forge V2.0 **Checkpoint Service**). Under low RL learning rates such as $10^{-6}$, many BF16 weights remain bit-identical across one step. `verl` `delta_sharded` compares each rank's local shard against a pinned-CPU snapshot using exact integer inequality, then streams only changed `(int32 index, value)` pairs for `1.3×` to `21×` speedups across 0.5B to 235B models. At 2.74T scale during multi-teacher MOPD (`arXiv:2612.11484`, see [MiniMax-M4 Post-Training and RL Design](/post/minimax-m4-rl-mopd-forge)), over 40 domain experts branch from one SFT base. Forge V2.0 stores compressed weight deltas at `1%–10%` of full 3T size, pulling them via RDMA and decompressing on-accelerator to cut 3T expert switches from over `100 s` on shared filesystems to under `10 s`.
 
 ### 3.5 Precompiled Mapping Plans and Zero-Copy Views
 
@@ -220,10 +253,37 @@ In colocated mode, a Megatron or FSDP trainer worker and a vLLM or SGLang infere
 Same-GPU sharing uses CUDA IPC handle passing across five steps:
 
 1. The trainer conversion layer packs target tensors into a contiguous GPU `uint8` staging bucket using `FlattenedTensorBucket` or a packed buffer.
-2. The producer calls `torch.multiprocessing.reductions.reduce_tensor()` (wrapping `cudaIpcGetMemHandle`) or `MultiprocessingSerializer` to export an ~64-byte handle paired with the physical GPU UUID (`torch.cuda.get_device_properties(idx).uuid`).
-3. The control plane sends only the handle and offset metadata, with zero weight bytes crossing CPU memory or PCIe. `Slime` and `Miles` collect per-engine handles via a local `Gloo` `dist.gather_object()` and call SGLang's `update_weights_from_tensor()` over Ray RPC. `vLLM`, `NeMo-RL`, and `checkpoint-engine` send handles directly over local ZeroMQ sockets.
-4. The inference worker matches its handle by physical GPU UUID, rewrites the logical `device_id` to its own local index, and calls `rebuild_cuda_tensor()` (`cudaIpcOpenMemHandle`) to map the producer's HBM into its address space.
-5. The inference worker slices tensor views from the shared bucket by byte offset, copies weights into model parameter slots via `load_weights()`, releases the IPC view, and returns an ACK.
+2. The producer calls `torch.multiprocessing.reductions.reduce_tensor()` (wrapping `cudaIpcGetMemHandle`) or `MultiprocessingSerializer` to export an ~64-byte handle plus physical GPU UUID (`torch.cuda.get_device_properties(idx).uuid`).
+3. The control plane sends only handles and offset metadata, with zero weight bytes on CPU or PCIe. `Slime` and `Miles` gather handles via local `Gloo` `dist.gather_object()` and call SGLang `update_weights_from_tensor()` over Ray RPC. `vLLM`, `NeMo-RL`, and `checkpoint-engine` send handles over local ZeroMQ sockets.
+4. The inference worker matches its handle by physical GPU UUID, rewrites logical `device_id` to its local index, and calls `rebuild_cuda_tensor()` (`cudaIpcOpenMemHandle`) to map the producer HBM.
+5. The inference worker slices tensor views by byte offset, copies weights into model parameter slots via `load_weights()`, closes the IPC view, and returns an ACK.
+
+Combined with the two-stage CUDA VMM wake-up detailed in Section 4.2, the full cross-process protocol sequence runs as follows:
+
+```mermaid
+%% caption: Colocated CUDA IPC cross-process handle handoff and two-stage VMM wake-up sequence
+sequenceDiagram
+    participant T as Trainer Process
+    participant C as Control Plane (Gloo / ZMQ / Ray)
+    participant R as Rollout Engine (vLLM / SGLang)
+    participant M as GPU HBM / CUDA VMM
+
+    R->>M: sleep(level=2) unmap weights & KV physical pages (keep VA)
+    Note over T,M: Trainer finishes gradient step using reclaimed HBM
+    C->>R: wake_up(tags=["weights"])
+    R->>M: cuMemCreate + cuMemMap weight VA (keep KV unmapped)
+
+    loop Per uint8 staging bucket (standard allocator, expandable_segments=False)
+        T->>M: Pack bucket and synchronize packing CUDA stream
+        T->>C: reduce_tensor() 64B IPC handle + GPU UUID + offset table
+        C->>R: Forward lightweight handle & offsets (zero weight bytes on CPU/PCIe)
+        R->>M: Remap device_id by UUID → cudaIpcOpenMemHandle in-place copy_
+        R-->>T: Release IPC view & return ACK (safe to reuse/free bucket)
+    end
+
+    C->>R: wake_up(tags=["kv_cache"])
+    R->>M: Remap KV physical pages and replay captured CUDA Graphs
+```
 
 The minimal code below shows contiguous bucket packing and cross-process device-ID remapping modeled after `SGLang`, `Slime`, and `checkpoint-engine`:
 
@@ -384,6 +444,29 @@ When new or recovered inference instances join while existing instances are serv
 
 To avoid saturating one source node's NICs, `_assign_receiver_ranks()` builds a topology-aware HCA round-robin matrix that spreads buckets evenly across sender and receiver RDMA devices.
 
+```mermaid
+%% caption: checkpoint-engine steady-state 3-stage Broadcast pipeline versus elastic Mooncake P2P pull sequence
+sequenceDiagram
+    participant PS0 as Source PS (Pinned Host RAM)
+    participant Ctrl as Control Plane (ZMQ / Metadata)
+    participant Peer as Existing PS + Rollout (GPU / P2PStore)
+    participant New as New Rollout (P2P Joiner)
+
+    alt Broadcast Mode (ranks=None, steady cluster-wide refresh)
+        Ctrl->>Peer: GatherMetas + _detect_bucket_size() (up to 8 GB, serial fallback)
+        loop Per bucket k overlapped (Bucket k+1 H2D || Bucket k Broadcast/Reload)
+            PS0->>PS0: Stage 1 H2D: Host RAM async copy to GPU h2d_buffer
+            PS0->>Peer: Stage 2 Broadcast: NCCL/HCCL into shared CUDA IPC buffer
+            Ctrl->>Peer: Stage 3 Reload: ZMQ signals local vLLM/SGLang to copy TP/EP slices
+        end
+    else Mooncake P2P Mode (ranks=[new], elastic scale-out / recovery)
+        New->>Ctrl: P2PHANDSHAKE registers TransferEngine & local HCA
+        Ctrl->>New: _assign_receiver_ranks() returns HCA round-robin map & P2PStore MRs
+        New->>Peer: batch_transfer_sync_read() one-sided RDMA READ from Host RAM
+        Note over Peer,New: Active rollout GPUs stay unblocked while joiner loads and enters pool
+    end
+```
+
 ![checkpoint-engine dual-mode architecture combining a three-stage broadcast pipeline with elastic Mooncake P2P RDMA pulls](./assets/rl-weight-sync-05-mooncake-checkpoint-engine.svg)
 
 The table below compiles official `MoonshotAI/checkpoint-engine` benchmarks with vLLM (parentheses show negotiated bucket sizes):
@@ -403,17 +486,17 @@ Scaling 16× from 16 GPUs to 256 GPUs leaves DeepSeek-V3.1 (FP8) and 1T Kimi-K2 
 
 Across colocated and disaggregated setups, RL weight sync spans seven distinct transport designs. Each design trades throughput, memory overhead, and fault elasticity differently.
 
-**Colocated CUDA IPC with VMM switching** skips host RAM and network fabrics, copying weights over $3.35$–$8\text{ TB/s}$ HBM bandwidth for maximum GPU efficiency on small clusters. Its limits are equally strict. Training and rollout must time-share sequentially instead of overlapping on separate pools, single-GPU HBM peaks during weight wake-up, and `cudaIpcGetMemHandle` cannot export VMM memory directly.
+**Colocated CUDA IPC with VMM switching** skips host RAM and NICs, copying over $3.35$–$8\text{ TB/s}$ HBM bandwidth for high GPU efficiency on small clusters. However, training and rollout must time-share sequentially, single-GPU HBM peaks during weight wake-up, and `cudaIpcGetMemHandle` cannot export VMM memory directly.
 
-**Single-source or per-PP NCCL Broadcast** is simple to deploy and uses tree collective bandwidth on fixed clusters without extra RDMA daemons. However, rank-0 NIC egress caps throughput, high TP/EP rollout workers drop redundant slices, and any single node crash forces a blocking communicator rebuild.
+**Single-source or per-PP NCCL Broadcast** is simple to deploy and uses tree collective bandwidth without extra RDMA daemons. Yet rank-0 NIC egress caps throughput, high TP/EP rollout workers drop redundant slices, and any node loss breaks the static communicator.
 
-**Direct Sharded P2P and NCCL Resharding** (`verl sharded_p2p`, `delta_sharded`, and `NeMo-RL nccl_reshard`) achieve the highest steady-state throughput and lowest steady HBM by streaming exact TP/EP slices from all trainer ranks in parallel (`verl` measured `-0.83` to `-8.60 GB` steady peak HBM versus `naive` IPC). The trade-off is Step-1 dry-run planning cost (`74–352 s` cold start on Megatron before dropping to seconds on Step 2+), plus strict config rules in `NeMo-RL nccl_reshard` (Megatron trainer only, `ETP=1` on vLLM/TRT-LLM, no `VPP > 1`).
+**Direct Sharded P2P and NCCL Resharding** (`verl sharded_p2p`, `delta_sharded`, and `NeMo-RL nccl_reshard`) achieve the highest steady throughput and lowest steady HBM by writing exact TP/EP slices from all trainer ranks (`verl` saves `0.83–8.60 GB` steady HBM over `naive` IPC). The cost is Step-1 dry-run compilation (`74–352 s` on Megatron before dropping to seconds on Step 2+), and `NeMo-RL nccl_reshard` requires Megatron, inference `ETP=1`, and no `VPP > 1`.
 
-**`checkpoint-engine` Broadcast mode** maintains near-constant latency from 16 to 256 GPUs and falls back to serial buckets when HBM is tight. It still requires pinned host RAM and a collective group across PS workers. **Mooncake P2P mode** trades a small fraction of bulk speed (`+0.5` to `+0.7 s` on 256×H20) for strict fault isolation and zero-stall elastic scale-out, though it requires proper local RDMA HCA binding and Memory Region registration.
+**`checkpoint-engine` Broadcast** keeps latency nearly flat from 16 to 256 GPUs and falls back to serial buckets under HBM pressure, though it needs pinned host RAM and a PS collective group. **Mooncake P2P** trades `0.5–0.7 s` on 256×H20 for strict fault isolation and zero-stall elastic scale-out, given proper local HCA binding and MR setup.
 
-**NVIDIA NIXL and Ray Direct Transport (RDT)** provide pluggable cross-node one-sided transfers. NIXL unifies UCX, UCCL, and Mooncake (`MAX_RMA_RAILS=8`) with dynamic peer lists, though unsharded ring `nixl` matches NCCL (`21.1 s` on Qwen3-235B B300). RDT bypasses Ray's CPU Object Store and powers vLLM `sharded_rdt_engine` (~`7.5 s` for Kimi-K2 BF16 on 48×8×H100), at the cost of tight coupling to Ray and vLLM.
+**NVIDIA NIXL and Ray Direct Transport (RDT)** provide pluggable cross-node one-sided transfers. NIXL unifies UCX, UCCL, and Mooncake (`MAX_RMA_RAILS=8`), though unsharded ring `nixl` matches NCCL (`21.1 s` on Qwen3-235B B300). RDT bypasses Ray's CPU Object Store and powers vLLM `sharded_rdt_engine` (~`7.5 s` for Kimi-K2 BF16 on 48×8×H100), but couples tightly to Ray and vLLM.
 
-**Shared filesystem or object storage fallbacks** (`Slime` disk sync, `AReaL` disk path, `NeMo-RL vllm_s3_sparse`) need zero RDMA fabric and survive cross-zone restarts. Full checkpoints run at minute scale due to storage IOPS, making this path practical mainly without RDMA or when paired with sparse delta compression.
+**Shared filesystem or object storage fallbacks** (`Slime` disk sync, `AReaL` disk path, `NeMo-RL vllm_s3_sparse`) need zero RDMA fabric and survive cross-zone restarts. Full checkpoints run at minute scale due to storage IOPS, so this path serves mainly as a fallback or with sparse delta compression.
 
 | Sync Method | Core Strengths | Core Weaknesses and Limits | Extra HBM Footprint | Elasticity and Fault Isolation |
 | :--- | :--- | :--- | :--- | :--- |
@@ -449,9 +532,32 @@ In asynchronous RL, rollout servers are actively decoding long sequences when tr
 
 The first strategy is Drain-Before-Sync. Inference workers stop accepting new prompts and wait until all active requests finish before loading new weights. Every trajectory comes from one exact policy version with no prefix recomputation, but a single slow sequence delays the entire update.
 
-The second strategy is Pause or Abort, Flush, and Resume. The controller immediately pauses or aborts unfinished requests, preserves generated tokens and per-token `rollout_log_probs`, flushes stale KV Cache, and loads version $v_{k+1}$. Upon resume, the engine runs one prefill pass over the saved prefix under $v_{k+1}$ and resumes decoding. `verl colocate_async`, `Slime`, and `AReaL` rely on this strategy for long-tail reasoning tasks.
+The second strategy is Pause or Abort, Flush, and Resume. The controller pauses or aborts unfinished requests, keeps generated tokens and per-token `rollout_log_probs`, flushes stale KV Cache, and loads version $v_{k+1}$. Upon resume, the engine runs one prefill pass over the saved prefix under $v_{k+1}$ and resumes decoding. `verl colocate_async`, `Slime`, and `AReaL` use this strategy for long-tail reasoning tasks.
 
-The third strategy is Version-Tagged Rolling Pull. Using Mooncake P2P or NIXL node isolation, rollout replicas pull new weights in rolling waves without a cluster-wide pause. Each sample records the `weight_version` used for each generated segment, as in `Slime`'s `Sample.weight_versions` field. Trainers compute staleness from version gaps and apply importance sampling correction or filter stale trajectories.
+The third strategy is Version-Tagged Rolling Pull. Using Mooncake P2P or NIXL node isolation, rollout replicas pull new weights in rolling waves without a cluster-wide pause. Each sample records the `weight_version` per generated segment (as in `Slime` `Sample.weight_versions`), so trainers compute staleness and apply importance sampling correction or drop stale trajectories.
+
+```mermaid
+%% caption: Three in-flight weight update coordination sequences in async RL
+sequenceDiagram
+    participant Tr as Trainer
+    participant Ctl as Rollout Controller
+    participant R1 as Rollout Replica A (In-Flight)
+    participant R2 as Rollout Replica B (Rolling)
+
+    alt Strategy 1: Drain-Before-Sync
+        Ctl->>R1: Stop new prompts and wait for all active requests to finish
+        R1-->>Ctl: All trajectories complete (pure v_k, slow tail stalls sync)
+        Tr->>R1: flush_cache → load new weights v_k+1
+    else Strategy 2: Pause/Abort + Flush + Resume
+        Ctl->>R1: Immediate pause/abort, keep prefix tokens & rollout_log_probs
+        Tr->>R1: flush_cache → load v_k+1 (eliminates tail stall)
+        R1->>R1: Prefill saved prefix to rebuild KV → resume decode under v_k+1
+    else Strategy 3: Version-Tagged Rolling Pull
+        Note over R1: Replica A keeps serving active requests under v_k
+        R2->>Tr: Replica B pulls v_k+1 independently via Mooncake P2P / NIXL
+        R1-->>Tr: Report per-segment weight_versions for staleness & IS correction
+    end
+```
 
 ## 6. Online Quantization During Weight Synchronization (In-Sync Quantization)
 
@@ -465,7 +571,7 @@ Open-source RL stacks implement in-sync quantization along three distinct paths.
 
 After bridge conversion splits target weights on GPU, the trainer quantizes weights right before packing. Each quantized weight and its paired scale (`128×128` `weight_scale_inv`, MXFP8 `uint8` E8M0 scales, or NVFP4 packed weights and dual scales) travel together in the same bucket.
 
-Sender-side quantization shrinks wire bytes by $2\times$ to $4\times$, cutting a 1T MoE payload from ~`2 TB` to ~`1 TB`. The cluster quantizes each parameter once instead of across $R$ rollout replicas, and rollout workers avoid temporary BF16 staging spikes. The cost is trainer GPU compute and tight coupling to inference kernel layouts such as Blackwell DeepGEMM `ue8m0` scale transforms.
+Sender-side quantization shrinks wire bytes by $2\times$ to $4\times$. A 1T MoE payload drops from ~`2 TB` to ~`1 TB`, 2.8T `Kimi K3.1 Pro` drops from `5.60 TB` BF16 to `1.49 TB` MXFP4, and 2.74T `MiniMax-M4` drops from `5.48 TB` to ~`1.55 TB` mixed FP4/FP8. The cluster quantizes each parameter once instead of across $R$ rollout replicas, and rollout workers avoid temporary BF16 staging spikes. The cost is trainer GPU compute and tight coupling to inference kernel layouts such as Blackwell DeepGEMM `ue8m0` scale transforms.
 
 #### Path 2: Quantize-On-Load (Receiver-Side)
 
@@ -479,8 +585,8 @@ When training itself runs in FP8 or MXFP8 (see [TorchTitan Low-Precision Trainin
 
 In practice, low-precision training does not always pass through for free due to two mismatches:
 
-1. Persistent parameters stay in BF16. Both `verl` MXFP8 (`fp8_recipe: "mxfp8"`) and `NeMo-RL` `nvfp4_pertoken` keep `fp8_param` and `fp4_param` off by default. Forward and backward cast GEMM inputs dynamically, so sync must still quantize from persistent BF16 weights.
-2. Scaling granularity and layouts differ. Even with `fp8_param=true`, training delayed scaling, per-tensor scaling, or GEMM-swizzled scales often mismatch inference DeepGEMM (`128×128` block-wise or compact non-swizzled `ue8m0`), Marlin, or FlashInfer kernels. Direct export works only when Transformer Engine metadata matches `FP8ExportLayout` checks. Otherwise the bridge reconstructs logical BF16 and re-quantizes for inference.
+1. Persistent parameters stay in BF16. Both `verl` MXFP8 (`fp8_recipe: "mxfp8"`) and `NeMo-RL` `nvfp4_pertoken` disable `fp8_param` and `fp4_param` by default, so sync still quantizes from persistent BF16 weights.
+2. Scaling granularity and layouts differ. Even with `fp8_param=true`, training delayed scaling, per-tensor scaling, or GEMM-swizzled scales often mismatch inference DeepGEMM (`128×128` block-wise or non-swizzled `ue8m0`), Marlin, or FlashInfer. Direct export works only when `FP8ExportLayout` checks pass, otherwise the bridge restores BF16 and re-quantizes.
 
 ![Three architectural paths for online quantization during weight sync comparing wire volume, scale layout coupling, and KL drift](./assets/rl-weight-sync-06-in-sync-quantization-paths.svg)
 
@@ -490,7 +596,22 @@ Hot-updating quantized weights in place runs into one major runtime constraint: 
 
 At startup, vLLM and SGLang quantization layers (FP8, MXFP8, NVFP4, Marlin, CUTLASS, DeepGEMM, and FlashInfer MoE) repack checkpoint tensors into kernel-specific storage. That includes `int32` packing, matrix transposes, transposed `weight_scale_inv` buffers, and bound kernel constants (`gemm1_alpha`, `gemm1_beta`). Overwriting repacked buffers directly or replacing `Parameter` objects alters virtual addresses, corrupting outputs or breaking captured CUDA Graphs.
 
-Both engines now enforce explicit quantized reload lifecycles.
+Both engines now enforce explicit quantized reload lifecycles. The end-to-end pipeline from sender quantization and protected-layer routing to pointer-preserving inference reload follows this flow:
+
+```mermaid
+%% caption: Paired quantized weight and scale distribution with pointer-preserving inference reload lifecycle
+flowchart TD
+    Q0["Trainer Target Tensor Stream (Bridge-Split BF16)"] --> Q1{"Sensitive or Unaligned Layer?"}
+    Q1 -- "Yes: embed_tokens / lm_head / router / norm / boundary layers" --> Q2["Skip Quantization<br/>Keep BF16 / FP32 Precision"]
+    Q1 -- "No: Linear & MoE Expert Projections" --> Q3["Sender-Side GPU Online Quantization (optional sync-boundary SR for FP4)<br/>Emit paired (FP8/MXFP8/MXFP4/NVFP4 weight, weight_scale_inv / ue8m0)"]
+    Q2 --> Q4["Pack into FlattenedTensorBucket (mixed-dtype uint8 + offsets)<br/>Ship via CUDA IPC / Sharded P2P / NCCL / Mooncake"]
+    Q3 --> Q4
+    subgraph Reload["Inference Engine Quantized Reload Session (vLLM / SGLang)"]
+        R1["1. Open Reload Session<br/>vLLM: start_reload / initialize_layerwise_reload<br/>SGLang: begin_weight_update (restore writable checkpoint layout)"] --> R2["2. Pointer-Preserving In-Place Copy<br/>Slice (weight, scale) views and run in-place copy_<br/>(prefer_copy=True / _wrap_parameter_or_copy keeps CUDA Graph VAs)"]
+        R2 --> R3["3. Close Session & Deferred Repack<br/>finish_reload / end_weight_update<br/>Run process_weights_after_loading() for Marlin / DeepGEMM layouts"]
+    end
+    Q4 --> R1
+```
 
 #### vLLM `reload_weights` Lifecycle and Pointer Stability
 
@@ -507,6 +628,8 @@ Every production stack excludes sensitive or unaligned modules from quantization
 #### Impact on Train-Inference Consistency
 
 Quantized sync alters the rollout sampling distribution. In `verl`'s `FP8-RL` report (`arXiv:2601.18150`) on Qwen3-30B-A3B (H20, 100 DAPO steps), train-inference KL (`rollout_corr/k3_kl`) strictly followed `FP8 rollout-only > FP8 E2E > BF16 E2E`. FP8 E2E roughly doubled late-step KL versus BF16 (`0.00065 → 0.00131`), and adding uncalibrated FP8 KV Cache (`scales=1.0`) doubled it again to `0.00290` while cutting rollout time by another `13%`. Without token-level TIS (`C=2`), FP8 rollout-only suffers clear accuracy drops, matching the mismatch framework in [Train-Inference Consistency in RL](/post/what-is-train-inference-consistency-in-rl).
+
+Pushing 3T-class models down to 4-bit sync (`MiniMax-M4` 1D block-scaled FP4 on 384 routed experts or `Kimi K3.1 Pro` MXFP4) introduces a **Sub-Grid Update Deadzone**. As reported in `MiniMax-M4` (`arXiv:2612.11484`), small RL learning rates produce FP32 master-weight deltas $|\Delta w|$ smaller than half an FP4 bin ($\frac{1}{2}\Delta_{\mathrm{FP4}}$). Deterministic round-to-nearest from a pre-quantized checkpoint snaps updated weights back to old 4-bit codewords and stalls rollout policy progress. Production stacks initialize from high-precision SFT master weights and apply Stochastic Rounding (SR) once at the **weight sync boundary**, keeping $\mathbb{E}[\mathrm{SR}(w+\Delta w)] = w+\Delta w$ while sharing one frozen low-bit weight across trainer forward and rollout.
 
 ### 6.3 Mainline Framework Audit for In-Sync Quantization
 
@@ -549,6 +672,7 @@ Choose conversion, quantization, and transport layers jointly based on model sca
 | 7B–70B Dense, colocated sync / strict on-policy | Single-node or 8–64 GPU NVLink | `Megatron-Bridge` (`current_pp_stage_only=True`) or FSDP2, sender FP8 if HBM is tight | Colocated `FlattenedTensorBucket` + CUDA IPC + `sleep(level=2)` two-stage wake-up | `256–512 MB` buckets, disable `expandable_segments` on staging bucket context |
 | 70B–235B MoE, fixed disaggregated cluster | 100G–400G IB / RoCEv2 | `Megatron-Bridge` + GPU fused permutation + precompiled plan + sender `FP8_BLOCK` / `MXFP8` | `sharded_p2p` (NIXL/Mooncake), `nccl_reshard`, or `checkpoint-engine` Broadcast | Set `update_weights_bucket_memory_ratio=0.05`, enable token-level TIS for FP8 KL |
 | 235B–1T MoE, elastic async 100–1K+ GPU fleet | Multi-rail 200G/400G RoCE / IB | `Megatron-Bridge` + sender FP8/NVFP4 quant + dry-run slice probe (cached plan key) | `checkpoint-engine` (Broadcast + Mooncake P2P) or `sharded_p2p` / RDT | Bind local HCAs (`MOONCAKE_DEVICE` / `NCCL_IB_HCA`), enable `MAX_RMA_RAILS` |
+| 1.6T–3T+ frontier MoE (DeepSeek-V4-Pro, MiniMax-M4, Kimi K3.1 Pro) | 1K–10K+ multi-rail 400G RDMA + distributed DRAM pool | Flattened buckets (avoiding 70K–247K tensor launch wall) + native/sender FP4/MXFP4 (optional sync-boundary SR) + sparse deltas | Multi-source sharded P2P / `checkpoint-engine` dual-mode / Forge Checkpoint Service (delta hot-swap) | Cut wire bytes, tensor count, and fan-out jointly to avoid `98%` `EP64` broadcast waste |
 | Heterogeneous / bandwidth-limited clusters | Standard Ethernet or shared object storage | Sparse delta encoding (`delta_sharded` / XOR) + receiver-side quant if needed | `vllm_zmq_sparse`, `vllm_s3_sparse`, or disk delta sync | Throttle sync `frequency` and enforce staleness bounds |
 
 ### 8.2 Pre-Flight Verification and Debugging Checklist
@@ -576,3 +700,6 @@ Choose conversion, quantization, and transport layers jointly based on model sca
 10. Wei Gao, Yuheng Zhao, Tianyuan Wu, Shaopan Xiong, et al. **[RollArt: Disaggregated Multi-Task Agentic RL Training at Scale](https://arxiv.org/abs/2512.22560)**. arXiv:2512.22560, 2025. — Corresponding to `alibaba/ROLL`, covering disaggregated agentic RL infrastructure, Mooncake-backed async transfer, and receiver-side FP8 rollout quantization.
 11. AReaL & OpenRLHF Contributors. **[AReaL](https://github.com/areal-project/AReaL) & [OpenRLHF](https://github.com/OpenRLHF/OpenRLHF)**. GitHub Repositories, 2025–2026. — Provide `megatron-bridge` integration, sender-side FP8 `128×128` quantization, and a dedicated weight-update gateway, plus lightweight vLLM native `weight_transfer_config` (IPC/NCCL) sync.
 12. vLLM & SGLang Contributors. **[vLLM Weight Transfer, Reload-Safe Weights & CuMemAllocator](https://github.com/vllm-project/vllm)** & **[SGLang Weight Sync & FlattenedTensorBucket](https://github.com/sgl-project/sglang)**. GitHub Repositories, 2025–2026. — Implement CUDA VMM sleep/wake allocators, flattened bucket packing, `process_weights_after_loading` quantized reloads, and pull-based Ray Direct Transport sharded transfer.
+13. MiniMax. **[MiniMax-M4: Scaling Model Intelligence Under Compute Constraints](https://arxiv.org/abs/2612.11484)** & **[Forge V2.0: Cluster-Scale Agentic RL Systems and Algorithms Behind MiniMax M4](https://huggingface.co/blog/MiniMaxAI/forge-v2)**. arXiv:2612.11484 / Hugging Face Blog, 2026. — Details the 2.74T / 384-expert MoE design, FP4/FP8 QAT, sync-boundary stochastic rounding for the sub-grid update deadzone, and Forge Checkpoint Service 1%–10% delta hot-switching (< 10 s for 3T experts).
+14. Moonshot AI. **[Kimi K3: Open Frontier Intelligence](https://arxiv.org/abs/2607.24653)** & **[Kimi-K3.1-Pro Model Card](https://huggingface.co/moonshotai/Kimi-K3.1-Pro)**. arXiv:2607.24653 / Hugging Face, 2026. — Details the 2.8T / 104B active, 93-layer, 896-expert Stable LatentMoE architecture and native MXFP4/MXFP8 QAT format used for 3T-scale tensor packing and distribution analysis.
+15. DeepSeek-AI. **[DeepSeek-V4: Towards Highly Efficient Million-Token Context Intelligence](https://arxiv.org/abs/2606.19348)**. arXiv:2606.19348, 2026. — Documents 1.6T `DeepSeek-V4-Pro` and 284B `DeepSeek-V4-Flash` parameter scales used in multi-trillion weight-sync bandwidth bounds.
