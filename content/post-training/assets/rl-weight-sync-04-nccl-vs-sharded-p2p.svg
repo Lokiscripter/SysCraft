@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-labelledby="rl-weight-sync-04-nccl-vs-sharded-p2p-title rl-weight-sync-04-nccl-vs-sharded-p2p-desc" id="rl-weight-sync-04-nccl-vs-sharded-p2p-root">
+      <title id="rl-weight-sync-04-nccl-vs-sharded-p2p-title">Rank-0 NCCL Broadcast vs Ownership-Aware Direct Sharded P2P</title>
+      <desc id="rl-weight-sync-04-nccl-vs-sharded-p2p-desc">Side-by-side comparison of single-source static NCCL broadcast against parallel ownership-aware Direct Sharded P2P weight synchronization.</desc>
+      <defs>
+      <style>#rl-weight-sync-04-nccl-vs-sharded-p2p-root { color: #1f1e1c; font-family: 'Geist', 'Inter', system-ui, -apple-system, sans-serif; }
+      #rl-weight-sync-04-nccl-vs-sharded-p2p-root .diagram-wrap { overflow-x: auto;
+      max-width: 960px;
+      margin: 0 auto; }
+      @keyframes rl-weight-sync-04-nccl-vs-sharded-p2p-root-flowForward { from { stroke-dashoffset: 24; }
+      to { stroke-dashoffset: 0; } }
+      @keyframes rl-weight-sync-04-nccl-vs-sharded-p2p-root-flowSlow { from { stroke-dashoffset: 36; }
+      to { stroke-dashoffset: 0; } }
+      #rl-weight-sync-04-nccl-vs-sharded-p2p-root .flow-stream { stroke-dasharray: 7 5;
+      animation: rl-weight-sync-04-nccl-vs-sharded-p2p-root-flowForward 1.6s linear infinite; }
+      #rl-weight-sync-04-nccl-vs-sharded-p2p-root .flow-accent { stroke-dasharray: 8 4;
+      animation: rl-weight-sync-04-nccl-vs-sharded-p2p-root-flowForward 1.35s linear infinite; }
+      #rl-weight-sync-04-nccl-vs-sharded-p2p-root .flow-sync { stroke-dasharray: 9 5;
+      animation: rl-weight-sync-04-nccl-vs-sharded-p2p-root-flowSlow 2.1s linear infinite; }
+      @media (prefers-reduced-motion: reduce) {
+#rl-weight-sync-04-nccl-vs-sharded-p2p-root .flow-stream, #rl-weight-sync-04-nccl-vs-sharded-p2p-root .flow-accent, #rl-weight-sync-04-nccl-vs-sharded-p2p-root .flow-sync { animation: none !important; }
+}</style>
+        <marker id="rl-weight-sync-04-nccl-vs-sharded-p2p-rl-weight-sync-04-nccl-vs-sharded-p2p-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#4e4b45" />
+        </marker>
+        <marker id="rl-weight-sync-04-nccl-vs-sharded-p2p-rl-weight-sync-04-nccl-vs-sharded-p2p-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#a64b2c" />
+        </marker>
+        <marker id="rl-weight-sync-04-nccl-vs-sharded-p2p-rl-weight-sync-04-nccl-vs-sharded-p2p-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e" />
+        </marker>
+      </defs>
+      <rect x="0" y="0" width="960" height="540" rx="8" fill="#faf9f5" />
+      <!-- Header -->
+      <rect x="24" y="16" width="912" height="60" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1" />
+      <rect x="36" y="24" width="172" height="16" rx="2" fill="#faf9f5" stroke="#1f1e1c" stroke-opacity="0.28" stroke-width="0.8" />
+      <text x="122" y="35" fill="#4e4b45" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.10em">DISAGGREGATED TOPOLOGY</text>
+      <text x="36" y="56" fill="#1f1e1c" font-size="16" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Rank-0 NCCL Broadcast vs Ownership-Aware Direct Sharded P2P</text>
+      <text x="36" y="70" fill="#6b675e" font-size="9.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Eliminating single-NIC funneling and redundant TP/EP weight traffic via parallel one-sided RDMA writes</text>
+      <rect x="24" y="96" width="444" height="420" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1" />
+      <text x="40" y="118" fill="#1f1e1c" font-size="11.5" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">A. Static Rank-0 NCCL Broadcast</text>
+      <text x="40" y="134" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">StatelessProcessGroup / init_weights_update_group</text>
+      <rect x="492" y="96" width="444" height="420" rx="8" fill="#f2efe7" stroke="#a64b2c" stroke-opacity="0.55" stroke-width="1.2" />
+      <text x="508" y="118" fill="#a64b2c" font-size="11.5" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">B. Direct Sharded P2P (NIXL / Mooncake / RDT)</text>
+      <text x="508" y="134" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">verl sharded_p2p / vLLM sharded_rdt_engine</text>
+      <path d="M 100 204 V 224 Q 100 232 108 232 H 212 Q 220 232 220 240 V 252" fill="none" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#rl-weight-sync-04-nccl-vs-sharded-p2p-rl-weight-sync-04-nccl-vs-sharded-p2p-arrow)" />
+      <line x1="244" y1="204" x2="244" y2="252" stroke="#4e4b45" stroke-width="1.3" marker-end="url(#rl-weight-sync-04-nccl-vs-sharded-p2p-rl-weight-sync-04-nccl-vs-sharded-p2p-arrow)" />
+      <path d="M 388 204 V 224 Q 388 232 380 232 H 276 Q 268 232 268 240 V 252" fill="none" stroke="#4e4b45" stroke-width="1.2" marker-end="url(#rl-weight-sync-04-nccl-vs-sharded-p2p-rl-weight-sync-04-nccl-vs-sharded-p2p-arrow)" />
+      <path d="M 220 336 V 348 Q 220 356 212 356 H 108 Q 100 356 100 364 V 380" fill="none" stroke="#4e4b45" stroke-width="1.2" class="flow-sync" marker-end="url(#rl-weight-sync-04-nccl-vs-sharded-p2p-rl-weight-sync-04-nccl-vs-sharded-p2p-arrow)" />
+      <line x1="244" y1="336" x2="244" y2="380" stroke="#4e4b45" stroke-width="1.3" class="flow-sync" marker-end="url(#rl-weight-sync-04-nccl-vs-sharded-p2p-rl-weight-sync-04-nccl-vs-sharded-p2p-arrow)" />
+      <path d="M 268 336 V 348 Q 268 356 276 356 H 380 Q 388 356 388 364 V 380" fill="none" stroke="#4e4b45" stroke-width="1.2" class="flow-sync" marker-end="url(#rl-weight-sync-04-nccl-vs-sharded-p2p-rl-weight-sync-04-nccl-vs-sharded-p2p-arrow)" />
+      <line x1="568" y1="204" x2="568" y2="252" stroke="#a64b2c" stroke-width="1.3" class="flow-accent" marker-end="url(#rl-weight-sync-04-nccl-vs-sharded-p2p-rl-weight-sync-04-nccl-vs-sharded-p2p-arrow-accent)" />
+      <line x1="712" y1="204" x2="712" y2="252" stroke="#a64b2c" stroke-width="1.3" class="flow-accent" marker-end="url(#rl-weight-sync-04-nccl-vs-sharded-p2p-rl-weight-sync-04-nccl-vs-sharded-p2p-arrow-accent)" />
+      <line x1="856" y1="204" x2="856" y2="252" stroke="#a64b2c" stroke-width="1.3" class="flow-accent" marker-end="url(#rl-weight-sync-04-nccl-vs-sharded-p2p-rl-weight-sync-04-nccl-vs-sharded-p2p-arrow-accent)" />
+      <line x1="568" y1="336" x2="568" y2="380" stroke="#2b4c7e" stroke-width="1.3" class="flow-stream" marker-end="url(#rl-weight-sync-04-nccl-vs-sharded-p2p-rl-weight-sync-04-nccl-vs-sharded-p2p-arrow-link)" />
+      <line x1="712" y1="336" x2="712" y2="380" stroke="#2b4c7e" stroke-width="1.3" class="flow-stream" marker-end="url(#rl-weight-sync-04-nccl-vs-sharded-p2p-rl-weight-sync-04-nccl-vs-sharded-p2p-arrow-link)" />
+      <line x1="856" y1="336" x2="856" y2="380" stroke="#2b4c7e" stroke-width="1.3" class="flow-stream" marker-end="url(#rl-weight-sync-04-nccl-vs-sharded-p2p-rl-weight-sync-04-nccl-vs-sharded-p2p-arrow-link)" />
+      <rect x="40" y="152" width="120" height="52" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1" />
+      <text x="100" y="174" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Trainer R0</text>
+      <text x="100" y="190" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">TP/EP shard</text>
+      <rect x="184" y="152" width="120" height="52" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1" />
+      <text x="244" y="174" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Trainer R1</text>
+      <text x="244" y="190" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">TP/EP shard</text>
+      <rect x="328" y="152" width="120" height="52" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1" />
+      <text x="388" y="174" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Trainer Rk</text>
+      <text x="388" y="190" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">TP/EP shard</text>
+      <rect x="80" y="252" width="328" height="84" rx="6" fill="#faf9f5" />
+      <rect x="80" y="252" width="328" height="84" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.05" />
+      <rect x="92" y="262" width="88" height="14" rx="2" fill="#faf9f5" stroke="#4e4b45" stroke-opacity="0.35" stroke-width="0.8" />
+      <text x="136" y="272" fill="#4e4b45" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">BOTTLENECK</text>
+      <text x="92" y="294" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">AllGather → Single Rank 0 Source</text>
+      <text x="92" y="310" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">100% full model + global lock</text>
+      <text x="92" y="324" fill="#6b675e" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">single NIC egress + static NCCL group</text>
+      <rect x="40" y="380" width="120" height="56" rx="6" fill="#ffffff" stroke="#4e4b45" stroke-width="1" />
+      <text x="100" y="402" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Rollout W0</text>
+      <text x="100" y="418" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">recv 100%, drop</text>
+      <rect x="184" y="380" width="120" height="56" rx="6" fill="#ffffff" stroke="#4e4b45" stroke-width="1" />
+      <text x="244" y="402" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Rollout W1</text>
+      <text x="244" y="418" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">recv 100%, drop</text>
+      <rect x="328" y="380" width="120" height="56" rx="6" fill="#ffffff" stroke="#4e4b45" stroke-width="1" />
+      <text x="388" y="402" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Rollout Wm</text>
+      <text x="388" y="418" fill="#6b675e" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">recv 100%, drop</text>
+      <rect x="40" y="448" width="408" height="52" rx="4" fill="#faf9f5" stroke="#d4cfc4" stroke-width="0.8" />
+      <text x="52" y="468" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Qwen3-235B (B300 RoCE): 21.7 s (NCCL) / 21.1 s (NIXL ring)</text>
+      <text x="52" y="486" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Node failure or scale-out requires full group rebuild</text>
+      <rect x="508" y="152" width="120" height="52" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1" />
+      <text x="568" y="174" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Trainer R0</text>
+      <text x="568" y="190" fill="#a64b2c" font-size="8.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">direct local send</text>
+      <rect x="652" y="152" width="120" height="52" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1" />
+      <text x="712" y="174" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Trainer R1</text>
+      <text x="712" y="190" fill="#a64b2c" font-size="8.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">direct local send</text>
+      <rect x="796" y="152" width="120" height="52" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1" />
+      <text x="856" y="174" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Trainer Rk</text>
+      <text x="856" y="190" fill="#a64b2c" font-size="8.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">direct local send</text>
+      <rect x="508" y="252" width="408" height="84" rx="6" fill="#faf9f5" />
+      <rect x="508" y="252" width="408" height="84" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.4" fill-opacity="0.08" />
+      <rect x="520" y="262" width="88" height="14" rx="2" fill="#faf9f5" stroke="#a64b2c" stroke-opacity="0.35" stroke-width="0.8" />
+      <text x="564" y="272" fill="#a64b2c" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">DIRECT P2P</text>
+      <text x="520" y="294" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Ownership-Aware Slice Router</text>
+      <text x="520" y="310" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Dry-run FakeRDTTensor / RolloutLayout plan</text>
+      <text x="520" y="324" fill="#6b675e" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">One-sided RDMA WRITE across all trainer NICs</text>
+      <rect x="508" y="380" width="120" height="56" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1.2" fill-opacity="0.06" />
+      <text x="568" y="402" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Rollout W0</text>
+      <text x="568" y="418" fill="#2b4c7e" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">exact TP/EP slice</text>
+      <rect x="652" y="380" width="120" height="56" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1.2" fill-opacity="0.06" />
+      <text x="712" y="402" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Rollout W1</text>
+      <text x="712" y="418" fill="#2b4c7e" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">exact TP/EP slice</text>
+      <rect x="796" y="380" width="120" height="56" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1.2" fill-opacity="0.06" />
+      <text x="856" y="402" fill="#1f1e1c" font-size="10.5" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif" text-anchor="middle">Rollout Wm</text>
+      <text x="856" y="418" fill="#2b4c7e" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">exact TP/EP slice</text>
+      <rect x="508" y="448" width="408" height="52" rx="4" fill="#faf9f5" stroke="#a64b2c" stroke-opacity="0.45" stroke-width="0.9" />
+      <text x="520" y="468" fill="#a64b2c" font-size="8.5" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Qwen3-235B (B300 RoCE): 6.35 s (3.4x vs NCCL)</text>
+      <text x="520" y="486" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">16xH20 aligned EP16: 2.42 s (194.3 GB/s) · Elastic peers</text>
+    </svg>

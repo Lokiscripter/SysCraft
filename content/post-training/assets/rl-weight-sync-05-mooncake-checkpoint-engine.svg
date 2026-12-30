@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 548" width="960" height="548" role="img" aria-labelledby="rl-weight-sync-05-mooncake-checkpoint-engine-title rl-weight-sync-05-mooncake-checkpoint-engine-desc" id="rl-weight-sync-05-mooncake-checkpoint-engine-root">
+      <title id="rl-weight-sync-05-mooncake-checkpoint-engine-title">checkpoint-engine Dual-Mode Sync: Broadcast and Mooncake P2P</title>
+      <desc id="rl-weight-sync-05-mooncake-checkpoint-engine-desc">Dual-mode weight update architecture combining three-stage Broadcast + CUDA IPC with elastic one-sided Mooncake P2P RDMA reads.</desc>
+      <defs>
+      <style>#rl-weight-sync-05-mooncake-checkpoint-engine-root { color: #1f1e1c; font-family: 'Geist', 'Inter', system-ui, -apple-system, sans-serif; }
+      #rl-weight-sync-05-mooncake-checkpoint-engine-root .diagram-wrap { overflow-x: auto;
+      max-width: 960px;
+      margin: 0 auto; }
+      @keyframes rl-weight-sync-05-mooncake-checkpoint-engine-root-flowForward { from { stroke-dashoffset: 24; }
+      to { stroke-dashoffset: 0; } }
+      @keyframes rl-weight-sync-05-mooncake-checkpoint-engine-root-flowSlow { from { stroke-dashoffset: 36; }
+      to { stroke-dashoffset: 0; } }
+      #rl-weight-sync-05-mooncake-checkpoint-engine-root .flow-stream { stroke-dasharray: 7 5;
+      animation: rl-weight-sync-05-mooncake-checkpoint-engine-root-flowForward 1.6s linear infinite; }
+      #rl-weight-sync-05-mooncake-checkpoint-engine-root .flow-accent { stroke-dasharray: 8 4;
+      animation: rl-weight-sync-05-mooncake-checkpoint-engine-root-flowForward 1.35s linear infinite; }
+      #rl-weight-sync-05-mooncake-checkpoint-engine-root .flow-sync { stroke-dasharray: 9 5;
+      animation: rl-weight-sync-05-mooncake-checkpoint-engine-root-flowSlow 2.1s linear infinite; }
+      @media (prefers-reduced-motion: reduce) {
+#rl-weight-sync-05-mooncake-checkpoint-engine-root .flow-stream, #rl-weight-sync-05-mooncake-checkpoint-engine-root .flow-accent, #rl-weight-sync-05-mooncake-checkpoint-engine-root .flow-sync { animation: none !important; }
+}</style>
+        <marker id="rl-weight-sync-05-mooncake-checkpoint-engine-rl-weight-sync-05-mooncake-checkpoint-engine-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#4e4b45" />
+        </marker>
+        <marker id="rl-weight-sync-05-mooncake-checkpoint-engine-rl-weight-sync-05-mooncake-checkpoint-engine-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#a64b2c" />
+        </marker>
+        <marker id="rl-weight-sync-05-mooncake-checkpoint-engine-rl-weight-sync-05-mooncake-checkpoint-engine-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#2b4c7e" />
+        </marker>
+      </defs>
+      <rect x="0" y="0" width="960" height="548" rx="8" fill="#faf9f5" />
+      <!-- Header -->
+      <rect x="24" y="16" width="912" height="60" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1" />
+      <rect x="36" y="24" width="172" height="16" rx="2" fill="#faf9f5" stroke="#1f1e1c" stroke-opacity="0.28" stroke-width="0.8" />
+      <text x="122" y="35" fill="#4e4b45" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.10em">MOONCAKE &amp; CKPT-ENGINE</text>
+      <text x="36" y="56" fill="#1f1e1c" font-size="16" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">checkpoint-engine Dual-Mode Sync: Broadcast and Mooncake P2P</text>
+      <text x="36" y="70" fill="#6b675e" font-size="9.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Three-stage steady-state broadcast pipeline paired with multi-NIC one-sided RDMA elastic recovery</text>
+      <rect x="24" y="92" width="912" height="196" rx="8" fill="#f2efe7" stroke="#d4cfc4" stroke-width="1" />
+      <text x="40" y="114" fill="#1f1e1c" font-size="11" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Mode 1: Steady-State Bulk Broadcast (ranks = None)</text>
+      <text x="580" y="114" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Default bucket cap: PS_MAX_BUCKET_SIZE_GB = 8</text>
+      <line x1="204" y1="180" x2="264" y2="180" stroke="#4e4b45" stroke-width="1.3" class="flow-stream" marker-end="url(#rl-weight-sync-05-mooncake-checkpoint-engine-rl-weight-sync-05-mooncake-checkpoint-engine-arrow)" />
+      <rect x="216" y="158" width="36" height="14" rx="2" fill="#faf9f5" />
+      <text x="234" y="168" fill="#4e4b45" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">H2D</text>
+      <line x1="440" y1="180" x2="500" y2="180" stroke="#a64b2c" stroke-width="1.3" class="flow-accent" marker-end="url(#rl-weight-sync-05-mooncake-checkpoint-engine-rl-weight-sync-05-mooncake-checkpoint-engine-arrow-accent)" />
+      <rect x="450" y="158" width="40" height="14" rx="2" fill="#faf9f5" />
+      <text x="470" y="168" fill="#a64b2c" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">NCCL</text>
+      <line x1="696" y1="180" x2="756" y2="180" stroke="#2b4c7e" stroke-width="1.3" class="flow-stream" marker-end="url(#rl-weight-sync-05-mooncake-checkpoint-engine-rl-weight-sync-05-mooncake-checkpoint-engine-arrow-link)" />
+      <rect x="708" y="158" width="36" height="14" rx="2" fill="#faf9f5" />
+      <text x="726" y="168" fill="#2b4c7e" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">ZMQ</text>
+      <rect x="36" y="132" width="168" height="100" rx="6" fill="#faf9f5" />
+      <rect x="36" y="132" width="168" height="100" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.05" />
+      <rect x="48" y="142" width="88" height="14" rx="2" fill="#faf9f5" stroke="#4e4b45" stroke-opacity="0.35" stroke-width="0.8" />
+      <text x="92" y="152" fill="#4e4b45" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">HOST STAGE</text>
+      <text x="48" y="174" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Pinned Host RAM</text>
+      <text x="48" y="190" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Sharded checkpoints</text>
+      <text x="48" y="204" fill="#6b675e" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">auto serial fallback</text>
+      <rect x="264" y="132" width="176" height="100" rx="6" fill="#faf9f5" />
+      <rect x="264" y="132" width="176" height="100" rx="6" fill="#ffffff" stroke="#1f1e1c" stroke-width="1" />
+      <rect x="276" y="142" width="64" height="14" rx="2" fill="#faf9f5" stroke="#1f1e1c" stroke-opacity="0.35" stroke-width="0.8" />
+      <text x="308" y="152" fill="#4e4b45" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">STAGE 1</text>
+      <text x="276" y="174" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">GPU H2D Buffer</text>
+      <text x="276" y="190" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Async pinned DMA</text>
+      <text x="276" y="204" fill="#6b675e" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">bucketed stream</text>
+      <rect x="500" y="132" width="196" height="100" rx="6" fill="#faf9f5" />
+      <rect x="500" y="132" width="196" height="100" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.4" fill-opacity="0.08" />
+      <rect x="512" y="142" width="64" height="14" rx="2" fill="#faf9f5" stroke="#a64b2c" stroke-opacity="0.35" stroke-width="0.8" />
+      <text x="544" y="152" fill="#a64b2c" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">STAGE 2</text>
+      <text x="512" y="174" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">PS Broadcast → IPC</text>
+      <text x="512" y="190" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">NCCL / HCCL across PS</text>
+      <text x="512" y="204" fill="#6b675e" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">shared CUDA IPC buf</text>
+      <rect x="756" y="132" width="168" height="100" rx="6" fill="#faf9f5" />
+      <rect x="756" y="132" width="168" height="100" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1.2" fill-opacity="0.06" />
+      <rect x="768" y="142" width="64" height="14" rx="2" fill="#faf9f5" stroke="#2b4c7e" stroke-opacity="0.35" stroke-width="0.8" />
+      <text x="800" y="152" fill="#2b4c7e" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">STAGE 3</text>
+      <text x="768" y="174" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Engine Reload</text>
+      <text x="768" y="190" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">vLLM / SGLang worker</text>
+      <text x="768" y="204" fill="#6b675e" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">copy local TP/EP</text>
+      <rect x="36" y="248" width="888" height="28" rx="4" fill="#faf9f5" stroke="#d4cfc4" stroke-width="0.8" />
+      <text x="480" y="266" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">BENCHMARK (256xH20, 16xTP16): DeepSeek-V3.1 FP8 = 11.33 s  |  Kimi-K2 1T FP8 = 16.04 s  |  Kimi-K2 1K+ GPUs ~ 20 s</text>
+      <rect x="24" y="308" width="912" height="216" rx="8" fill="#f2efe7" stroke="#a64b2c" stroke-opacity="0.50" stroke-width="1.2" />
+      <text x="40" y="330" fill="#a64b2c" font-size="11" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Mode 2: Elastic Scale-Out and Recovery via Mooncake P2P (ranks = [new])</text>
+      <text x="644" y="330" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Zero stall on live rollout instances</text>
+      <line x1="268" y1="404" x2="356" y2="404" stroke="#a64b2c" stroke-width="1.3" class="flow-accent" marker-end="url(#rl-weight-sync-05-mooncake-checkpoint-engine-rl-weight-sync-05-mooncake-checkpoint-engine-arrow-accent)" />
+      <rect x="278" y="382" width="68" height="14" rx="2" fill="#faf9f5" />
+      <text x="312" y="392" fill="#a64b2c" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">RDMA READ</text>
+      <line x1="624" y1="404" x2="712" y2="404" stroke="#2b4c7e" stroke-width="1.3" class="flow-stream" marker-end="url(#rl-weight-sync-05-mooncake-checkpoint-engine-rl-weight-sync-05-mooncake-checkpoint-engine-arrow-link)" />
+      <rect x="634" y="382" width="68" height="14" rx="2" fill="#faf9f5" />
+      <text x="668" y="392" fill="#2b4c7e" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">MULTI-HCA</text>
+      <rect x="36" y="348" width="232" height="116" rx="6" fill="#faf9f5" />
+      <rect x="36" y="348" width="232" height="116" rx="6" fill="#1f1e1c" stroke="#4e4b45" stroke-width="1" fill-opacity="0.05" />
+      <rect x="48" y="358" width="112" height="14" rx="2" fill="#faf9f5" stroke="#4e4b45" stroke-opacity="0.35" stroke-width="0.8" />
+      <text x="104" y="368" fill="#4e4b45" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">EXISTING NODES</text>
+      <text x="48" y="390" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">PS P2PStore (CPU MR)</text>
+      <text x="48" y="406" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">batch_register_memory()</text>
+      <text x="48" y="420" fill="#6b675e" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">GPUs keep serving live</text>
+      <text x="48" y="446" fill="#6b675e" font-size="8.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">remote CPU bypassed (1-sided)</text>
+      <rect x="356" y="348" width="268" height="116" rx="6" fill="#faf9f5" />
+      <rect x="356" y="348" width="268" height="116" rx="6" fill="#a64b2c" stroke="#a64b2c" stroke-width="1.4" fill-opacity="0.08" />
+      <rect x="368" y="358" width="88" height="14" rx="2" fill="#faf9f5" stroke="#a64b2c" stroke-opacity="0.35" stroke-width="0.8" />
+      <text x="412" y="368" fill="#a64b2c" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">DATA PLANE</text>
+      <text x="368" y="390" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Mooncake Transfer Engine</text>
+      <text x="368" y="406" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">P2PHANDSHAKE + sync_read</text>
+      <text x="368" y="420" fill="#6b675e" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">_assign_receiver_ranks() HCA</text>
+      <text x="368" y="446" fill="#a64b2c" font-size="8.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">CUDA / ROCm / Ascend · PyTorch 2.16</text>
+      <rect x="712" y="348" width="212" height="116" rx="6" fill="#faf9f5" />
+      <rect x="712" y="348" width="212" height="116" rx="6" fill="#2b4c7e" stroke="#2b4c7e" stroke-width="1.2" fill-opacity="0.06" />
+      <rect x="724" y="358" width="120" height="14" rx="2" fill="#faf9f5" stroke="#2b4c7e" stroke-opacity="0.35" stroke-width="0.8" />
+      <text x="784" y="368" fill="#2b4c7e" font-size="7.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">NEW / RECOVERED</text>
+      <text x="724" y="390" fill="#1f1e1c" font-size="12" font-weight="600" font-family="'Geist', 'Inter', system-ui, -apple-system, sans-serif">Elastic Rollout Node</text>
+      <text x="724" y="406" fill="#4e4b45" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Direct RDMA into buffer</text>
+      <text x="724" y="420" fill="#6b675e" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Reload weights &amp; join</text>
+      <text x="724" y="446" fill="#2b4c7e" font-size="8.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace">fault isolated per session</text>
+      <rect x="36" y="480" width="888" height="28" rx="4" fill="#faf9f5" stroke="#a64b2c" stroke-opacity="0.40" stroke-width="0.8" />
+      <text x="480" y="498" fill="#4e4b45" font-size="8.5" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">MOONCAKE P2P (256xH20, 16xTP16): DeepSeek-V3.1 FP8 = 11.81 s  |  Kimi-K2 1T FP8 = 16.75 s  (&lt; 1 s delta vs Broadcast)</text>
+    </svg>

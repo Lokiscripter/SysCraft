@@ -29,7 +29,8 @@
     "Kernel 融合": "Kernel Fusion",
     "PD 分离": "Prefill-Decode Disaggregation",
     "连续批处理": "Continuous Batching",
-    "多模态 RL": "Multimodal RL"
+    "多模态 RL": "Multimodal RL",
+    "权重同步": "Weight Synchronization"
   },
   "terms": {
     "modelArchitecture": {
@@ -105,7 +106,10 @@
       "提前反向": "early backward",
       "序列打包": "sequence packing",
       "先扩后收": "scale-out then scale-in",
-      "长思维链": "long chain-of-thought"
+      "长思维链": "long chain-of-thought",
+      "权重同步": "weight synchronization",
+      "共卡": "colocated",
+      "训推分离": "disaggregated"
     },
     "inference": {
       "前缀缓存": "prefix caching",
